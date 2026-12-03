@@ -285,8 +285,7 @@ public partial class MainWindow : Window
                 _radius.Reset(0);
                 ApplyGeometry();
                 Show();
-                _gpuActive = false; // make UpdateGlass show the blur window again
-                UpdateGlass();
+                UpdateGlass(); // restarts the blur engine that FinishHide stopped
                 KeepOnTop(force: true);
             }
             Root.IsHitTestVisible = true;
@@ -299,7 +298,7 @@ public partial class MainWindow : Window
     private void FinishHide()
     {
         _hideAnimating = false;
-        _gpuBlur?.SetVisible(false);
+        UpdateGlass(); // off screen now: stops both blur engines and hides the blur window
         Hide();
     }
 
@@ -1424,7 +1423,11 @@ public partial class MainWindow : Window
     /// </summary>
     private void UpdateGlass()
     {
-        var wantBlur = IsGlass && IsLoaded && _settings.GlassBlur > 0;
+        // Neither engine runs once the island has finished hiding: an engine switch while hidden (a WinUI 3
+        // window leaving the area, a settings change) would otherwise bring the blur window back, empty
+        // but still taking the clicks where the island lives.
+        var offScreen = IslandHidden && !_hideAnimating;
+        var wantBlur = IsGlass && IsLoaded && !offScreen && _settings.GlassBlur > 0;
 
         // Auto: the GPU engine can't draw WinUI 3 windows (their thumbnails come out empty), so while
         // one is the top window behind the island the screen-capture engine takes over.
@@ -1672,11 +1675,28 @@ public partial class MainWindow : Window
         // Square top corners in notch mode: the clip extends above the window's top edge, where its
         // rounded corners are cut off. Mid-morph this only happens once the shape touches the edge.
         var extra = r * MorphSquare(NotchAmount);
-        _gpuBlur.SetShape(
-            (float)((BaseWidth - w) / 2 * f), (float)((PillTop - extra) * f),
-            (float)(w * f), (float)((h + extra) * f), (float)(r * f),
+        var x = (BaseWidth - w) / 2 * f;
+        var y = (PillTop - extra) * f;
+        var width = w * f;
+        var height = (h + extra) * f;
+
+        // Only the settled shape's rectangle takes the mouse, so clicks beside the island reach the
+        // windows below (see GpuBlurBackdrop.SetHitArea). While the shape moves, the whole window does:
+        // Windows clips a window to its region, and an area that lagged a frame would cut the blur off.
+        if (_animating) _gpuBlur.SetHitArea(null); // before the shape grows past the old area
+        _gpuBlur.SetShape((float)x, (float)y, (float)width, (float)height, (float)(r * f),
             (float)(Math.Clamp(_settings.GlassBlur, 0, 1) * MaxGlassBlur * f),
             (float)_glassStrength);
+        if (!_animating)
+        {
+            _gpuBlur.SetHitArea(new NativeMethods.RECT
+            {
+                Left = (int)Math.Floor(x) - 1,
+                Top = (int)Math.Floor(y) - 1,
+                Right = (int)Math.Ceiling(x + width) + 1,
+                Bottom = (int)Math.Ceiling(y + height) + 1,
+            });
+        }
     }
 
     /// <summary>Copies the screen behind the pill (plus room for the blur to spread) into the glass image.</summary>

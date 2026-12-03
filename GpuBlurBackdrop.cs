@@ -64,6 +64,7 @@ internal sealed class GpuBlurBackdrop : IDisposable
     private readonly HashSet<IntPtr> _excluded = new();
     private NativeMethods.RECT _bounds;
     private bool _visible = true;
+    private NativeMethods.RECT? _hitArea;
     private (float X, float Y, float W, float H, float R, float Blur, float Opacity) _shape;
 
     private sealed record Layer(IntPtr Hwnd, IntPtr Thumbnail, IDCompositionVisual2 Visual)
@@ -122,6 +123,20 @@ internal sealed class GpuBlurBackdrop : IDisposable
         // Every thumbnail's source/destination rectangle depends on the bounds.
         ClearLayers();
         SyncWindows();
+    }
+
+    /// <summary>
+    /// The part of the window that takes the mouse, in window pixels (null: all of it); everywhere else,
+    /// clicks reach the windows below. The window's styles alone don't do that: WS_EX_TRANSPARENT only
+    /// passes clicks through a layered window, and HTTRANSPARENT only to windows of the same thread.
+    /// </summary>
+    public void SetHitArea(NativeMethods.RECT? area)
+    {
+        if (Nullable.Equals(area, _hitArea)) return;
+        _hitArea = area;
+        var region = area is { } r ? CreateRectRgn(r.Left, r.Top, r.Right, r.Bottom) : IntPtr.Zero;
+        // Once set, the region belongs to Windows (it deletes the one it replaces).
+        if (SetWindowRgn(_hwnd, region, false) == 0 && region != IntPtr.Zero) NativeMethods.DeleteObject(region);
     }
 
     public void SetVisible(bool visible)
@@ -412,4 +427,10 @@ internal sealed class GpuBlurBackdrop : IDisposable
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     private static extern IntPtr DefWindowProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam);
+
+    [DllImport("user32.dll")]
+    private static extern int SetWindowRgn(IntPtr hwnd, IntPtr region, [MarshalAs(UnmanagedType.Bool)] bool redraw);
+
+    [DllImport("gdi32.dll")]
+    private static extern IntPtr CreateRectRgn(int left, int top, int right, int bottom);
 }

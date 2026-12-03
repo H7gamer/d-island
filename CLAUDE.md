@@ -180,6 +180,11 @@ dotnet run -c Release              # everyday use
       thumbnail.
     - `AddVisual(v, insertAbove: true, null)` puts `v` *behind* its siblings.
     - `DwmpCreateSharedMultiWindowVisual` (ordinals 163/164) succeeds but draws nothing.
+    - **Clicks:** the blur window covers the island's whole window rectangle, and its styles don't
+      let clicks through: `WS_EX_TRANSPARENT` only does that on a layered window, and `HTTRANSPARENT`
+      only passes clicks to windows of the same thread. So a window region (`SetHitArea`) limits it
+      to the settled shape's rectangle; while the shape animates it covers the whole window, because
+      the region also clips what the window shows.
   - **WinUI 3 windows (Apple Music, the new Notepad) come out empty, whatever you try:** the
     top-level window and its `DesktopChildSiteBridge` child are both accepted (hr=0) but draw
     nothing with flags 0 and 2, and flags 1, 3 and 4 draw nothing at all. So **Auto switches to the
@@ -278,7 +283,10 @@ dotnet run -c Release              # everyday use
   corners, flare the shoulders. The GPU blur's clip is one rounded rectangle, so its top corners
   may only square off once the shape touches the edge, because the clip's square top then hangs
   above the window. Hiding springs the pill to 0 × 0 and fades `Root`, then hides the window
-  once settled (`FinishHide`); showing grows it back from 0.
+  once settled (`FinishHide`); showing grows it back from 0. Once hidden, `UpdateGlass` runs
+  neither blur engine. Otherwise an engine switch while hidden (a WinUI 3 window leaving the area,
+  a settings change) brings the empty blur window back, the area where the island lives takes no
+  clicks, and the capture engine keeps capturing the screen.
 - **Typing in the island** (To-Do, Notes): the window is `WS_EX_NOACTIVATE`, so it can't get
   the keyboard. `BeginTyping` clears that style and calls `SetForegroundWindow`, which Windows
   allows because this process just got the click. `EndTyping` restores the style and returns
@@ -351,7 +359,9 @@ What the installer contains and does:
 
 ## Open items and untested areas
 
-- **Never seen on screen:** notch mode with the GPU engine; Size ≠ 100% with the GPU engine;
+- **Never seen on screen:** the GPU blur window's click region (`SetHitArea`) and the blur engines
+  stopping while hidden, both written without a Windows machine to run them; notch mode with the
+  GPU engine; Size ≠ 100% with the GPU engine;
   multiple monitors (the island is primary-monitor only); dragging windows behind the island.
 - **Not exercised with real hardware or events:** device plug-in events (only `DISLAND_DEVICE`),
   brightness keys, the volume-flyout hook, battery plug/unplug, alarms ringing, status alerts,

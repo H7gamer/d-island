@@ -1433,15 +1433,12 @@ public partial class MainWindow : Window
         var offScreen = IslandHidden && !_hideAnimating;
         var onScreen = IsGlass && IsLoaded && !offScreen;
 
-        // Refractive always uses the capture engine: DirectComposition's effects can't displace an image,
-        // and the GPU engine's blur lives in another window that WPF can't read. If the lens shader can't
-        // be compiled here, it behaves like Classic.
-        var refractive = onScreen && _settings.GlassStyle == GlassStyle.Refractive && EnsureLens();
+        var refractive = onScreen && _settings.GlassStyle == GlassStyle.Refractive;
         var wantBlur = onScreen && (_settings.GlassBlur > 0 || refractive);
 
         // Auto: the GPU engine can't draw WinUI 3 windows (their thumbnails come out empty), so while
         // one is the top window behind the island the screen-capture engine takes over.
-        var gpu = wantBlur && !refractive && _settings.GlassEngine != GlassEngine.ScreenCapture
+        var gpu = wantBlur && _settings.GlassEngine != GlassEngine.ScreenCapture
                   && !(_settings.GlassEngine == GlassEngine.Auto && _winUiBehind)
                   && GpuBlurVerified() && EnsureGpuBlur();
         if (gpu != _gpuActive)
@@ -1450,13 +1447,19 @@ public partial class MainWindow : Window
             if (gpu) KeepOnTop(force: true);
         }
         _gpuActive = gpu;
+        // Refractive on the GPU engine: live lens bands (GpuBlurBackdrop.SetLensBands), no capture lag.
+        _gpuLens = gpu && refractive;
+        if (gpu) _gpuBlur!.SetLensBands(_gpuLens ? LensBands : 0);
         if (gpu) UpdateGpuShape();
 
-        var capture = wantBlur && !gpu && (_settings.GlassEngine != GlassEngine.Gpu || refractive) && !_captureUnsupported;
+        var capture = wantBlur && !gpu && _settings.GlassEngine != GlassEngine.Gpu && !_captureUnsupported;
         SetExcludedFromCapture(capture);
         capture &= _excludedFromCapture;
 
-        _lensActive = capture && refractive;
+        // Refractive on the capture engine (WinUI 3 window behind, or Screen capture chosen): the lens
+        // shader, which also fringes colour. If it can't be compiled here, it looks like Classic.
+        _lensActive = capture && refractive && EnsureLens();
+        UpdateLensRim();
         GlassLens.Effect = _lensActive ? _lens : null;
         GlassLayer.Visibility = capture ? Visibility.Visible : Visibility.Collapsed;
         if (capture)
@@ -1702,9 +1705,16 @@ public partial class MainWindow : Window
         // windows below (see GpuBlurBackdrop.SetHitArea). While the shape moves, the whole window does:
         // Windows clips a window to its region, and an area that lagged a frame would cut the blur off.
         if (_animating) _gpuBlur.SetHitArea(null); // before the shape grows past the old area
+        var blur = Math.Clamp(_settings.GlassBlur, 0, 1) * MaxGlassBlur * f;
+        GpuBlurBackdrop.LensShape? lens = null;
+        if (_gpuLens)
+        {
+            lens = new GpuBlurBackdrop.LensShape((float)(PillTop * f), (float)(h * f),
+                (float)(LensBezel(w, h) * f), (float)(LensRefractionDistance * f), MorphSquare(NotchAmount) > 0.5);
+            blur = Math.Max(blur, LensMinBlur * f); // softens the steps between the bands
+        }
         _gpuBlur.SetShape((float)x, (float)y, (float)width, (float)height, (float)(r * f),
-            (float)(Math.Clamp(_settings.GlassBlur, 0, 1) * MaxGlassBlur * f),
-            (float)_glassStrength);
+            (float)blur, (float)_glassStrength, lens);
         if (!_animating)
         {
             _gpuBlur.SetHitArea(new NativeMethods.RECT
@@ -1774,6 +1784,45 @@ public partial class MainWindow : Window
 
     private double LensRefractionDistance => 16 * Math.Clamp(_settings.GlassRefraction, 0, 1);
 
+    // A wide band, so the whole rounded end reads as a lens (liquidglassdesign.com's straight lines
+    // bending behind the panel).
+    private static double LensBezel(double w, double h) => Math.Clamp(Math.Min(w, h) * 0.45, 6, 28);
+
+    // GPU lens: 4 bands plus the 1:1 middle, i.e. 5 copies of each window behind the island (DWM draws
+    // them; no CPU). A little blur, at least, hides the steps between bands.
+    private const int LensBands = 4;
+    private const double LensMinBlur = 3;
+    private bool _gpuLens;
+
+    /// <summary>Refractive's rim highlight (either engine), as the pill's outline: brightest towards the light.</summary>
+    private LinearGradientBrush? _lensRim;
+
+    private bool LensOn => _gpuLens || _lensActive;
+
+    private void UpdateLensRim()
+    {
+        if (!LensOn)
+        {
+            if (_lensRim is not null && PillShape.Stroke == _lensRim) _themeKey = null; // ApplyTheme restores the Classic rim
+            _lensRim = null;
+            return;
+        }
+        if (_lensRim is null)
+        {
+            var shine = 0.35 + 0.65 * Math.Clamp(_settings.GlassShine, 0, 1);
+            byte A(double a) => (byte)Math.Round(255 * Math.Clamp(a * shine, 0, 1));
+            _lensRim = new LinearGradientBrush();
+            _lensRim.GradientStops.Add(new GradientStop(Color.FromArgb(A(0.9), 0xFF, 0xFF, 0xFF), 0));
+            _lensRim.GradientStops.Add(new GradientStop(Color.FromArgb(A(0.15), 0xFF, 0xFF, 0xFF), 0.4));
+            _lensRim.GradientStops.Add(new GradientStop(Color.FromArgb(A(0.05), 0xFF, 0xFF, 0xFF), 0.6));
+            _lensRim.GradientStops.Add(new GradientStop(Color.FromArgb(A(0.35), 0xFF, 0xFF, 0xFF), 1));
+        }
+        _lensRim.StartPoint = new Point(0.5 + 0.5 * _lensLight.X, 0.5 + 0.5 * _lensLight.Y);
+        _lensRim.EndPoint = new Point(0.5 - 0.5 * _lensLight.X, 0.5 - 0.5 * _lensLight.Y);
+        PillShape.Stroke = _lensRim;
+        PillShape.StrokeThickness = Math.Max(1, Math.Clamp(_settings.OutlineWidth, 0, 4));
+    }
+
     private static Vector Normalized(Vector v)
     {
         v.Normalize();
@@ -1822,9 +1871,7 @@ public partial class MainWindow : Window
         var h = Math.Max(0, _height.Value);
         var r = Math.Clamp(_radius.Value, 0, Math.Min(w, h) / 2);
         var square = MorphSquare(NotchAmount);
-        // A wide band, so the whole rounded end reads as a lens (liquidglassdesign.com's straight lines
-        // bending behind the panel), and a thin, bright rim.
-        var bezel = Math.Clamp(Math.Min(w, h) * 0.45, 6, 28);
+        var bezel = LensBezel(w, h);
 
         _lens.Shape = new Point4D(BaseWidth / 2 - _lensBox.X, PillTop + h / 2 - _lensBox.Y, w / 2, h / 2);
         _lens.Box = new Point4D(_lensBox.Width, _lensBox.Height, r * (1 - square), r);
@@ -1837,7 +1884,7 @@ public partial class MainWindow : Window
     /// <summary>The highlight faces the pointer, from the pill's centre.</summary>
     private void OnLensMouseMove(object sender, MouseEventArgs e)
     {
-        if (!_lensActive) return;
+        if (!LensOn) return;
         var centre = new Point(BaseWidth / 2, PillTop + Math.Max(0, _height.Value) / 2);
         var direction = e.GetPosition(Root) - centre;
         if (direction.Length > 0.5) SetLensLight(Normalized(direction));
@@ -1848,6 +1895,7 @@ public partial class MainWindow : Window
         if (direction == _lensLight) return;
         _lensLight = direction;
         UpdateLensShape();
+        if (LensOn) UpdateLensRim();
     }
 
     /// <summary>The island's target rectangle in screen pixels, for background detection.</summary>
@@ -2024,7 +2072,12 @@ public partial class MainWindow : Window
 
         // Outline: glass gets the specular rim; other materials an optional flat outline.
         var outline = Math.Clamp(_settings.OutlineWidth, 0, 4);
-        if (glass && (shine > 0 || outline > 0))
+        if (LensOn)
+        {
+            _lensRim = null; // rebuilt for the current shine
+            UpdateLensRim();
+        }
+        else if (glass && (shine > 0 || outline > 0))
         {
             PillShape.Stroke = CreateGlassRim(Math.Max(shine, outline > 0 ? 0.3 : 0) * Math.Max(strength, 0.35));
             PillShape.StrokeThickness = Math.Max(1, outline);

@@ -197,13 +197,26 @@ dotnet run -c Release              # everyday use
     capture engine while a `WinUIDesktopWin32WindowClass` window is the top window behind the
     island** (`UpdateWinUiBehind`).
 - **Liquid Glass styles** (`GlassStyle`, Settings > Material): **Classic** is the blur above, on
-  either engine. **Refractive** bends the background near the edges like a lens, with colour
-  fringing, a slight saturation boost and a rim highlight that faces the pointer (`OnLensMouseMove`;
-  top left when the pointer leaves). Look modelled on liquidglassdesign.com, which gives no numbers:
-  clear rather than frosted, straight lines visibly bending behind the edge, a crisp rim.
-  - **Always the capture engine:** DirectComposition's effects have no displacement map, and the GPU
-    engine's blur lives in another window that WPF can't read. So Refractive hides the island from
-    screenshots and costs more CPU (the setting's note says so).
+  either engine. **Refractive** bends the background near the edges like a lens, with a rim
+  highlight that faces the pointer (`OnLensMouseMove`, `UpdateLensRim`; top left when the pointer
+  leaves). Look modelled on liquidglassdesign.com, which gives no numbers: clear rather than
+  frosted, straight lines visibly bending behind the edge, a crisp rim. It runs on either engine:
+  - **GPU engine (the default under Auto): lens bands.** DirectComposition has no displacement map,
+    so `GpuBlurBackdrop.SetLensBands(4)` stacks 5 full copies of the backdrop (one thumbnail visual
+    per window per copy). Each band copy is shrunk about the pill (`ShapeLens`) and clipped to a
+    ring just inside the edge, so the rim shows what lies just outside it, most at the edge
+    ((1 - i/n)² of the reach); the top copy is 1:1. A minimum blur (`LensMinBlur`) hides the steps.
+    The shrink never pulls a copy's own edge (the window's) inside the pill. In notch mode the copies
+    shrink towards the top edge, which stays still. Classic is a single copy with no clip or
+    transform: on screen it matched the pre-change build (0.01% of pixels off by more than 30).
+  - **Why not just the capture engine:** it was tried first and trailed the background visibly
+    (reported on screen even at one copy per frame): GDI returns the last composed frame, WPF then
+    renders and reads back the layered window, and DWM shows it a frame later. The DWM thumbnails
+    are composed in the same frame as their windows, so the GPU lens doesn't trail (checked by
+    screenshots over a moving striped window: stripes inside the pill continue the ones outside).
+  - **Capture engine (Screen capture chosen, or a WinUI 3 window behind under Auto):** the lens
+    shader below, which also fringes colour and boosts saturation slightly. It hides the island from
+    screenshots, costs more CPU and trails by a few frames (the setting's note says so).
   - **Settings:** separate `GlassStyle` / `GlassRefraction` properties, not a new `IslandMaterial`
     value, so older builds reading the same settings.json just ignore them.
   - **Shader:** `Shaders/GlassLens.hlsl`, compiled once at runtime by `d3dcompiler_47.dll` (falling
@@ -217,11 +230,10 @@ dotnet run -c Release              # everyday use
     The capture padding grows by the refraction distance, so outward samples stay clear of the
     blur's faded rim. `UpdateLensShape` runs every frame (from `ApplyGeometry`) and per capture.
   - **Capture rate:** Classic's timer (66 ms idle, 33 ms animating) hides staleness behind the
-    frost, but behind Refractive's clear, bent lines it visibly lagged (seen on screen). So
-    Refractive copies once per rendered frame (`CompositionTarget.Rendering`, capped at 60 fps, 30
+    frost, but behind Refractive's clear, bent lines it visibly lagged. So the capture lens
+    copies once per rendered frame (`CompositionTarget.Rendering`, capped at 60 fps, 30
     under Energy Saver) and skips `WritePixels` when the copy is unchanged, so a still background
-    doesn't redraw the window each frame. GDI still returns the last composed frame, so one frame
-    of lag remains.
+    doesn't redraw the window each frame. That still leaves a few frames of lag (see above).
   - **Notch:** the top-edge factor squashes the upper half towards the centre line, so the edge on
     the screen bezel neither bends nor glows; the `dist >= 0` mask keeps the shoulders plain.
 - **Keep WPF on the GPU:** software rendering saved ~38 MB but used ~58% more CPU while animating.
@@ -354,7 +366,6 @@ dotnet run -c Release              # everyday use
 | Idle, collapsed | ~0.2–0.9% of one core |
 | Continuous expand/collapse | ~25.5% on AC; ~31% on battery (optimised build: ~31%, ~26% in Energy Saver mode) |
 | Expanded, static | ~3.7% |
-| Refractive glass vs Classic (GPU), on AC | idle ~6.8% vs ~3.8% (medians; idle runs were noisy), animating ~23.3% vs ~17.6% |
 | Expanded with motion artwork | ~17% |
 | Private memory | ~120 MB; the managed heap is ~2.5 MB, and the rest is driver and WPF state |
 | Startup CPU (first 8 s, Release) | ~5.1 s, of which ~0.6 s is reading existing notifications |
@@ -394,9 +405,10 @@ What the installer contains and does:
 
 ## Open items and untested areas
 
-- **Never seen on screen:** the Refractive style live with the hardware renderer (only seen in
+- **Never seen on screen:** Refractive's capture-engine lens with the hardware renderer (only in
   `DISLAND_SNAPSHOT`s, which use the software ps_2_0 path; the capture engine hides the island from
-  screenshots, so only a person can check it), including the pointer highlight and the morph;
+  screenshots, so only a person can check it); Refractive's pointer highlight and shape morph on
+  either engine (the GPU lens itself was seen in screenshots, collapsed, island and notch);
   Size ≠ 100% with the GPU engine;
   multiple monitors (the island is primary-monitor only); dragging windows behind the island.
 - **Not exercised with real hardware or events:** device plug-in events (only `DISLAND_DEVICE`),
@@ -409,6 +421,10 @@ What the installer contains and does:
   - Other always-on-top islands (e.g. Windhawk's) fight for z-order.
   - Spotify Canvas is unsupported.
   - Calls and airplane mode aren't implemented: airplane mode needs the `radios` capability.
+- **Not yet measured:** Refractive's CPU cost on either engine. The runs so far were taken while
+  another process used most of a core and RAM was nearly full, and swung 16–55% run to run. Run
+  `tools\bench.ps1` (3 runs each, Classic vs Refractive) on a quiet machine. The GPU lens adds only
+  5 clips and transforms per animation frame on the CPU; DWM draws 5 copies per window on the GPU.
 - **Possible next steps:**
   - Render the island with DirectComposition instead of a WPF layered window, to remove the
     per-frame readback.

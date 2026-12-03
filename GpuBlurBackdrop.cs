@@ -61,16 +61,31 @@ internal sealed class GpuBlurBackdrop : IDisposable
     private readonly IDCompositionGaussianBlurEffect _blur;
     private readonly CreateSharedThumbnailVisual _createThumbnail;
     private readonly List<Layer> _layers = new();
+    private readonly List<Ring> _rings = new();
     private readonly HashSet<IntPtr> _excluded = new();
     private NativeMethods.RECT _bounds;
     private bool _visible = true;
     private NativeMethods.RECT? _hitArea;
-    private (float X, float Y, float W, float H, float R, float Blur, float Opacity) _shape;
+    private (float X, float Y, float W, float H, float R, float Blur, float Opacity, LensShape? Lens) _shape;
 
-    private sealed record Layer(IntPtr Hwnd, IntPtr Thumbnail, IDCompositionVisual2 Visual)
+    /// <summary>One copy of every window behind the island per ring (see <see cref="SetLensBands"/>).</summary>
+    private sealed record Layer(IntPtr Hwnd, IntPtr[] Thumbnails, IDCompositionVisual2[] Visuals)
     {
         public NativeMethods.RECT Rect { get; set; }
     }
+
+    /// <summary>
+    /// A full copy of the backdrop: the outer visual holds the ring's clip, the inner one its scale (a
+    /// visual's transform would also move its own clip). Classic has one ring with neither.
+    /// </summary>
+    private sealed record Ring(IDCompositionVisual2 Outer, IDCompositionVisual2 Inner, IDCompositionRectangleClip? Clip);
+
+    /// <summary>
+    /// The Refractive lens, in backdrop-window pixels: <paramref name="PillTop"/> and <paramref name="PillHeight"/>
+    /// are the real shape (SetShape's rectangle extends above it in notch mode); <paramref name="Reach"/> is how far
+    /// outside the edge the rim shows; <paramref name="TopAnchored"/> keeps the top edge still (notch).
+    /// </summary>
+    public readonly record struct LensShape(float PillTop, float PillHeight, float Bezel, float Reach, bool TopAnchored);
 
     public GpuBlurBackdrop()
     {
@@ -103,6 +118,7 @@ internal sealed class GpuBlurBackdrop : IDisposable
         _root.SetClip(_clip);
         _root3 = _root.QueryInterfaceOrNull<IDCompositionVisual3>();
         _target.SetRoot(_root);
+        BuildRings(1);
         _device.Commit();
 
         NativeMethods.ShowWindow(_hwnd, NativeMethods.SW_SHOWNOACTIVATE);
@@ -193,27 +209,65 @@ internal sealed class GpuBlurBackdrop : IDisposable
     private void ReplaceLayer(int index, NativeMethods.RECT rect)
     {
         var old = _layers[index];
-        if (CreateThumbnail(old.Hwnd, rect, out var visualPtr, out var thumbnail) != 0 || visualPtr == IntPtr.Zero)
-            return;
-        var visual = new IDCompositionVisual2(visualPtr);
+        if (!CreateCopies(old.Hwnd, rect, out var thumbnails, out var visuals)) return;
 
-        // Above the layer below it, or (for the bottom layer) behind the layer above it.
-        if (index > 0) _blurContainer.AddVisual(visual, true, _layers[index - 1].Visual);
-        else if (_layers.Count > 1) _blurContainer.AddVisual(visual, false, _layers[1].Visual);
-        else _blurContainer.AddVisual(visual, false, null);
+        for (var i = 0; i < _rings.Count; i++)
+        {
+            var container = _rings[i].Inner;
+            // Above the layer below it, or (for the bottom layer) behind the layer above it.
+            if (index > 0) container.AddVisual(visuals[i], true, _layers[index - 1].Visuals[i]);
+            else if (_layers.Count > 1) container.AddVisual(visuals[i], false, _layers[1].Visuals[i]);
+            else container.AddVisual(visuals[i], false, null);
+        }
+        RemoveLayer(old);
+        _layers[index] = new Layer(old.Hwnd, thumbnails, visuals) { Rect = rect };
+    }
 
-        _blurContainer.RemoveVisual(old.Visual);
-        old.Visual.Dispose();
-        DwmUnregisterThumbnail(old.Thumbnail);
-        _layers[index] = new Layer(old.Hwnd, thumbnail, visual) { Rect = rect };
+    /// <summary>
+    /// Refractive (bands &gt; 0) or Classic (0). Each band is another full copy of the backdrop, shrunk a
+    /// little and clipped to a ring just inside the edge, so the rim shows what's just outside it;
+    /// the middle is a 1:1 copy. All on the GPU and live, so nothing lags behind the background.
+    /// </summary>
+    public void SetLensBands(int bands)
+    {
+        if (bands + 1 == _rings.Count) return;
+        ClearLayers();
+        BuildRings(bands + 1);
+        _shape = default; // re-apply the clips and transforms
+        SyncWindows();
+    }
+
+    private void BuildRings(int count)
+    {
+        foreach (var ring in _rings)
+        {
+            _blurContainer.RemoveVisual(ring.Outer);
+            ring.Inner.Dispose();
+            ring.Outer.Dispose();
+            ring.Clip?.Dispose();
+        }
+        _rings.Clear();
+        for (var i = 0; i < count; i++)
+        {
+            var outer = _device.CreateVisual();
+            var inner = _device.CreateVisual();
+            // The bottom ring needs no clip of its own: the root clip is the pill.
+            var clip = count > 1 && i > 0 ? _device.CreateRectangleClip() : null;
+            if (clip is not null) outer.SetClip(clip);
+            outer.AddVisual(inner, false, null);
+            _blurContainer.AddVisual(outer, false, null); // in front of the rings added before it
+            _rings.Add(new Ring(outer, inner, clip));
+        }
     }
 
     /// <summary>Shape, blur radius and opacity, in backdrop-window pixels. Called every animation frame.</summary>
-    public void SetShape(float x, float y, float width, float height, float radius, float blurRadius, float opacity)
+    public void SetShape(float x, float y, float width, float height, float radius, float blurRadius, float opacity,
+        LensShape? lens = null)
     {
-        var shape = (x, y, width, height, radius, blurRadius, opacity);
+        var shape = (x, y, width, height, radius, blurRadius, opacity, lens);
         if (shape == _shape) return; // skip redundant commits while idle
         _shape = shape;
+        if (lens is { } l && _rings.Count > 1) ShapeLens(x, y, width, height, radius, l);
 
         _clip.SetLeft(x);
         _clip.SetTop(y);
@@ -233,9 +287,63 @@ internal sealed class GpuBlurBackdrop : IDisposable
         _device.Commit();
     }
 
+    /// <summary>
+    /// Ring i of n bands starts i/n of the bezel inside the edge and shows the background (1 - i/n)² of the
+    /// reach further out, like a lens bending most at its rim. The blur over all rings hides the steps.
+    /// </summary>
+    private void ShapeLens(float x, float y, float width, float height, float radius, LensShape lens)
+    {
+        var bands = _rings.Count - 1;
+        var windowWidth = (float)(_bounds.Right - _bounds.Left);
+        var windowHeight = (float)(_bounds.Bottom - _bounds.Top);
+        var centreX = x + width / 2;
+        var halfWidth = width / 2;
+        var anchorY = lens.TopAnchored ? lens.PillTop : lens.PillTop + lens.PillHeight / 2;
+        var spanY = lens.TopAnchored ? lens.PillHeight : lens.PillHeight / 2; // anchor to the bending edge
+
+        for (var i = 0; i <= bands; i++)
+        {
+            var ring = _rings[i];
+            var inset = lens.Bezel * i / bands;
+            if (ring.Clip is { } clip)
+            {
+                var r = Math.Max(0, radius - inset);
+                clip.SetLeft(x + inset);
+                clip.SetTop(lens.TopAnchored ? y : y + inset);
+                clip.SetRight(x + width - inset);
+                clip.SetBottom(lens.PillTop + lens.PillHeight - inset);
+                clip.SetTopLeftRadiusX(r);
+                clip.SetTopLeftRadiusY(r);
+                clip.SetTopRightRadiusX(r);
+                clip.SetTopRightRadiusY(r);
+                clip.SetBottomLeftRadiusX(r);
+                clip.SetBottomLeftRadiusY(r);
+                clip.SetBottomRightRadiusX(r);
+                clip.SetBottomRightRadiusY(r);
+            }
+
+            var reach = i == bands ? 0 : lens.Reach * MathF.Pow(1 - (float)i / bands, 2);
+            if (reach <= 0.01f || halfWidth <= 0 || spanY <= 0)
+            {
+                ring.Inner.SetTransform(System.Numerics.Matrix3x2.Identity);
+                continue;
+            }
+            // Shrinking the copy about the pill makes its edge show what lies `reach` pixels further out;
+            // never so far that the copy's own edge (the window's) comes inside the pill.
+            var scaleX = Math.Max(halfWidth / (halfWidth + reach),
+                Math.Max(halfWidth / Math.Max(centreX, 1), halfWidth / Math.Max(windowWidth - centreX, 1)));
+            var scaleY = spanY / (spanY + reach);
+            scaleY = Math.Max(scaleY, (lens.PillTop + lens.PillHeight - anchorY) / Math.Max(windowHeight - anchorY, 1));
+            if (!lens.TopAnchored) scaleY = Math.Max(scaleY, spanY / Math.Max(anchorY, 1));
+            ring.Inner.SetTransform(System.Numerics.Matrix3x2.CreateScale(Math.Min(scaleX, 1), Math.Min(scaleY, 1),
+                new System.Numerics.Vector2(centreX, anchorY)));
+        }
+    }
+
     public void Dispose()
     {
         ClearLayers();
+        BuildRings(0);
         _blur.Dispose();
         _clip.Dispose();
         _root3?.Dispose();
@@ -291,25 +399,50 @@ internal sealed class GpuBlurBackdrop : IDisposable
         return hr;
     }
 
+    /// <summary>One thumbnail visual per ring (a visual can only be in one place); false if any fails.</summary>
+    private bool CreateCopies(IntPtr hwnd, NativeMethods.RECT rect, out IntPtr[] thumbnails, out IDCompositionVisual2[] visuals)
+    {
+        thumbnails = new IntPtr[_rings.Count];
+        visuals = new IDCompositionVisual2[_rings.Count];
+        for (var i = 0; i < _rings.Count; i++)
+        {
+            if (CreateThumbnail(hwnd, rect, out var visualPtr, out thumbnails[i]) == 0 && visualPtr != IntPtr.Zero)
+            {
+                visuals[i] = new IDCompositionVisual2(visualPtr);
+                continue;
+            }
+            for (var j = 0; j < i; j++)
+            {
+                visuals[j].Dispose();
+                DwmUnregisterThumbnail(thumbnails[j]);
+            }
+            return false;
+        }
+        return true;
+    }
+
     private void AddLayer(IntPtr hwnd, NativeMethods.RECT rect)
     {
-        var hr = CreateThumbnail(hwnd, rect, out var visualPtr, out var thumbnail);
-        if (hr != 0 || visualPtr == IntPtr.Zero)
+        if (!CreateCopies(hwnd, rect, out var thumbnails, out var visuals))
             return; // e.g. a window that refuses thumbnails; just leave it out
-        var visual = new IDCompositionVisual2(visualPtr);
         // With no reference visual, insertAbove=false places it in front of all siblings (true = behind all).
-        _blurContainer.AddVisual(visual, false, null);
-        _layers.Add(new Layer(hwnd, thumbnail, visual) { Rect = rect });
+        for (var i = 0; i < _rings.Count; i++) _rings[i].Inner.AddVisual(visuals[i], false, null);
+        _layers.Add(new Layer(hwnd, thumbnails, visuals) { Rect = rect });
+    }
+
+    private void RemoveLayer(Layer layer)
+    {
+        for (var i = 0; i < layer.Visuals.Length; i++)
+        {
+            if (i < _rings.Count) _rings[i].Inner.RemoveVisual(layer.Visuals[i]);
+            layer.Visuals[i].Dispose();
+            DwmUnregisterThumbnail(layer.Thumbnails[i]);
+        }
     }
 
     private void ClearLayers()
     {
-        foreach (var layer in _layers)
-        {
-            _blurContainer.RemoveVisual(layer.Visual);
-            layer.Visual.Dispose();
-            DwmUnregisterThumbnail(layer.Thumbnail);
-        }
+        foreach (var layer in _layers) RemoveLayer(layer);
         _layers.Clear();
     }
 

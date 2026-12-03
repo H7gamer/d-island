@@ -33,6 +33,14 @@ public enum GlassEngine
     ScreenCapture,
 }
 
+public enum GlassStyle
+{
+    /// <summary>Frosted blur with tint, rim and sheen (either blur engine).</summary>
+    Classic,
+    /// <summary>Lens refraction at the edges, colour fringing and a pointer-following highlight (screen capture only).</summary>
+    Refractive,
+}
+
 public enum AccentSource
 {
     /// <summary>Wallpaper Engine's theme when available; otherwise the media app's color for media bits.</summary>
@@ -85,6 +93,14 @@ public sealed class AppSettings
 
     [JsonConverter(typeof(JsonStringEnumConverter))]
     public GlassEngine GlassEngine { get; set; } = GlassEngine.Auto;
+
+    // Separate properties rather than a new IslandMaterial value, so older builds reading the same
+    // settings.json just ignore them and keep Liquid Glass.
+    [JsonConverter(typeof(JsonStringEnumConverter))]
+    public GlassStyle GlassStyle { get; set; } = GlassStyle.Classic;
+
+    /// <summary>How far the Refractive style's edges bend the background, 0..1.</summary>
+    public double GlassRefraction { get; set; } = 0.5;
 
     /// <summary>Cached GPU blur probe result, "&lt;windows build&gt;:ok|fail"; re-probed after Windows updates.</summary>
     public string? GpuBlurProbe { get; set; }
@@ -309,6 +325,8 @@ public sealed class AppSettings
         GlassTint = d.GlassTint;
         GlassBlur = d.GlassBlur;
         GlassEngine = d.GlassEngine;
+        GlassStyle = d.GlassStyle;
+        GlassRefraction = d.GlassRefraction;
         GlassShine = d.GlassShine;
         TextShadow = d.TextShadow;
         IslandScale = d.IslandScale;

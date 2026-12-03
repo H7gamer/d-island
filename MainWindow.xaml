@@ -90,11 +90,17 @@
     <Grid x:Name="Root" Width="460" Height="300" HorizontalAlignment="Left" VerticalAlignment="Top">
         <!-- Liquid Glass: a live, blurred copy of the screen behind the island, clipped to its shape. -->
         <Canvas x:Name="GlassLayer" IsHitTestVisible="False" Visibility="Collapsed">
-            <Image x:Name="GlassImage" Stretch="Fill" RenderOptions.BitmapScalingMode="Linear">
-                <Image.Effect>
-                    <BlurEffect Radius="14" KernelType="Gaussian" RenderingBias="Performance" />
-                </Image.Effect>
-            </Image>
+            <!-- The lens box is exactly the captured rectangle: the Refractive style's shader (GlassLensEffect)
+                 goes on GlassLens, and GlassLensClip cuts off the blur's spill so the shader's input is the box. -->
+            <Canvas x:Name="GlassLens" Background="Transparent">
+                <Canvas x:Name="GlassLensClip" ClipToBounds="True">
+                    <Image x:Name="GlassImage" Stretch="Fill" RenderOptions.BitmapScalingMode="Linear">
+                        <Image.Effect>
+                            <BlurEffect Radius="14" KernelType="Gaussian" RenderingBias="Performance" />
+                        </Image.Effect>
+                    </Image>
+                </Canvas>
+            </Canvas>
         </Canvas>
 
         <!-- Geometry is rebuilt every animation frame (rounded pill or notch with shoulders). -->

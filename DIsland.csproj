@@ -49,6 +49,12 @@
     <None Include="Identity\**" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
+  <!-- Shaders are compiled at runtime (D3DCompile), so the build needs no fxc. -->
+  <ItemGroup>
+    <None Remove="Shaders\**" />
+    <EmbeddedResource Include="Shaders\GlassLens.hlsl" LogicalName="DIsland.Shaders.GlassLens.hlsl" />
+  </ItemGroup>
+
   <!-- Licence, privacy statement and third-party notices travel with every build (Settings > About links them). -->
   <ItemGroup>
     <None Include="LICENSE.txt;NOTICE.txt;PRIVACY.txt;THIRD-PARTY-NOTICES.txt" CopyToOutputDirectory="PreserveNewest" />

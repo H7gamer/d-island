@@ -304,11 +304,27 @@ public partial class SettingsWindow : Window
                 Slider(_materialOptions, "Opacity", 0.15, 1, 0.05, () => s.BackgroundOpacity, v => s.BackgroundOpacity = v, v => $"{v * 100:0}%");
                 break;
             case IslandMaterial.LiquidGlass:
+                Choice(_materialOptions, "Style", new[]
+                {
+                    (GlassStyle.Classic, "Classic"),
+                    (GlassStyle.Refractive, "Refractive"),
+                }, () => s.GlassStyle, v => s.GlassStyle = v, rebuildMaterialOptions: true);
+                if (s.GlassStyle == GlassStyle.Refractive)
+                    Slider(_materialOptions, "Refraction", 0, 1, 0.05, () => s.GlassRefraction, v => s.GlassRefraction = v,
+                        v => v == 0 ? "None" : $"{v * 100:0}%");
                 Slider(_materialOptions, "Blur", 0, 1, 0.05, () => s.GlassBlur, v => s.GlassBlur = v,
                     v => v == 0 ? "Clear" : v >= 1 ? "Frosted" : $"{v * 100:0}%");
                 Slider(_materialOptions, "Shininess", 0, 1, 0.05, () => s.GlassShine, v => s.GlassShine = v,
                     v => v == 0 ? "Matte" : $"{v * 100:0}%");
                 Slider(_materialOptions, "Tint", 0, 0.9, 0.02, () => s.GlassTint, v => s.GlassTint = v, v => v == 0 ? "None" : $"{v * 100:0}%");
+                if (s.GlassStyle == GlassStyle.Refractive)
+                {
+                    Note(_materialOptions,
+                        "Refractive bends the background like a real lens near the edges, with slight colour fringing " +
+                        "and a highlight that follows the pointer. Windows' GPU effects can't bend an image, so this " +
+                        "style always uses screen capture: the island is hidden from screenshots and uses more CPU.");
+                    break;
+                }
                 Choice(_materialOptions, "Blur engine", new[]
                 {
                     (GlassEngine.Auto, "Auto"),

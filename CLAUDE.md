@@ -92,6 +92,7 @@ dotnet run -c Release              # everyday use
 | `Spring.cs` | Damped spring with 240 Hz sub-steps. |
 | `TrayIcon.cs` | WinForms `NotifyIcon` (the only WinForms/Drawing user; those implicit usings are removed in the csproj). |
 | `GpuBlurBackdrop.cs` | GPU Liquid Glass engine: DWM thumbnail visuals with a DirectComposition blur and clip. |
+| `GlassLensEffect.cs`, `Shaders/GlassLens.hlsl` | Refractive Liquid Glass: a `ShaderEffect` whose HLSL (an embedded resource) is compiled at runtime with `D3DCompile`. |
 | `WeatherIcons.cs`, `WheelScrolling.cs` | Vector weather icons; proportional wheel scrolling for every `ScrollViewer`. |
 | `Interop/` | P/Invoke and Core Audio COM declarations, with vtable order matching the SDK headers. |
 | `Services/AppSettings.cs` | All settings, enums, `ResetToDefaults` and the migrations in `Load()`. |
@@ -185,11 +186,44 @@ dotnet run -c Release              # everyday use
       only passes clicks to windows of the same thread. So a window region (`SetHitArea`) limits it
       to the settled shape's rectangle; while the shape animates it covers the whole window, because
       the region also clips what the window shows.
+    - **Tested** (build 26200, notch mode, GPU engine, `WindowFromPoint` plus real clicks): hidden,
+      both windows are invisible and a click where the island lives reaches the app below, also
+      after opening the new Notepad there and switching apps; shown, a click just beside the pill
+      reaches Notepad and one on the pill reaches the island. (A double-click on a *maximized*
+      Notepad's title bar there does nothing even with the island hidden: Notepad's own behaviour.)
   - **WinUI 3 windows (Apple Music, the new Notepad) come out empty, whatever you try:** the
     top-level window and its `DesktopChildSiteBridge` child are both accepted (hr=0) but draw
     nothing with flags 0 and 2, and flags 1, 3 and 4 draw nothing at all. So **Auto switches to the
     capture engine while a `WinUIDesktopWin32WindowClass` window is the top window behind the
     island** (`UpdateWinUiBehind`).
+- **Liquid Glass styles** (`GlassStyle`, Settings > Material): **Classic** is the blur above, on
+  either engine. **Refractive** bends the background near the edges like a lens, with colour
+  fringing, a slight saturation boost and a rim highlight that faces the pointer (`OnLensMouseMove`;
+  top left when the pointer leaves). Look modelled on liquidglassdesign.com, which gives no numbers:
+  clear rather than frosted, straight lines visibly bending behind the edge, a crisp rim.
+  - **Always the capture engine:** DirectComposition's effects have no displacement map, and the GPU
+    engine's blur lives in another window that WPF can't read. So Refractive hides the island from
+    screenshots and costs more CPU (the setting's note says so).
+  - **Settings:** separate `GlassStyle` / `GlassRefraction` properties, not a new `IslandMaterial`
+    value, so older builds reading the same settings.json just ignore them.
+  - **Shader:** `Shaders/GlassLens.hlsl`, compiled once at runtime by `d3dcompiler_47.dll` (falling
+    back to WPF's `D3DCompiler_47_cor3.dll`), so the build needs no fxc. It targets **ps_2_0**,
+    because WPF's software renderer and `RenderTargetBitmap` (`DISLAND_SNAPSHOT`) only run ps_2_0,
+    with ps_3_0 as a fallback; if both fail, it logs and behaves like Classic. It's at the ps_2_0
+    limit: 3 texture and 61 of 64 arithmetic instructions (checked with `D3DDisassemble`, the same
+    compiler as `fxc /T ps_2_0 /E main /O3`). Anything added must fit.
+  - **Lens box:** `GlassLens` (the effect) → `GlassLensClip` (cuts off the `BlurEffect`'s spill) →
+    `GlassImage`, all the size of the captured rectangle, so the shader's input is exactly the box.
+    The capture padding grows by the refraction distance, so outward samples stay clear of the
+    blur's faded rim. `UpdateLensShape` runs every frame (from `ApplyGeometry`) and per capture.
+  - **Capture rate:** Classic's timer (66 ms idle, 33 ms animating) hides staleness behind the
+    frost, but behind Refractive's clear, bent lines it visibly lagged (seen on screen). So
+    Refractive copies once per rendered frame (`CompositionTarget.Rendering`, capped at 60 fps, 30
+    under Energy Saver) and skips `WritePixels` when the copy is unchanged, so a still background
+    doesn't redraw the window each frame. GDI still returns the last composed frame, so one frame
+    of lag remains.
+  - **Notch:** the top-edge factor squashes the upper half towards the centre line, so the edge on
+    the screen bezel neither bends nor glows; the `dist >= 0` mask keeps the shoulders plain.
 - **Keep WPF on the GPU:** software rendering saved ~38 MB but used ~58% more CPU while animating.
 - **Tiered PGO is off** (csproj). It re-JITs for ~0.6 s of CPU after each launch and made animation
   no faster (35.4% vs 30.9%). Turning tiered compilation off entirely saves more CPU but delays the
@@ -320,6 +354,7 @@ dotnet run -c Release              # everyday use
 | Idle, collapsed | ~0.2–0.9% of one core |
 | Continuous expand/collapse | ~25.5% on AC; ~31% on battery (optimised build: ~31%, ~26% in Energy Saver mode) |
 | Expanded, static | ~3.7% |
+| Refractive glass vs Classic (GPU), on AC | idle ~6.8% vs ~3.8% (medians; idle runs were noisy), animating ~23.3% vs ~17.6% |
 | Expanded with motion artwork | ~17% |
 | Private memory | ~120 MB; the managed heap is ~2.5 MB, and the rest is driver and WPF state |
 | Startup CPU (first 8 s, Release) | ~5.1 s, of which ~0.6 s is reading existing notifications |
@@ -359,9 +394,10 @@ What the installer contains and does:
 
 ## Open items and untested areas
 
-- **Never seen on screen:** the GPU blur window's click region (`SetHitArea`) and the blur engines
-  stopping while hidden, both written without a Windows machine to run them; notch mode with the
-  GPU engine; Size ≠ 100% with the GPU engine;
+- **Never seen on screen:** the Refractive style live with the hardware renderer (only seen in
+  `DISLAND_SNAPSHOT`s, which use the software ps_2_0 path; the capture engine hides the island from
+  screenshots, so only a person can check it), including the pointer highlight and the morph;
+  Size ≠ 100% with the GPU engine;
   multiple monitors (the island is primary-monitor only); dragging windows behind the island.
 - **Not exercised with real hardware or events:** device plug-in events (only `DISLAND_DEVICE`),
   brightness keys, the volume-flyout hook, battery plug/unplug, alarms ringing, status alerts,

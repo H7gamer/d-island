@@ -17,6 +17,7 @@ using System.Windows.Threading;
 using DIsland.Interop;
 using DIsland.Services;
 using Microsoft.Win32;
+using Point4D = System.Windows.Media.Media3D.Point4D;
 
 namespace DIsland;
 
@@ -197,6 +198,8 @@ public partial class MainWindow : Window
         Root.MouseEnter += OnRootMouseEnter;
         Root.MouseLeave += OnRootMouseLeave;
         Root.MouseLeftButtonUp += OnRootMouseLeftButtonUp;
+        Root.MouseMove += OnLensMouseMove;
+        Root.MouseLeave += (_, _) => SetLensLight(DefaultLensLight);
         Root.PreviewMouseWheel += OnRootPreviewMouseWheel;
         WheelScrolling.Attach(AppsPage, pixelsPerNotch: 36);
         WheelScrolling.Attach(ShelfScroller, pixelsPerNotch: 36);
@@ -1299,6 +1302,7 @@ public partial class MainWindow : Window
         GlassLayer.Clip = shape;
         ContentLayer.Clip = shape;
         UpdateGpuShape();
+        UpdateLensShape();
 
         // The second-activity bubble sits just right of the pill, as tall as it; the privacy dot after it.
         var right = (BaseWidth + w) / 2;
@@ -1427,11 +1431,17 @@ public partial class MainWindow : Window
         // window leaving the area, a settings change) would otherwise bring the blur window back, empty
         // but still taking the clicks where the island lives.
         var offScreen = IslandHidden && !_hideAnimating;
-        var wantBlur = IsGlass && IsLoaded && !offScreen && _settings.GlassBlur > 0;
+        var onScreen = IsGlass && IsLoaded && !offScreen;
+
+        // Refractive always uses the capture engine: DirectComposition's effects can't displace an image,
+        // and the GPU engine's blur lives in another window that WPF can't read. If the lens shader can't
+        // be compiled here, it behaves like Classic.
+        var refractive = onScreen && _settings.GlassStyle == GlassStyle.Refractive && EnsureLens();
+        var wantBlur = onScreen && (_settings.GlassBlur > 0 || refractive);
 
         // Auto: the GPU engine can't draw WinUI 3 windows (their thumbnails come out empty), so while
         // one is the top window behind the island the screen-capture engine takes over.
-        var gpu = wantBlur && _settings.GlassEngine != GlassEngine.ScreenCapture
+        var gpu = wantBlur && !refractive && _settings.GlassEngine != GlassEngine.ScreenCapture
                   && !(_settings.GlassEngine == GlassEngine.Auto && _winUiBehind)
                   && GpuBlurVerified() && EnsureGpuBlur();
         if (gpu != _gpuActive)
@@ -1442,22 +1452,30 @@ public partial class MainWindow : Window
         _gpuActive = gpu;
         if (gpu) UpdateGpuShape();
 
-        var capture = wantBlur && !gpu && _settings.GlassEngine != GlassEngine.Gpu && !_captureUnsupported;
+        var capture = wantBlur && !gpu && (_settings.GlassEngine != GlassEngine.Gpu || refractive) && !_captureUnsupported;
         SetExcludedFromCapture(capture);
         capture &= _excludedFromCapture;
 
+        _lensActive = capture && refractive;
+        GlassLens.Effect = _lensActive ? _lens : null;
         GlassLayer.Visibility = capture ? Visibility.Visible : Visibility.Collapsed;
         if (capture)
         {
             ((BlurEffect)GlassImage.Effect).Radius = Math.Clamp(_settings.GlassBlur, 0, 1) * MaxGlassBlur;
             CaptureGlass();
-            _glassTimer.Start();
+            // Refractive is nearly clear with sharp, bent lines, so a copy refreshed at 15 fps visibly lags
+            // what's behind it: it copies once per rendered frame instead. Classic keeps its timer.
+            SetLensFrames(_lensActive);
+            if (_lensActive) _glassTimer.Stop();
+            else _glassTimer.Start();
         }
         else
         {
+            SetLensFrames(false);
             _glassTimer.Stop();
             GlassImage.Source = null;
             _glassBitmap = null;
+            _lensPixels = _lensPixelsBack = null;
         }
     }
 
@@ -1708,6 +1726,8 @@ public partial class MainWindow : Window
         var dpi = VisualTreeHelper.GetDpi(this);
         var f = dpi.DpiScaleX * Scale; // design units → screen pixels
         var pad = ((BlurEffect)GlassImage.Effect).Radius + 4;
+        // The lens samples outward from the edges: keep those samples inside the copy, clear of the blur's faded rim.
+        if (_lensActive) pad += LensRefractionDistance;
         var w = Math.Max(0, _width.Value);
         var h = Math.Max(0, _height.Value);
 
@@ -1724,17 +1744,110 @@ public partial class MainWindow : Window
         _glassTimer.Interval = TimeSpan.FromMilliseconds(_animating ? 33 : 66);
         if (!_capture.Capture(window.Left + px, window.Top + py, pw, ph)) return;
 
-        if (_glassBitmap is null || _glassBitmap.PixelWidth != pw || _glassBitmap.PixelHeight != ph)
+        var newBitmap = _glassBitmap is null || _glassBitmap.PixelWidth != pw || _glassBitmap.PixelHeight != ph;
+        if (newBitmap)
         {
             _glassBitmap = new WriteableBitmap(pw, ph, 96, 96, PixelFormats.Bgr32, null);
             GlassImage.Source = _glassBitmap;
         }
-        _glassBitmap.WritePixels(new Int32Rect(0, 0, pw, ph), _capture.Bits, _capture.BufferSize, _capture.Stride);
+        // Per-frame copies (Refractive): an unchanged background leaves the bitmap alone, so a still
+        // screen doesn't redraw the window every frame.
+        if (newBitmap || !_lensActive || LensPixelsChanged())
+            _glassBitmap!.WritePixels(new Int32Rect(0, 0, pw, ph), _capture.Bits, _capture.BufferSize, _capture.Stride);
 
-        Canvas.SetLeft(GlassImage, px / f);
-        Canvas.SetTop(GlassImage, py / f);
-        GlassImage.Width = pw / f;
-        GlassImage.Height = ph / f;
+        // The lens box is the captured rectangle; the image fills it.
+        _lensBox = new Rect(px / f, py / f, pw / f, ph / f);
+        Canvas.SetLeft(GlassLens, _lensBox.X);
+        Canvas.SetTop(GlassLens, _lensBox.Y);
+        GlassLens.Width = GlassLensClip.Width = GlassImage.Width = _lensBox.Width;
+        GlassLens.Height = GlassLensClip.Height = GlassImage.Height = _lensBox.Height;
+        UpdateLensShape();
+    }
+
+    // ---- Refractive lens (capture engine only)
+
+    private GlassLensEffect? _lens;
+    private bool _lensActive;
+    private Rect _lensBox;
+    private static readonly Vector DefaultLensLight = Normalized(new Vector(-0.5, -0.85)); // from the top left
+    private Vector _lensLight = DefaultLensLight;
+
+    private double LensRefractionDistance => 16 * Math.Clamp(_settings.GlassRefraction, 0, 1);
+
+    private static Vector Normalized(Vector v)
+    {
+        v.Normalize();
+        return v;
+    }
+
+    private bool EnsureLens() => (_lens ??= GlassLensEffect.TryCreate()) is not null;
+
+    private bool _lensFrames;
+    private double _lastLensFrame;
+    private byte[]? _lensPixels, _lensPixelsBack;
+
+    /// <summary>Copies the screen once per rendered frame (at most 60 fps, 30 under Energy Saver) while on.</summary>
+    private void SetLensFrames(bool on)
+    {
+        if (on == _lensFrames) return;
+        _lensFrames = on;
+        if (on) CompositionTarget.Rendering += OnLensFrame;
+        else CompositionTarget.Rendering -= OnLensFrame;
+    }
+
+    private void OnLensFrame(object? sender, EventArgs e)
+    {
+        var now = _frameClock.Elapsed.TotalSeconds;
+        if (now - _lastLensFrame < 1.0 / FrameRateCap - 0.002) return;
+        _lastLensFrame = now;
+        CaptureGlass();
+    }
+
+    /// <summary>Whether the latest copy differs from the previous one (keeps it for the next comparison).</summary>
+    private bool LensPixelsChanged()
+    {
+        var size = _capture.BufferSize;
+        if (_lensPixelsBack is null || _lensPixelsBack.Length != size) _lensPixelsBack = new byte[size];
+        System.Runtime.InteropServices.Marshal.Copy(_capture.Bits, _lensPixelsBack, 0, size);
+        var changed = _lensPixels is null || !_lensPixels.AsSpan().SequenceEqual(_lensPixelsBack);
+        (_lensPixels, _lensPixelsBack) = (_lensPixelsBack, _lensPixels);
+        return changed;
+    }
+
+    /// <summary>The lens shader's constants for the current shape (every frame) and its box (every capture).</summary>
+    private void UpdateLensShape()
+    {
+        if (!_lensActive || _lens is null || _lensBox.Width <= 0 || _lensBox.Height <= 0) return;
+        var w = Math.Max(0, _width.Value);
+        var h = Math.Max(0, _height.Value);
+        var r = Math.Clamp(_radius.Value, 0, Math.Min(w, h) / 2);
+        var square = MorphSquare(NotchAmount);
+        // A wide band, so the whole rounded end reads as a lens (liquidglassdesign.com's straight lines
+        // bending behind the panel), and a thin, bright rim.
+        var bezel = Math.Clamp(Math.Min(w, h) * 0.45, 6, 28);
+
+        _lens.Shape = new Point4D(BaseWidth / 2 - _lensBox.X, PillTop + h / 2 - _lensBox.Y, w / 2, h / 2);
+        _lens.Box = new Point4D(_lensBox.Width, _lensBox.Height, r * (1 - square), r);
+        // Notch mode: the top edge sits on the screen bezel, so it neither bends nor glows (factor 0).
+        _lens.Lens = new Point4D(1 / bezel, LensRefractionDistance, 1 - square, 0.18);
+        _lens.Light = new Point4D(_lensLight.X, _lensLight.Y, 0.35 + 0.9 * Math.Clamp(_settings.GlassShine, 0, 1), 1 / 1.6);
+        _lens.InverseBox = new Point4D(1 / _lensBox.Width, 1 / _lensBox.Height, 0, 0);
+    }
+
+    /// <summary>The highlight faces the pointer, from the pill's centre.</summary>
+    private void OnLensMouseMove(object sender, MouseEventArgs e)
+    {
+        if (!_lensActive) return;
+        var centre = new Point(BaseWidth / 2, PillTop + Math.Max(0, _height.Value) / 2);
+        var direction = e.GetPosition(Root) - centre;
+        if (direction.Length > 0.5) SetLensLight(Normalized(direction));
+    }
+
+    private void SetLensLight(Vector direction)
+    {
+        if (direction == _lensLight) return;
+        _lensLight = direction;
+        UpdateLensShape();
     }
 
     /// <summary>The island's target rectangle in screen pixels, for background detection.</summary>

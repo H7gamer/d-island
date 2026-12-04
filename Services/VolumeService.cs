@@ -71,6 +71,15 @@ public sealed class VolumeService : IDisposable
         _endpoint.VolumeStepDown(ref ctx);
     }
 
+    /// <summary>Sets the master level (0–1), unmuting: the island's inline volume slider.</summary>
+    public void SetLevel(float level)
+    {
+        if (_endpoint is null) return;
+        var ctx = Guid.Empty;
+        if (Muted && level > 0) _endpoint.SetMute(false, ref ctx);
+        _endpoint.SetMasterVolumeLevelScalar(Math.Clamp(level, 0f, 1f), ref ctx);
+    }
+
     public void ToggleMute()
     {
         if (_endpoint is null) return;

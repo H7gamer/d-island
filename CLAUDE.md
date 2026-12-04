@@ -39,6 +39,9 @@ dotnet run -c Release              # everyday use
     - `DISLAND_DEVICE=<name>` (or `-<name>`) fakes a device connecting (or disconnecting).
     - `DISLAND_ICS=<url>` uses that iCal link for the run, in memory only.
     - `DISLAND_ENERGYSAVER=1` forces the island's Energy Saver mode.
+    - `DISLAND_MEDIA=<app id>|<art png>` fakes a track playing in that app (`Spotify.exe`, or an
+      AppUserModelID such as `AppleInc.AppleMusicWin_nzyj5cx40ttqa!App`); real sessions are ignored.
+      `DISLAND_SCRUB=<0–1>` holds the music card mid-scrub, to snapshot the time bubble.
   - **Performance:**
     - `DISLAND_BENCH=1` expands and collapses every 700 ms. `DISLAND_STATS=<txt>` writes GC
       numbers.
@@ -144,6 +147,12 @@ dotnet run -c Release              # everyday use
     margin so the island sizes to the incoming page.
   - `MeasureExpandedHeight` calls `UpdateLayout()` first, because content added deep inside a page
     doesn't invalidate its ancestors' cached size.
+- **Music card** (Home page): the playing app's icon as a badge on the artwork (`UpdateMediaAppBadge`:
+  Store apps from `shell:AppsFolder` by AppUserModelID, desktop players from their running exe; no
+  icon → the accent dot beside the app name), the artist in the media accent (`ColorTools.Readable`),
+  press-and-drag scrubbing with a knob and a time bubble (seeks once, on release; losing capture
+  cancels), inline volume (`VolumeService.SetLevel`; changes made there don't pop the volume OSD for
+  400 ms) and an open-app button.
 - **Alerts:** the short ones share `InfoView` through `ShowInfo`; `CanShowTransient` prevents a
   blocked alert from overwriting the view. Expanding while an alert shows opens its page
   (`_alertPage`).
@@ -431,6 +440,17 @@ What the installer contains and does:
   another process used most of a core and RAM was nearly full, and swung 16–55% run to run. Run
   `tools\bench.ps1` (3 runs each, Classic vs Refractive) on a quiet machine. The GPU lens adds only
   5 clips and transforms per animation frame on the CPU; DWM draws 5 copies per window on the GPU.
+- **Music card, not yet driven with a real mouse on screen** (the PC was locked during that stage):
+  scrubbing, the inline volume slider and mute, the open-app button, and the hover-thickened bar. Seen
+  only in `DISLAND_SNAPSHOT`s with `DISLAND_MEDIA` / `DISLAND_SCRUB`.
+- **UI/UX overhaul** (branch `ui/overhaul`), ordered by impact ÷ effort; stage 1 is done:
+  1. Music card (above). 2. Respect Windows' Transparency effects and High contrast, a "Tinted glass"
+  option, motion presets (Fluid / Balanced / Battery saver). 3. Buttons on alerts (timer done: +1 min /
+  Done; calendar: Join / Snooze; alarm: Snooze / Stop). 4. Solid tiles inside the glass card (no glass
+  on glass) and a Control Centre-style Controls page. 5. A tint that adapts to the page (darker on
+  text-heavy pages). 6. Progress-bar styles. 7. Settings rebuild: category pages, search, a live
+  island preview pinned at the top, theme presets, accent swatches. 8. A gooey merge when the
+  second-activity bubble splits off.
 - **Possible next steps:**
   - Render the island with DirectComposition instead of a WPF layered window, to remove the
     per-frame readback.

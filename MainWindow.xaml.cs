@@ -529,6 +529,19 @@ public partial class MainWindow : Window
             _settings.PageNavigation = navigation;
             _pageNavKey = null;
         }
+        if (Environment.GetEnvironmentVariable("DISLAND_MEDIA") is { Length: > 0 } fakeMedia)
+        {
+            // Debug aid: "<app id>|<art png>" fakes a track playing in that app (e.g. "Spotify.exe" or
+            // an Apple Music AppUserModelID), for snapshots of the music card without playing anything.
+            var parts = fakeMedia.Split('|');
+            var art = parts.Length > 1 && System.IO.File.Exists(parts[1])
+                ? await Artwork.DecodeAsync(await System.IO.File.ReadAllBytesAsync(parts[1]), maxSize: 480)
+                : null;
+            var appName = parts[0].Contains("Spotify", StringComparison.OrdinalIgnoreCase) ? "Spotify" : "Apple Music";
+            var accent = appName == "Spotify" ? Color.FromRgb(0x1D, 0xB9, 0x54) : Color.FromRgb(0xFA, 0x2D, 0x48);
+            _media.DebugFake(new MediaInfo(parts[0], appName, accent, "Midnight Drive", "The Night Owls", "Neon Roads",
+                art, true, true, true, true, TimeSpan.FromSeconds(83), TimeSpan.FromSeconds(214), DateTimeOffset.Now));
+        }
         if (Environment.GetEnvironmentVariable("DISLAND_EXPAND") is { Length: > 0 } expand)
         {
             // Debug aid: open the island and keep it open (for snapshots of the expanded view);
@@ -536,6 +549,17 @@ public partial class MainWindow : Window
             _leavePoll.Tick += (_, _) => _msOutside = 0;
             SetExpanded(true);
             if (Enum.TryParse<ExpandedPage>(expand, true, out var page)) ShowPage(page, animate: false);
+        }
+        if (Environment.GetEnvironmentVariable("DISLAND_SCRUB") is { Length: > 0 } scrub
+            && double.TryParse(scrub, NumberStyles.Float, CultureInfo.InvariantCulture, out var scrubAt))
+        {
+            // Debug aid: hold the music card mid-scrub at this fraction (0–1), to snapshot the time bubble.
+            _ = Task.Delay(1500).ContinueWith(_ =>
+            {
+                _scrubbing = true;
+                UpdateScrub(Math.Clamp(scrubAt, 0, 1));
+                UpdateProgressHover();
+            }, TaskScheduler.FromCurrentSynchronizationContext());
         }
         if (Environment.GetEnvironmentVariable("DISLAND_DEVICE") is { Length: > 0 } deviceName)
         {
@@ -861,6 +885,7 @@ public partial class MainWindow : Window
         StopwatchStartButton.Visibility = _stopwatch.IsActive ? Visibility.Collapsed : Visibility.Visible;
         if (_stopwatch.IsActive) StopwatchTextLarge.Text = StopwatchService.Format(_stopwatch.Elapsed, tenths: true);
         UpdateProgress();
+        if (media is not null && !_volumeDragging) UpdateInlineVolume(_volume.Level, _volume.Muted);
     }
 
     // ---------------------------------------------------------------- expanded pages
@@ -2116,6 +2141,12 @@ public partial class MainWindow : Window
         mediaBrush.Freeze();
         foreach (var bar in Equalizer.Children.OfType<Shape>()) bar.Fill = mediaBrush;
         MediaAppDot.Fill = mediaBrush;
+        VolumeFill.Background = levelBrush;
+        // The artist in the media accent, nudged so it reads on the dark island.
+        var artist = _settings.AccentSource == AccentSource.Monochrome ? Colors.White : ColorTools.Readable(mediaColor);
+        var artistBrush = new SolidColorBrush(artist);
+        artistBrush.Freeze();
+        MediaArtistRun.Foreground = artistBrush;
     }
 
     // ---------------------------------------------------------------- hover / click
@@ -2538,13 +2569,18 @@ public partial class MainWindow : Window
 
     // ---------------------------------------------------------------- volume / brightness OSD
 
+    private static string VolumeGlyph(float level, bool muted) =>
+        muted || level <= 0.001 ? ""
+        : level < 0.34 ? ""
+        : level < 0.67 ? ""
+        : "";
+
     private void ShowVolume(float level, bool muted)
     {
-        var glyph = muted || level <= 0.001 ? ""
-            : level < 0.34 ? ""
-            : level < 0.67 ? ""
-            : "";
-        ShowOsd(IslandView.Volume, level, glyph, dimmed: muted);
+        if (!_volumeDragging) UpdateInlineVolume(level, muted);
+        // Changes made with the music card's own slider or mute button don't pop the OSD.
+        if (_volumeDragging || Environment.TickCount64 - _inlineVolumeChange < 400) return;
+        ShowOsd(IslandView.Volume, level, VolumeGlyph(level, muted), dimmed: muted);
     }
 
     private void ShowBrightness(int level) => ShowOsd(IslandView.Brightness, level / 100.0, "", dimmed: false);
@@ -3728,8 +3764,12 @@ public partial class MainWindow : Window
 
             MediaTitleSmall.Text = title;
             MediaTitleLarge.Text = title;
-            MediaArtistLarge.Text = string.IsNullOrEmpty(media.Album) ? media.Artist : $"{media.Artist} — {media.Album}";
+            MediaArtistRun.Text = media.Artist;
+            MediaAlbumRun.Text = string.IsNullOrEmpty(media.Album) ? ""
+                : string.IsNullOrEmpty(media.Artist) ? media.Album : "  ·  " + media.Album;
             MediaAppName.Text = media.AppName;
+            OpenMediaAppButton.ToolTip = $"Open {media.AppName}";
+            UpdateMediaAppBadge(media.AppId);
             if (!ReferenceEquals(media.Art, _shownArt))
             {
                 // Only rebuild brushes on new artwork, so animated art doesn't restart on every update.
@@ -3762,22 +3802,198 @@ public partial class MainWindow : Window
 
     private void UpdateProgress()
     {
-        if (_media.Current is not { Duration.Ticks: > 0 } media) return;
+        if (_media.Current is not { Duration.Ticks: > 0 } media || _scrubbing) return;
 
         var position = media.EstimatePosition(DateTimeOffset.Now);
+        ShowProgress(media, position / media.Duration);
+    }
+
+    private void ShowProgress(MediaInfo media, double fraction)
+    {
+        var position = media.Duration * fraction;
         ElapsedText.Text = FormatMediaTime(position);
         RemainingText.Text = "-" + FormatMediaTime(media.Duration - position);
-        ((ScaleTransform)ProgressFill.RenderTransform).ScaleX = position / media.Duration;
+        ((ScaleTransform)ProgressFill.RenderTransform).ScaleX = fraction;
+    }
+
+    // ---- scrubbing: press on the bar and drag; the bar thickens, a knob and a time bubble follow the
+    // pointer, and the seek happens once, on release (apps stutter when seeked on every move).
+    private bool _scrubbing;
+    private double _scrubFraction;
+
+    private double ProgressFraction(MouseEventArgs e) =>
+        ProgressHit.ActualWidth <= 0 ? 0 : Math.Clamp(e.GetPosition(ProgressHit).X / ProgressHit.ActualWidth, 0, 1);
+
+    private void OnProgressMouseDown(object sender, MouseButtonEventArgs e)
+    {
+        e.Handled = true; // don't collapse the island
+        if (_media.Current is not { CanSeek: true, Duration.Ticks: > 0 }) return;
+        _scrubbing = ProgressHit.CaptureMouse();
+        if (!_scrubbing) return;
+        UpdateScrub(ProgressFraction(e));
+        UpdateProgressHover();
+    }
+
+    private void OnProgressMouseMove(object sender, MouseEventArgs e)
+    {
+        if (_scrubbing) UpdateScrub(ProgressFraction(e));
     }
 
     private void OnProgressMouseUp(object sender, MouseButtonEventArgs e)
     {
         e.Handled = true; // don't collapse the island
-        if (_media.Current is not { CanSeek: true, Duration.Ticks: > 0 } media || ProgressHit.ActualWidth <= 0) return;
+        if (!_scrubbing) return;
+        UpdateScrub(ProgressFraction(e));
+        _scrubbing = false;
+        ProgressHit.ReleaseMouseCapture();
+        if (_media.Current is { CanSeek: true, Duration.Ticks: > 0 } media) _media.Seek(media.Duration * _scrubFraction);
+        UpdateProgressHover();
+    }
 
-        var fraction = Math.Clamp(e.GetPosition(ProgressHit).X / ProgressHit.ActualWidth, 0, 1);
-        ((ScaleTransform)ProgressFill.RenderTransform).ScaleX = fraction;
-        _media.Seek(media.Duration * fraction);
+    /// <summary>Capture lost without a release (Esc, window change): drop the scrub, don't seek.</summary>
+    private void OnProgressLostCapture(object sender, MouseEventArgs e)
+    {
+        if (!_scrubbing) return;
+        _scrubbing = false;
+        UpdateProgressHover();
+        UpdateProgress();
+    }
+
+    private void UpdateScrub(double fraction)
+    {
+        if (_media.Current is not { Duration.Ticks: > 0 } media) return;
+        _scrubFraction = fraction;
+        ShowProgress(media, fraction);
+        var x = fraction * ProgressHit.ActualWidth;
+        Canvas.SetLeft(ScrubKnob, x - ScrubKnob.Width / 2);
+        ScrubTime.Text = FormatMediaTime(media.Duration * fraction);
+        ScrubBubble.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        var half = ScrubBubble.DesiredSize.Width / 2;
+        // Keep the bubble over the bar's ends: it may hang past them by the time labels' width at most.
+        Canvas.SetLeft(ScrubBubble, Math.Clamp(x - half, -40, ProgressHit.ActualWidth + 40 - 2 * half));
+    }
+
+    /// <summary>Hovering (or scrubbing) thickens the bar; the knob and bubble show only while scrubbing.</summary>
+    private void OnProgressHover(object sender, MouseEventArgs e) => UpdateProgressHover();
+
+    private void UpdateProgressHover()
+    {
+        var canSeek = _media.Current is { CanSeek: true, Duration.Ticks: > 0 };
+        var active = canSeek && (_scrubbing || ProgressHit.IsMouseOver);
+        ProgressTrack.Height = active ? 6 : 4;
+        ProgressTrack.CornerRadius = new CornerRadius(active ? 3 : 2);
+        ProgressFill.CornerRadius = ProgressTrack.CornerRadius;
+        var scrub = _scrubbing ? Visibility.Visible : Visibility.Collapsed;
+        ScrubKnob.Visibility = scrub;
+        ScrubBubble.Visibility = scrub;
+    }
+
+    // ---- inline volume on the music card (the default output device's master volume).
+    private bool _volumeDragging;
+    private long _inlineVolumeChange;
+
+    private void UpdateInlineVolume(float level, bool muted)
+    {
+        ((ScaleTransform)VolumeFill.RenderTransform).ScaleX = muted ? 0 : Math.Clamp(level, 0, 1);
+        InlineVolumeGlyph.Text = VolumeGlyph(level, muted);
+    }
+
+    private void SetInlineVolume(MouseEventArgs e)
+    {
+        if (VolumeHit.ActualWidth <= 0) return;
+        var level = (float)Math.Clamp(e.GetPosition(VolumeHit).X / VolumeHit.ActualWidth, 0, 1);
+        _inlineVolumeChange = Environment.TickCount64;
+        _volume.SetLevel(level);
+        UpdateInlineVolume(level, muted: false);
+    }
+
+    private void OnVolumeMouseDown(object sender, MouseButtonEventArgs e)
+    {
+        e.Handled = true;
+        _volumeDragging = VolumeHit.CaptureMouse();
+        SetInlineVolume(e);
+    }
+
+    private void OnVolumeMouseMove(object sender, MouseEventArgs e)
+    {
+        if (_volumeDragging) SetInlineVolume(e);
+    }
+
+    private void OnVolumeMouseUp(object sender, MouseButtonEventArgs e)
+    {
+        e.Handled = true;
+        if (!_volumeDragging) return;
+        SetInlineVolume(e);
+        _volumeDragging = false;
+        VolumeHit.ReleaseMouseCapture();
+    }
+
+    private void OnInlineMuteClick(object sender, RoutedEventArgs e)
+    {
+        _inlineVolumeChange = Environment.TickCount64;
+        _volume.ToggleMute();
+        UpdateInlineVolume(_volume.Level, _volume.Muted);
+    }
+
+    private void OnOpenMediaAppClick(object sender, RoutedEventArgs e)
+    {
+        _hoverSuppressed = true; // don't re-open under the cursor as the island shrinks
+        SetExpanded(false);
+        OpenMediaApp();
+    }
+
+    // ---- source-app badge on the artwork.
+    private readonly Dictionary<string, ImageSource?> _appBadgeIcons = new();
+    private string? _appBadgeKey;
+
+    /// <summary>
+    /// The playing app's icon on the artwork's corner, drawn 1:1 at a standard icon size. Store apps
+    /// come from shell:AppsFolder by AppUserModelID; desktop players ("Spotify.exe") from their
+    /// running exe. Without an icon, the old accent dot beside the app name stays.
+    /// </summary>
+    private void UpdateMediaAppBadge(string appId)
+    {
+        var f = Scale * VisualTreeHelper.GetDpi(this).DpiScaleX;
+        var pixels = QuickAppsService.SnapSize(18 * f);
+        var key = $"{pixels}|{appId}";
+        if (key == _appBadgeKey) return;
+        _appBadgeKey = key;
+
+        if (!_appBadgeIcons.TryGetValue(key, out var icon))
+        {
+            icon = LoadAppIcon(appId, pixels);
+            _appBadgeIcons[key] = icon;
+        }
+        MediaAppBadgeIcon.Source = icon;
+        MediaAppBadgeIcon.Width = MediaAppBadgeIcon.Height = pixels / f;
+        MediaAppBadge.Visibility = icon is null ? Visibility.Collapsed : Visibility.Visible;
+        MediaAppDot.Visibility = icon is null ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private static ImageSource? LoadAppIcon(string appId, int pixels)
+    {
+        if (appId.Length == 0) return null;
+        if (appId.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+        {
+            foreach (var process in Process.GetProcessesByName(System.IO.Path.GetFileNameWithoutExtension(appId)))
+            {
+                try
+                {
+                    if (process.MainModule?.FileName is { } path && QuickAppsService.GetFileImage(path, pixels) is { } image)
+                        return image;
+                }
+                catch (Exception)
+                {
+                    // Elevated or exiting process: no path.
+                }
+                finally
+                {
+                    process.Dispose();
+                }
+            }
+            return null;
+        }
+        return QuickAppsService.GetIcon(appId, pixels);
     }
 
     private static string FormatMediaTime(TimeSpan t) =>

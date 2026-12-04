@@ -236,12 +236,27 @@ public sealed class MediaService : IDisposable
             }
         });
 
+#if DEBUG
+    private bool _debugFake;
+
+    /// <summary>Debug aid (DISLAND_MEDIA): show a made-up track as if an app were playing it; real sessions are ignored.</summary>
+    public void DebugFake(MediaInfo info)
+    {
+        _debugFake = true;
+        Current = info;
+        Changed?.Invoke();
+    }
+#endif
+
     /// <summary>Only the playback position/duration changed (lightweight; see <see cref="Changed"/> for everything else).</summary>
     public event Action? TimelineChanged;
 
     /// <summary>Runs on the UI thread; a version counter drops results superseded by a newer refresh.</summary>
     private async Task RefreshAsync()
     {
+#if DEBUG
+        if (_debugFake) return;
+#endif
         var version = ++_version;
         var session = _session;
         if (session is null)

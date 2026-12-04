@@ -106,6 +106,8 @@ public partial class SettingsWindow : Window
             () => s.AdaptiveBackground, v => s.AdaptiveBackground = v);
         Slider(adaptive, "Opacity over desktop", 0, 1, 0.05, () => s.DesktopOpacity, v => s.DesktopOpacity = v, v => $"{v * 100:0}%");
         Check(adaptive, "Always use the full material while expanded", () => s.SolidWhenExpanded, v => s.SolidWhenExpanded = v);
+        Check(adaptive, "Darker glass on text-heavy pages (Notes, To-Do, Notifications, Calendar)",
+            () => s.AdaptiveTint, v => s.AdaptiveTint = v);
 
         var colors = Section("COLORS");
         Choice(colors, "Accent", new[]

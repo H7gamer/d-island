@@ -1098,6 +1098,7 @@ public partial class MainWindow : Window
         var from = PageElement(_page);
         var to = PageElement(page);
         _page = page;
+        if (_settings.AdaptiveTint) ApplyTheme(); // the page's own tint fades in with the slide
 
         // A page still sliding out from an earlier switch is dropped at once.
         if (_leavingPage is { } stale && stale != to) FinishLeaving(stale);
@@ -2112,6 +2113,18 @@ public partial class MainWindow : Window
 
     private bool TintedGlass => _settings.GlassLook == GlassLook.Tinted;
 
+    /// <summary>
+    /// Adaptive tint: how much of the remaining see-through the expanded page closes, 0..1. Text-heavy
+    /// pages read over anything; Home, Weather and Controls (solid tiles) keep the user's own look.
+    /// </summary>
+    private double PageDarkening =>
+        !_settings.AdaptiveTint || !_state.IsExpanded || _highContrast ? 0 : _page switch
+        {
+            ExpandedPage.Notes or ExpandedPage.Todo or ExpandedPage.Notifications or ExpandedPage.Calendar => 0.5,
+            ExpandedPage.Shelf or ExpandedPage.Apps or ExpandedPage.Wallpaper => 0.2,
+            _ => 0,
+        };
+
     /// <summary>Glass blur 0..1; the Tinted look frosts at least 60% so text stays legible over anything.</summary>
     private double GlassBlurAmount => Math.Clamp(TintedGlass ? Math.Max(_settings.GlassBlur, 0.6) : _settings.GlassBlur, 0, 1);
 
@@ -2223,7 +2236,7 @@ public partial class MainWindow : Window
         var hc = _highContrast;
         var key = string.Join('|', accent, strength, material, s.BackgroundTint, s.BackgroundOpacity, s.GlassTint,
             s.GlassShine, s.OutlineWidth, s.OutlineOpacity, s.ShadowStrength, s.TextShadow, s.AccentSource,
-            _media.Current?.Accent, _osdDimmed, s.GlassLook, hc, hc ? SystemColors.HighlightColor : default);
+            _media.Current?.Accent, _osdDimmed, s.GlassLook, hc, hc ? SystemColors.HighlightColor : default, PageDarkening);
         if (key == _themeKey) return;
         _themeKey = key;
 
@@ -2240,7 +2253,9 @@ public partial class MainWindow : Window
             _ => 1,
         };
         // Never fully 0: Windows passes clicks through fully transparent pixels of a layered window.
-        baseColor.A = (byte)Math.Max(2, Math.Round(255 * materialAlpha * strength));
+        var alpha = materialAlpha * strength;
+        alpha += (1 - alpha) * PageDarkening; // adaptive tint: darker behind text-heavy pages
+        baseColor.A = (byte)Math.Max(2, Math.Round(255 * alpha));
         _pillBrush.BeginAnimation(SolidColorBrush.ColorProperty,
             new ColorAnimation(baseColor, TimeSpan.FromMilliseconds(450)) { EasingFunction = new CubicEase() });
 
@@ -2418,7 +2433,7 @@ public partial class MainWindow : Window
         if (changed) UpdatePrivacyIndicators(); // the dot hides while expanded (the chip shows instead)
         UpdateWallpaperThumb();
         UpdateMotionPlayback();
-        if (changed && _settings.SolidWhenExpanded && _settings.AdaptiveBackground) ApplyTheme();
+        if (changed && (_settings.SolidWhenExpanded && _settings.AdaptiveBackground || _settings.AdaptiveTint)) ApplyTheme();
     }
 
     /// <summary>

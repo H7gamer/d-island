@@ -302,6 +302,13 @@ dotnet run -c Release              # everyday use
   the theme's highlight colour, secondary text in full white (the `Secondary` brush isn't frozen, so it's
   updated in place), no shadow, text shadow or album banner. Changes arrive through
   `SystemEvents.UserPreferenceChanged` and `SystemParameters.StaticPropertyChanged`.
+- **Adaptive tint** (`AdaptiveTint`, Settings > Adaptive background, on by default; `PageDarkening`):
+  expanded, the see-through material closes half of its remaining transparency on Notes, To-Do,
+  Notifications and Calendar, a fifth on Shelf, Apps and Wallpaper, and none on Home, Weather and
+  Controls (solid tiles). It fades with the page slide (the fill's 450 ms colour animation); it's part of
+  the `ApplyTheme` key, and High contrast ignores it. Measured over a white striped window with the
+  maintainer's settings (tint 12%): the plain glass at the top of the island is about 23% darker on Notes
+  and Calendar than on Home.
 - **Tinted glass** (`GlassLook`, Settings > Material > Look): at least 60% blur, 75% tint and 22%
   accent in the tint. 55% and 65% still looked light grey on a white page: the sheen and the lens add
   brightness. Clear is the user's own blur and tint.
@@ -503,7 +510,9 @@ What the installer contains and does:
   Mic mute and unmute, brightness dragged to 60% and back. Not yet: the Snip, Lock, Wi-Fi, Bluetooth
   and Do Not Disturb tiles (they leave the island or lock the PC), an external monitor without WMI
   brightness (the tile should hide), a PC with no microphone.
-- **UI/UX overhaul** (branch `ui/overhaul`), ordered by impact ÷ effort; stages 1–4 are done:
+- **Stage 5 (adaptive tint), seen in screen grabs** of Home, Notes and Calendar over a bright window. Not
+  yet: how the fade looks while flipping pages, and with the Translucent material.
+- **UI/UX overhaul** (branch `ui/overhaul`), ordered by impact ÷ effort; stages 1–5 are done:
   1. Music card (above). 2. Respect Windows' Transparency effects and High contrast, a "Tinted glass"
   option, motion presets (Fluid / Balanced / Battery saver). 3. Buttons on alerts (timer done: +1 min /
   Done; calendar: Join / Snooze; alarm: Snooze / Stop). 4. Solid tiles inside the glass card (no glass

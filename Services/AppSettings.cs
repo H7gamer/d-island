@@ -161,6 +161,9 @@ public sealed class AppSettings
 
     public bool SolidWhenExpanded { get; set; } = true;
 
+    /// <summary>Darker see-through material on text-heavy pages (Notes, To-Do, Notifications, Calendar).</summary>
+    public bool AdaptiveTint { get; set; } = true;
+
     // ---- colors
     [JsonConverter(typeof(JsonStringEnumConverter))]
     public AccentSource AccentSource { get; set; } = AccentSource.Auto;
@@ -374,6 +377,7 @@ public sealed class AppSettings
         AdaptiveBackground = d.AdaptiveBackground;
         DesktopOpacity = d.DesktopOpacity;
         SolidWhenExpanded = d.SolidWhenExpanded;
+        AdaptiveTint = d.AdaptiveTint;
         AccentSource = d.AccentSource;
         CustomAccent = d.CustomAccent;
         BackgroundTint = d.BackgroundTint;

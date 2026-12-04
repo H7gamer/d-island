@@ -51,6 +51,16 @@ public sealed class StopwatchService
         Tick?.Invoke();
     }
 
+    /// <summary>Back to zero and running.</summary>
+    public void Restart()
+    {
+        IsActive = true;
+        _watch.Restart();
+        _tick.Start();
+        StateChanged?.Invoke();
+        Tick?.Invoke();
+    }
+
     public void Reset()
     {
         _watch.Reset();

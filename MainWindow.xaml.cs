@@ -202,6 +202,10 @@ public partial class MainWindow : Window
         Root.MouseEnter += OnRootMouseEnter;
         Root.MouseLeave += OnRootMouseLeave;
         Root.MouseLeftButtonUp += OnRootMouseLeftButtonUp;
+        Root.PreviewMouseLeftButtonUp += (_, _) =>
+        {
+            if (_state.IsExpanded && NativeMethods.GetCursorPos(out var pt)) _lastClickInside = new Point(pt.X, pt.Y);
+        };
         Root.MouseMove += OnLensMouseMove;
         Root.MouseLeave += (_, _) => SetLensLight(DefaultLensLight);
         Root.PreviewMouseWheel += OnRootPreviewMouseWheel;
@@ -2411,7 +2415,9 @@ public partial class MainWindow : Window
     private void OnLeavePoll(object? sender, EventArgs e)
     {
         // Typing in a note: stay open wherever the mouse goes, until the user clicks elsewhere or presses Esc.
-        if (_typing || IsCursorOverPill())
+        // A click inside can shrink the island from under the pointer (a row it showed goes away); stay
+        // open until the pointer actually moves.
+        if (_typing || IsCursorOverPill() || CursorStillAtLastClick())
         {
             _msOutside = 0;
             return;
@@ -2419,6 +2425,16 @@ public partial class MainWindow : Window
 
         _msOutside += LeavePollMs;
         if (_msOutside >= _settings.CollapseDelayMs) SetExpanded(false);
+    }
+
+    private Point? _lastClickInside;
+
+    private bool CursorStillAtLastClick()
+    {
+        if (_lastClickInside is not { } click || !NativeMethods.GetCursorPos(out var pt)) return false;
+        if (Math.Abs(pt.X - click.X) <= 2 && Math.Abs(pt.Y - click.Y) <= 2) return true;
+        _lastClickInside = null;
+        return false;
     }
 
     private bool IsCursorOverPill()
@@ -3789,6 +3805,9 @@ public partial class MainWindow : Window
         StopwatchTextSmall.Opacity = _stopwatch.IsRunning ? 1 : 0.55;
         StopwatchTextLarge.Opacity = _stopwatch.IsRunning ? 1 : 0.55;
         StopwatchTextLarge.Text = StopwatchService.Format(_stopwatch.Elapsed, tenths: true);
+        // Running: restart (circular arrow). Paused: reset, which ends it (cross), as on the iPhone.
+        StopwatchResetGlyph.Text = _stopwatch.IsRunning ? "" : "";
+        StopwatchResetButton.ToolTip = _stopwatch.IsRunning ? "Restart from zero" : "Reset stopwatch";
         OnStopwatchTick();
         _state.StopwatchActive = _stopwatch.IsActive;
         if (_state.IsExpanded) Render();
@@ -3796,7 +3815,12 @@ public partial class MainWindow : Window
 
     private void OnStopwatchStartClick(object sender, RoutedEventArgs e) => _stopwatch.Start();
     private void OnStopwatchPauseClick(object sender, RoutedEventArgs e) => _stopwatch.TogglePause();
-    private void OnStopwatchResetClick(object sender, RoutedEventArgs e) => _stopwatch.Reset();
+    /// <summary>Running: back to zero and keep going. Paused: reset, which ends the stopwatch.</summary>
+    private void OnStopwatchResetClick(object sender, RoutedEventArgs e)
+    {
+        if (_stopwatch.IsRunning) _stopwatch.Restart();
+        else _stopwatch.Reset();
+    }
 
     /// <summary>
     /// Rings until stopped or snoozed (or a minute passes): looping alarm sound and an alert with

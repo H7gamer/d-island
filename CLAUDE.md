@@ -206,6 +206,12 @@ dotnet run -c Release              # everyday use
     per window per copy). Each band copy is shrunk about the pill (`ShapeLens`) and clipped to a
     ring just inside the edge, so the rim shows what lies just outside it, most at the edge
     ((1 - i/n)² of the reach); the top copy is 1:1. A minimum blur (`LensMinBlur`) hides the steps.
+    **Colour fringe:** the outer 2 bands are three copies each (9 copies per window in all): a colour
+    matrix keeps one channel per copy, and red reaches 18% further, blue 18% less. Red draws opaque;
+    green and blue get alpha 0 in `ColorMatrixAlphaMode.Straight`, which leaves them premultiplied
+    as they are, so normal blending *adds* them. `CompositeMode.MinBlend` was tried first and is
+    ignored here (everything is under the blur's offscreen surface). `DISLAND_LENS_CHANNELS=<bits>`
+    (Debug; 1 red, 2 green, 4 blue) shows only some channel copies.
     The shrink never pulls a copy's own edge (the window's) inside the pill. In notch mode the copies
     shrink towards the top edge, which stays still. Classic is a single copy with no clip or
     transform: on screen it matched the pre-change build (0.01% of pixels off by more than 30).
@@ -215,7 +221,7 @@ dotnet run -c Release              # everyday use
     are composed in the same frame as their windows, so the GPU lens doesn't trail (checked by
     screenshots over a moving striped window: stripes inside the pill continue the ones outside).
   - **Capture engine (Screen capture chosen, or a WinUI 3 window behind under Auto):** the lens
-    shader below, which also fringes colour and boosts saturation slightly. It hides the island from
+    shader below, which also boosts saturation slightly. It hides the island from
     screenshots, costs more CPU and trails by a few frames (the setting's note says so).
   - **Settings:** separate `GlassStyle` / `GlassRefraction` properties, not a new `IslandMaterial`
     value, so older builds reading the same settings.json just ignore them.

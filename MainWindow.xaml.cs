@@ -1788,8 +1788,9 @@ public partial class MainWindow : Window
     // bending behind the panel).
     private static double LensBezel(double w, double h) => Math.Clamp(Math.Min(w, h) * 0.45, 6, 28);
 
-    // GPU lens: 4 bands plus the 1:1 middle, i.e. 5 copies of each window behind the island (DWM draws
-    // them; no CPU). A little blur, at least, hides the steps between bands.
+    // GPU lens: 4 bands plus the 1:1 middle; the outer 2 bands split into red, green and blue copies for
+    // the colour fringe, so 9 copies of each window behind the island (DWM draws them; no CPU). A little
+    // blur, at least, hides the steps between bands.
     private const int LensBands = 4;
     private const double LensMinBlur = 3;
     private bool _gpuLens;

@@ -31,7 +31,7 @@ dotnet run -c Release              # everyday use
     - `DISLAND_SNAPSHOT=<png>` renders the island's own visual tree to a PNG, after
       `DISLAND_SNAPSHOT_DELAY` ms (default 3000). It works even when screen capture doesn't.
     - `DISLAND_SETTINGS_SNAPSHOT=<png>` renders Settings (`DISLAND_SETTINGS_SCROLL=end` scrolls to
-      the bottom first).
+      the bottom first, a number to that offset; ~250 shows Material, ~900 Motion).
   - **Island state:**
     - `DISLAND_EXPAND=1|<Page>` opens the island (on a page such as `Calendar`) and keeps it open.
       `DISLAND_NAV=Tabs|Dots` sets the page navigation for the run.
@@ -39,6 +39,7 @@ dotnet run -c Release              # everyday use
     - `DISLAND_DEVICE=<name>` (or `-<name>`) fakes a device connecting (or disconnecting).
     - `DISLAND_ICS=<url>` uses that iCal link for the run, in memory only.
     - `DISLAND_ENERGYSAVER=1` forces the island's Energy Saver mode.
+    - `DISLAND_WINFX=notransparency,noanimation,highcontrast` fakes those Windows settings.
     - `DISLAND_MEDIA=<app id>|<art png>` fakes a track playing in that app (`Spotify.exe`, or an
       AppUserModelID such as `AppleInc.AppleMusicWin_nzyj5cx40ttqa!App`); real sessions are ignored.
       `DISLAND_SCRUB=<0–1>` holds the music card mid-scrub, to snapshot the time bubble.
@@ -266,7 +267,22 @@ dotnet run -c Release              # everyday use
   no faster (35.4% vs 30.9%). Turning tiered compilation off entirely saves more CPU but delays the
   first frame by ~200 ms. ReadyToRun didn't help.
 - **Energy Saver mode:** under Windows Energy Saver, animations cap at 30 fps and the bars at half
-  rate (animating 31.4% → 25.8%).
+  rate (animating 31.4% → 25.8%). The **Battery saver** motion preset does the same all the time
+  (`LowPowerMotion`), with quicker, bounce-free springs.
+- **Motion presets** (Settings > Motion, `MotionPreset`): Fluid (speed 0.9, bounce 0.55), Balanced
+  (1.0, 0.35, the old defaults), Battery saver (1.5, 0, 30 fps), Custom (the Speed and Bounciness
+  sliders, shown only then). Settings files from before presets with tuned sliders load as Custom.
+- **Following Windows** (`FollowWindowsEffects`, on by default; `EffectiveMaterial`, `Motion`):
+  Transparency effects off (HKCU `...\Themes\Personalize\EnableTransparency` = 0) makes the island
+  Opaque; Animation effects off (`SystemParameters.ClientAreaAnimation`) removes the bounce and speeds
+  motion to at least 1.5×. **High contrast is always followed**: opaque, the theme's window colour when
+  it is dark (else black, since the island's content is white on dark), a 2 px border and accents in
+  the theme's highlight colour, secondary text in full white (the `Secondary` brush isn't frozen, so it's
+  updated in place), no shadow, text shadow or album banner. Changes arrive through
+  `SystemEvents.UserPreferenceChanged` and `SystemParameters.StaticPropertyChanged`.
+- **Tinted glass** (`GlassLook`, Settings > Material > Look): at least 60% blur, 75% tint and 22%
+  accent in the tint. 55% and 65% still looked light grey on a white page: the sheen and the lens add
+  brightness. Clear is the user's own blur and tint.
 - **Shell icons:**
   - The bitmaps have **straight** alpha, not premultiplied. Photo thumbnails have all-zero alpha,
     so treat them as opaque.
@@ -453,7 +469,11 @@ What the installer contains and does:
 - **Music card, not yet driven with a real mouse on screen** (the PC was locked during that stage):
   scrubbing, the inline volume slider and mute, the open-app button, and the hover-thickened bar. Seen
   only in `DISLAND_SNAPSHOT`s with `DISLAND_MEDIA` / `DISLAND_SCRUB`.
-- **UI/UX overhaul** (branch `ui/overhaul`), ordered by impact ÷ effort; stage 1 is done:
+- **Stage 2 (Windows settings, Tinted glass, motion presets), seen only with `DISLAND_WINFX`:**
+  a real switch to a High contrast theme or of Transparency / Animation effects in Windows Settings (the
+  change events); a light High contrast theme (Desert); how the presets feel, and Battery saver's CPU
+  (not measured with `toolsench.ps1`).
+- **UI/UX overhaul** (branch `ui/overhaul`), ordered by impact ÷ effort; stages 1 and 2 are done:
   1. Music card (above). 2. Respect Windows' Transparency effects and High contrast, a "Tinted glass"
   option, motion presets (Fluid / Balanced / Battery saver). 3. Buttons on alerts (timer done: +1 min /
   Done; calendar: Join / Snooze; alarm: Snooze / Stop). 4. Solid tiles inside the glass card (no glass

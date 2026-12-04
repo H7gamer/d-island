@@ -95,6 +95,11 @@ public partial class SettingsWindow : Window
         _materialOptions = new StackPanel();
         material.Children.Add(_materialOptions);
         BuildMaterialOptions();
+        Check(material, "Follow Windows' Transparency effects and Animation effects",
+            () => s.FollowWindowsEffects, v => s.FollowWindowsEffects = v);
+        Note(material, "With Transparency effects off in Windows, the island is opaque; with Animation effects off, it " +
+                       "moves without bouncing. High contrast is always followed: the island turns opaque, with a " +
+                       "border in the theme's highlight colour.");
 
         var adaptive = Section("ADAPTIVE BACKGROUND");
         Check(adaptive, "Fade over the desktop; use the full material when an app is behind the island",
@@ -133,9 +138,17 @@ public partial class SettingsWindow : Window
         Slider(interaction, "Hover delay", 0, 1000, 10, () => s.HoverDelayMs, v => s.HoverDelayMs = (int)v, v => $"{v:0} ms");
         Slider(interaction, "Collapse delay", 0, 1500, 10, () => s.CollapseDelayMs, v => s.CollapseDelayMs = (int)v, v => $"{v:0} ms");
 
-        var animation = Section("ANIMATION");
-        Slider(animation, "Speed", 0.5, 2.5, 0.1, () => s.AnimationSpeed, v => s.AnimationSpeed = v, v => $"{v:0.0}×");
-        Slider(animation, "Bounciness", 0, 1, 0.05, () => s.Bounciness, v => s.Bounciness = v, v => $"{v * 100:0}%");
+        var animation = Section("MOTION");
+        _motionOptions = new StackPanel();
+        Choice(animation, null, new[]
+        {
+            (MotionPreset.Fluid, "Fluid"),
+            (MotionPreset.Balanced, "Balanced"),
+            (MotionPreset.BatterySaver, "Battery saver"),
+            (MotionPreset.Custom, "Custom"),
+        }, () => s.MotionPreset, v => s.MotionPreset = v, rebuild: BuildMotionOptions);
+        animation.Children.Add(_motionOptions);
+        BuildMotionOptions();
 
         var media = Section("MEDIA");
         Check(media, "Show album art banner when expanded", () => s.ShowArtBanner, v => s.ShowArtBanner = v);
@@ -291,6 +304,35 @@ public partial class SettingsWindow : Window
     }
 
     /// <summary>The slider(s) that apply to the chosen material.</summary>
+    private StackPanel? _motionOptions;
+
+    /// <summary>The motion preset's description, plus the Speed and Bounciness sliders for Custom.</summary>
+    private void BuildMotionOptions()
+    {
+        if (_motionOptions is null) return;
+        var wasLoading = _loading;
+        _loading = true;
+        _motionOptions.Children.Clear();
+        var s = _settings;
+        if (s.MotionPreset == MotionPreset.Custom)
+        {
+            Slider(_motionOptions, "Speed", 0.5, 2.5, 0.1, () => s.AnimationSpeed, v => s.AnimationSpeed = v, v => $"{v:0.0}×");
+            Slider(_motionOptions, "Bounciness", 0, 1, 0.05, () => s.Bounciness, v => s.Bounciness = v, v => $"{v * 100:0}%");
+        }
+        else
+        {
+            Note(_motionOptions, s.MotionPreset switch
+            {
+                MotionPreset.Fluid => "Slightly slower, springier motion that settles with a soft bounce.",
+                MotionPreset.BatterySaver => "Quick motion without bounce, at 30 frames per second, with the music bars " +
+                                             "at half rate. Saves battery; the same as when Windows' Energy Saver is on.",
+                _ => "Lively springs at the full frame rate. The island switches to 30 frames per second by itself " +
+                     "while Windows' Energy Saver is on.",
+            });
+        }
+        _loading = wasLoading;
+    }
+
     private void BuildMaterialOptions()
     {
         if (_materialOptions is null) return;
@@ -304,6 +346,11 @@ public partial class SettingsWindow : Window
                 Slider(_materialOptions, "Opacity", 0.15, 1, 0.05, () => s.BackgroundOpacity, v => s.BackgroundOpacity = v, v => $"{v * 100:0}%");
                 break;
             case IslandMaterial.LiquidGlass:
+                Choice(_materialOptions, "Look", new[]
+                {
+                    (GlassLook.Clear, "Clear"),
+                    (GlassLook.Tinted, "Tinted"),
+                }, () => s.GlassLook, v => s.GlassLook = v);
                 Choice(_materialOptions, "Style", new[]
                 {
                     (GlassStyle.Classic, "Classic"),
@@ -334,7 +381,8 @@ public partial class SettingsWindow : Window
                     "GPU: Windows draws what's behind the island and the GPU blurs it. Near-zero CPU, and the island " +
                     "stays visible in screenshots. It uses an undocumented Windows API, so it's tested on each Windows " +
                     "build before use. Screen capture: works everywhere, but uses more CPU and hides the island from " +
-                    "screenshots while blurring. Auto picks GPU when the test passed.");
+                    "screenshots while blurring. Auto picks GPU when the test passed. Windows won't let the GPU engine show " +
+                    "D-Island's own windows, so screen capture fills in while this window is behind the island.");
                 break;
             default:
                 Note(_materialOptions, "Solid background.");
@@ -1005,7 +1053,7 @@ public partial class SettingsWindow : Window
     }
 
     private void Choice<T>(Panel panel, string? label, (T Value, string Text)[] options, Func<T> get, Action<T> set,
-        bool rebuildMaterialOptions = false)
+        bool rebuildMaterialOptions = false, Action? rebuild = null)
     {
         var row = new Grid { Margin = new Thickness(0, 2, 0, 2) };
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = label is null ? new GridLength(0) : new GridLength(150) });
@@ -1028,6 +1076,7 @@ public partial class SettingsWindow : Window
                 if (_loading) return;
                 Update(() => set(value));
                 if (rebuildMaterialOptions) BuildMaterialOptions();
+                rebuild?.Invoke();
             };
             wrap.Children.Add(radio);
         }

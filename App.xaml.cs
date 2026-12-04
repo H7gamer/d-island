@@ -72,9 +72,15 @@ public partial class App : Application
         {
             // Debug aid: open Settings and render it to a PNG after 3 s (works without a visible screen).
             OpenSettings();
-            if (Environment.GetEnvironmentVariable("DISLAND_SETTINGS_SCROLL") == "end")
-                _ = Task.Delay(2000).ContinueWith(_ => (_settingsWindow!.FindName("SettingsScroller") as System.Windows.Controls.ScrollViewer)?.ScrollToEnd(),
-                    TaskScheduler.FromCurrentSynchronizationContext());
+            // "end" scrolls to the bottom, a number to that offset (to snapshot a section in the middle).
+            var scroll = Environment.GetEnvironmentVariable("DISLAND_SETTINGS_SCROLL");
+            if (scroll == "end" || double.TryParse(scroll, out _))
+                _ = Task.Delay(2000).ContinueWith(_ =>
+                {
+                    if (_settingsWindow!.FindName("SettingsScroller") is not System.Windows.Controls.ScrollViewer scroller) return;
+                    if (scroll == "end") scroller.ScrollToEnd();
+                    else scroller.ScrollToVerticalOffset(double.Parse(scroll!));
+                }, TaskScheduler.FromCurrentSynchronizationContext());
             _ = Task.Delay(3000).ContinueWith(_ =>
             {
                 var window = _settingsWindow!;

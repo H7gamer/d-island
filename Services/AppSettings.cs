@@ -41,6 +41,26 @@ public enum GlassStyle
     Refractive,
 }
 
+public enum GlassLook
+{
+    /// <summary>Clear: the user's own blur and tint.</summary>
+    Clear,
+    /// <summary>Tinted: denser frost and a darker, accent-coloured tint, for legible text on any background.</summary>
+    Tinted,
+}
+
+public enum MotionPreset
+{
+    /// <summary>Default springs at full frame rate.</summary>
+    Balanced,
+    /// <summary>Slightly slower, springier motion.</summary>
+    Fluid,
+    /// <summary>Quick, bounce-free motion at 30 fps with half-rate music bars, like Windows' Energy Saver.</summary>
+    BatterySaver,
+    /// <summary>The Speed and Bounciness sliders.</summary>
+    Custom,
+}
+
 public enum AccentSource
 {
     /// <summary>Wallpaper Engine's theme when available; otherwise the media app's color for media bits.</summary>
@@ -99,6 +119,15 @@ public sealed class AppSettings
     [JsonConverter(typeof(JsonStringEnumConverter))]
     public GlassStyle GlassStyle { get; set; } = GlassStyle.Classic;
 
+    [JsonConverter(typeof(JsonStringEnumConverter))]
+    public GlassLook GlassLook { get; set; } = GlassLook.Clear;
+
+    /// <summary>
+    /// Follow Windows' Transparency effects (off → Opaque material) and Animation effects (off → no
+    /// bounce, quicker motion). High contrast is always followed.
+    /// </summary>
+    public bool FollowWindowsEffects { get; set; } = true;
+
     /// <summary>How far the Refractive style's edges bend the background, 0..1.</summary>
     public double GlassRefraction { get; set; } = 0.5;
 
@@ -155,10 +184,13 @@ public sealed class AppSettings
     public int HoverDelayMs { get; set; } = 120;
     public int CollapseDelayMs { get; set; } = 250;
 
-    /// <summary>Spring speed multiplier; 1 = default, 2 = twice as fast.</summary>
+    [JsonConverter(typeof(JsonStringEnumConverter))]
+    public MotionPreset MotionPreset { get; set; } = MotionPreset.Balanced;
+
+    /// <summary>Spring speed multiplier; 1 = default, 2 = twice as fast (used by the Custom motion preset).</summary>
     public double AnimationSpeed { get; set; } = 1.0;
 
-    /// <summary>0 = no overshoot, 1 = very bouncy.</summary>
+    /// <summary>0 = no overshoot, 1 = very bouncy (used by the Custom motion preset).</summary>
     public double Bounciness { get; set; } = 0.35;
 
     // ---- media & Wallpaper Engine
@@ -327,6 +359,8 @@ public sealed class AppSettings
         GlassEngine = d.GlassEngine;
         GlassStyle = d.GlassStyle;
         GlassRefraction = d.GlassRefraction;
+        GlassLook = d.GlassLook;
+        FollowWindowsEffects = d.FollowWindowsEffects;
         GlassShine = d.GlassShine;
         TextShadow = d.TextShadow;
         IslandScale = d.IslandScale;
@@ -350,6 +384,7 @@ public sealed class AppSettings
         CollapseDelayMs = d.CollapseDelayMs;
         AnimationSpeed = d.AnimationSpeed;
         Bounciness = d.Bounciness;
+        MotionPreset = d.MotionPreset;
         ShowArtBanner = d.ShowArtBanner;
         WallpaperEngineControls = d.WallpaperEngineControls;
         OsdSeconds = d.OsdSeconds;
@@ -378,6 +413,13 @@ public sealed class AppSettings
                 // The first Liquid Glass default tint (30%) made the glass look solid; move it to the new default.
                 if (!json.Contains("\"GlassBlur\"") && Math.Abs(settings.GlassTint - 0.3) < 0.001)
                     settings.GlassTint = new AppSettings().GlassTint;
+
+                // Before motion presets, Speed and Bounciness were always in use: keep tuned values as Custom.
+                var defaults = new AppSettings();
+                if (!json.Contains("\"MotionPreset\"")
+                    && (Math.Abs(settings.AnimationSpeed - defaults.AnimationSpeed) > 0.001
+                        || Math.Abs(settings.Bounciness - defaults.Bounciness) > 0.001))
+                    settings.MotionPreset = MotionPreset.Custom;
 
                 if (settings.ThemeFromWallpaper == false && !json.Contains("\"AccentSource\""))
                     settings.AccentSource = AccentSource.MediaApp;

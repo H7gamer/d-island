@@ -142,6 +142,9 @@ public partial class MainWindow : Window
 
         _state.Changed += Render;
         _settings.Changed += ApplySettings;
+        ReadWindowsEffects();
+        SystemEvents.UserPreferenceChanged += OnWindowsPreferenceChanged;
+        SystemParameters.StaticPropertyChanged += OnWindowsPreferenceChanged;
 
         _timer.Tick += OnTimerTick;
         _timer.StateChanged += OnTimerStateChanged;
@@ -337,7 +340,7 @@ public partial class MainWindow : Window
     }
 
     private bool IsNotch => _settings.Mode == IslandMode.Notch;
-    private bool IsGlass => _settings.Material == IslandMaterial.LiquidGlass;
+    private bool IsGlass => EffectiveMaterial == IslandMaterial.LiquidGlass;
     /// <summary>How far the shape is between island (0) and notch (1), mid-morph after a shape change.</summary>
     private double NotchAmount => Math.Clamp(_notch.Value, 0, 1);
     private double PillTop => IslandTopMargin * MorphLower(NotchAmount);
@@ -349,7 +352,7 @@ public partial class MainWindow : Window
     private static double MorphLower(double t) => Math.Max(0, 1 - t / 0.4);
     private static double MorphSquare(double t) => Math.Clamp((t - 0.4) / 0.3, 0, 1);
     private static double MorphFlare(double t) => Math.Clamp((t - 0.7) / 0.3, 0, 1);
-    private double SpeedFactor => Math.Clamp(_settings.AnimationSpeed, 0.25, 4);
+    private double SpeedFactor => Math.Clamp(Motion.Speed, 0.25, 4);
     private double Scale => Math.Clamp(_settings.IslandScale, 0.5, 2);
     private double Roundness => Math.Clamp(_settings.CornerRoundness, 0, 1);
 
@@ -359,7 +362,7 @@ public partial class MainWindow : Window
     {
         // Scaling stiffness by speed² and damping by speed keeps the same curve shape, just faster.
         var stiffness = BaseStiffness * SpeedFactor * SpeedFactor;
-        var dampingRatio = 1.0 - 0.55 * Math.Clamp(_settings.Bounciness, 0, 1);
+        var dampingRatio = 1.0 - 0.55 * Math.Clamp(Motion.Bounce, 0, 1);
         var damping = 2 * dampingRatio * Math.Sqrt(stiffness);
         foreach (var spring in new[] { _width, _height, _radius })
         {
@@ -411,6 +414,7 @@ public partial class MainWindow : Window
         if (_settings.StatusAlerts) { if (IsLoaded) _status.Start(); }
         else _status.Dispose();
         if (IsLoaded) UpdateUnmirrorableBehind(); // material / engine may have changed
+        UpdateLowPowerMotion();
         ApplyTheme();
         UpdateWallpaperMute();
         UpdateMotionArtwork(_media.Current);
@@ -776,6 +780,8 @@ public partial class MainWindow : Window
     private void OnClosed(object? sender, EventArgs e)
     {
         _settings.Changed -= ApplySettings;
+        SystemEvents.UserPreferenceChanged -= OnWindowsPreferenceChanged;
+        SystemParameters.StaticPropertyChanged -= OnWindowsPreferenceChanged;
         _wallpaperUnmuteTimer.Stop();
         ReleaseWallpaperMute(); // don't leave the wallpaper silenced after exit
         _wallpaper.Dispose();
@@ -871,7 +877,8 @@ public partial class MainWindow : Window
         MediaSection.Visibility = media is not null ? Visibility.Visible : Visibility.Collapsed;
         if (!AvailablePages().Contains(_page)) ShowPage(ExpandedPage.Home, animate: false);
         UpdatePageVisibility();
-        ArtBanner.Visibility = _page == ExpandedPage.Home && _settings.ShowArtBanner && media is not null
+        // No decorative banner in High contrast: it lowers the contrast of the text over it.
+        ArtBanner.Visibility = _page == ExpandedPage.Home && _settings.ShowArtBanner && media is not null && !_highContrast
                                && (media.Art is not null || _motionReady)
             ? Visibility.Visible
             : Visibility.Collapsed;
@@ -1460,7 +1467,7 @@ public partial class MainWindow : Window
         var onScreen = IsGlass && IsLoaded && !offScreen;
 
         var refractive = onScreen && _settings.GlassStyle == GlassStyle.Refractive;
-        var wantBlur = onScreen && (_settings.GlassBlur > 0 || refractive);
+        var wantBlur = onScreen && (GlassBlurAmount > 0 || refractive);
 
         // The GPU engine can't draw WinUI 3 windows (empty thumbnails) or this process's own windows
         // (refused), so while one is the top window behind the island the capture engine takes over
@@ -1492,7 +1499,7 @@ public partial class MainWindow : Window
         GlassLayer.Visibility = capture ? Visibility.Visible : Visibility.Collapsed;
         if (capture)
         {
-            ((BlurEffect)GlassImage.Effect).Radius = Math.Clamp(_settings.GlassBlur, 0, 1) * MaxGlassBlur;
+            ((BlurEffect)GlassImage.Effect).Radius = GlassBlurAmount * MaxGlassBlur;
             CaptureGlass();
             // Refractive is nearly clear with sharp, bent lines, so a copy refreshed at 15 fps visibly lags
             // what's behind it: it copies once per rendered frame instead. Classic keeps its timer.
@@ -1586,7 +1593,26 @@ public partial class MainWindow : Window
     /// Like the iPhone's Low Power Mode: while Windows' Energy Saver is on, island animations run at
     /// 30 fps instead of 60 and the music bars refresh at half rate. Everything else is unchanged.
     /// </summary>
-    private int FrameRateCap => _energySaver ? 30 : 60;
+    private int FrameRateCap => LowPowerMotion ? 30 : 60;
+
+    /// <summary>Windows' Energy Saver, or the Battery saver motion preset.</summary>
+    private bool LowPowerMotion => _energySaver || _settings.MotionPreset == MotionPreset.BatterySaver;
+
+    private bool? _lowPowerApplied;
+
+    /// <summary>Music bars at half rate in low-power motion; the animated variant restarts at the new rate.</summary>
+    private void UpdateLowPowerMotion()
+    {
+        var low = LowPowerMotion;
+        if (low == _lowPowerApplied) return;
+        _lowPowerApplied = low;
+        _meterTimer.Interval = TimeSpan.FromMilliseconds(low ? 66 : 33);
+        if (_equalizerRunning)
+        {
+            SetEqualizerRunning(false);
+            UpdateEqualizer();
+        }
+    }
 
     private void InitEnergySaver()
     {
@@ -1596,7 +1622,7 @@ public partial class MainWindow : Window
         if (Environment.GetEnvironmentVariable("DISLAND_ENERGYSAVER") == "1")
         {
             _energySaver = true;
-            _meterTimer.Interval = TimeSpan.FromMilliseconds(66);
+            UpdateLowPowerMotion();
             return;
         }
 #endif
@@ -1605,17 +1631,77 @@ public partial class MainWindow : Window
             Windows.System.Power.PowerManager.EnergySaverStatusChanged += (_, _) => Dispatcher.InvokeAsync(() =>
             {
                 _energySaver = StatusService.EnergySaverOn;
-                _meterTimer.Interval = TimeSpan.FromMilliseconds(_energySaver ? 66 : 33);
-                if (_equalizerRunning) // restart the animated bars at the new rate
-                {
-                    SetEqualizerRunning(false);
-                    UpdateEqualizer();
-                }
+                UpdateLowPowerMotion();
             });
         }
         catch (Exception) { /* not available on this Windows */ }
-        _meterTimer.Interval = TimeSpan.FromMilliseconds(_energySaver ? 66 : 33);
+        UpdateLowPowerMotion();
     }
+
+    // ---------------------------------------------------------------- Windows accessibility and effects
+
+    private bool _windowsTransparency = true;
+    private bool _windowsAnimations = true;
+    private bool _highContrast;
+
+    /// <summary>
+    /// The material actually used: High contrast is always opaque (in its own colours, see ApplyTheme),
+    /// and with Transparency effects off in Windows, see-through materials become Opaque too, unless the
+    /// user turned off following Windows.
+    /// </summary>
+    private IslandMaterial EffectiveMaterial =>
+        _highContrast || (_settings.FollowWindowsEffects && !_windowsTransparency)
+            ? IslandMaterial.Opaque
+            : _settings.Material;
+
+    /// <summary>Spring speed and bounce from the motion preset; Windows' Animation effects off removes the bounce.</summary>
+    private (double Speed, double Bounce) Motion
+    {
+        get
+        {
+            var (speed, bounce) = _settings.MotionPreset switch
+            {
+                MotionPreset.Fluid => (0.9, 0.55),
+                MotionPreset.BatterySaver => (1.5, 0.0),
+                MotionPreset.Custom => (_settings.AnimationSpeed, _settings.Bounciness),
+                _ => (1.0, 0.35),
+            };
+            if (_settings.FollowWindowsEffects && !_windowsAnimations) (speed, bounce) = (Math.Max(speed, 1.5), 0);
+            return (speed, bounce);
+        }
+    }
+
+    /// <summary>Reads Windows' Transparency effects, Animation effects and High contrast.</summary>
+    private bool ReadWindowsEffects()
+    {
+        var transparency = true;
+        try
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
+            if (key?.GetValue("EnableTransparency") is int value) transparency = value != 0;
+        }
+        catch (Exception) { /* unreadable: assume on, as Windows' default */ }
+        var animations = SystemParameters.ClientAreaAnimation;
+        var highContrast = SystemParameters.HighContrast;
+#if DEBUG
+        // Debug aid: DISLAND_WINFX=notransparency,noanimation,highcontrast fakes those Windows settings.
+        if (Environment.GetEnvironmentVariable("DISLAND_WINFX") is { Length: > 0 } fx)
+        {
+            transparency &= !fx.Contains("notransparency");
+            animations &= !fx.Contains("noanimation");
+            highContrast |= fx.Contains("highcontrast");
+        }
+#endif
+        var changed = transparency != _windowsTransparency || animations != _windowsAnimations || highContrast != _highContrast;
+        (_windowsTransparency, _windowsAnimations, _highContrast) = (transparency, animations, highContrast);
+        return changed;
+    }
+
+    /// <summary>Windows sends a setting change for all three (WM_SETTINGCHANGE); re-read and re-apply on any.</summary>
+    private void OnWindowsPreferenceChanged(object? sender, EventArgs e) => Dispatcher.InvokeAsync(() =>
+    {
+        if (ReadWindowsEffects()) ApplySettings();
+    });
 
     private bool _winUiBehind;
     private bool _ownWindowBehind;
@@ -1748,7 +1834,7 @@ public partial class MainWindow : Window
         // windows below (see GpuBlurBackdrop.SetHitArea). While the shape moves, the whole window does:
         // Windows clips a window to its region, and an area that lagged a frame would cut the blur off.
         if (_animating) _gpuBlur.SetHitArea(null); // before the shape grows past the old area
-        var blur = Math.Clamp(_settings.GlassBlur, 0, 1) * MaxGlassBlur * f;
+        var blur = GlassBlurAmount * MaxGlassBlur * f;
         GpuBlurBackdrop.LensShape? lens = null;
         if (_gpuLens)
         {
@@ -1981,9 +2067,21 @@ public partial class MainWindow : Window
     /// wallpaper is behind (unless expanded and the user wants it solid while expanded).
     /// </summary>
     private double MaterialStrength =>
-        !_settings.AdaptiveBackground || _background.AppBehind || (_settings.SolidWhenExpanded && _state.IsExpanded)
+        _highContrast || !_settings.AdaptiveBackground || _background.AppBehind || (_settings.SolidWhenExpanded && _state.IsExpanded)
             ? 1
             : Math.Clamp(_settings.DesktopOpacity, 0, 1);
+
+    private bool TintedGlass => _settings.GlassLook == GlassLook.Tinted;
+
+    /// <summary>Glass blur 0..1; the Tinted look frosts at least 60% so text stays legible over anything.</summary>
+    private double GlassBlurAmount => Math.Clamp(TintedGlass ? Math.Max(_settings.GlassBlur, 0.6) : _settings.GlassBlur, 0, 1);
+
+    /// <summary>
+    /// High contrast: the island keeps its white-on-dark content, so it stays dark (the theme's window
+    /// colour when that is dark, else black), fully opaque, with a 2 px border in the theme's highlight.
+    /// </summary>
+    private static Color HighContrastBackground =>
+        SystemColors.WindowColor is var w && 0.299 * w.R + 0.587 * w.G + 0.114 * w.B < 96 ? w : Colors.Black;
 
     /// <summary>Specular rim: bright top-left edge fading around to a faint bottom-right glint.</summary>
     private static Brush CreateGlassRim(double shine)
@@ -2082,19 +2180,24 @@ public partial class MainWindow : Window
         // ApplyTheme is called on many events (media updates, window events); skip rebuilding brushes
         // and restarting animations when nothing that affects the look has changed.
         var s = _settings;
-        var key = string.Join('|', accent, strength, s.Material, s.BackgroundTint, s.BackgroundOpacity, s.GlassTint,
+        var material = EffectiveMaterial;
+        var hc = _highContrast;
+        var key = string.Join('|', accent, strength, material, s.BackgroundTint, s.BackgroundOpacity, s.GlassTint,
             s.GlassShine, s.OutlineWidth, s.OutlineOpacity, s.ShadowStrength, s.TextShadow, s.AccentSource,
-            _media.Current?.Accent, _osdDimmed);
+            _media.Current?.Accent, _osdDimmed, s.GlassLook, hc, hc ? SystemColors.HighlightColor : default);
         if (key == _themeKey) return;
         _themeKey = key;
 
         // Background fill
-        var tint = Math.Clamp(_settings.BackgroundTint, 0, 0.6);
-        var baseColor = accent is { } a ? ColorTools.Mix(Colors.Black, a, tint) : Colors.Black;
-        var materialAlpha = _settings.Material switch
+        // Tinted glass: a darker tint coloured by the accent (at least 22% of it), so it reads as tinted.
+        var tinted = material == IslandMaterial.LiquidGlass && TintedGlass;
+        var tint = Math.Clamp(tinted ? Math.Max(_settings.BackgroundTint, 0.22) : _settings.BackgroundTint, 0, 0.6);
+        var baseColor = hc ? HighContrastBackground
+            : accent is { } a ? ColorTools.Mix(Colors.Black, a, tint) : Colors.Black;
+        var materialAlpha = material switch
         {
             IslandMaterial.Translucent => Math.Clamp(_settings.BackgroundOpacity, 0.15, 1),
-            IslandMaterial.LiquidGlass => Math.Clamp(_settings.GlassTint, 0, 0.9),
+            IslandMaterial.LiquidGlass => Math.Clamp(tinted ? Math.Max(_settings.GlassTint, 0.75) : _settings.GlassTint, 0, 0.9),
             _ => 1,
         };
         // Never fully 0: Windows passes clicks through fully transparent pixels of a layered window.
@@ -2110,13 +2213,24 @@ public partial class MainWindow : Window
         GlassSheen.BeginAnimation(OpacityProperty, new DoubleAnimation(strength, TimeSpan.FromMilliseconds(450)));
 
         // Text shadow wherever the background can be see-through.
-        var seeThrough = glass || _settings.Material == IslandMaterial.Translucent || strength < 1;
-        _useTextShadow = _settings.TextShadow && seeThrough;
+        var seeThrough = glass || material == IslandMaterial.Translucent || strength < 1;
+        _useTextShadow = _settings.TextShadow && seeThrough && !hc;
+
+        // High contrast: secondary text in full white (the shared brush is updated in place).
+        if (FindResource("Secondary") is SolidColorBrush { IsFrozen: false } secondary)
+            secondary.Color = hc ? Colors.White : Color.FromArgb(0x99, 0xFF, 0xFF, 0xFF);
         RestoreTextShadow();
 
         // Outline: glass gets the specular rim; other materials an optional flat outline.
         var outline = Math.Clamp(_settings.OutlineWidth, 0, 4);
-        if (LensOn)
+        if (hc)
+        {
+            var stroke = new SolidColorBrush(SystemColors.HighlightColor);
+            stroke.Freeze();
+            PillShape.Stroke = stroke;
+            PillShape.StrokeThickness = 2;
+        }
+        else if (LensOn)
         {
             _lensRim = null; // rebuilt for the current shine
             UpdateLensRim();
@@ -2142,17 +2256,18 @@ public partial class MainWindow : Window
         }
 
         // Shadow
-        var shadow = Math.Clamp(_settings.ShadowStrength, 0, 1) * strength;
+        var shadow = hc ? 0 : Math.Clamp(_settings.ShadowStrength, 0, 1) * strength;
         _shadow.Opacity = shadow;
         PillShape.Effect = shadow > 0.01 ? _shadow : null;
 
-        // Accents
+        // Accents (High contrast: the theme's highlight colour)
+        if (hc) accent = SystemColors.HighlightColor;
         var levelBrush = accent is { } la ? new SolidColorBrush(la) : Brushes.White;
         levelBrush.Freeze();
         ProgressFill.Background = levelBrush;
         if (!_osdDimmed) OsdFill.Background = levelBrush;
 
-        var mediaColor = _settings.AccentSource == AccentSource.Monochrome
+        var mediaColor = _settings.AccentSource == AccentSource.Monochrome && !hc
             ? Colors.White
             : accent ?? _media.Current?.Accent ?? DefaultMediaAccent;
         var mediaBrush = new SolidColorBrush(mediaColor);
@@ -2161,7 +2276,8 @@ public partial class MainWindow : Window
         MediaAppDot.Fill = mediaBrush;
         VolumeFill.Background = levelBrush;
         // The artist in the media accent, nudged so it reads on the dark island.
-        var artist = _settings.AccentSource == AccentSource.Monochrome ? Colors.White : ColorTools.Readable(mediaColor);
+        var artist = hc ? mediaColor
+            : _settings.AccentSource == AccentSource.Monochrome ? Colors.White : ColorTools.Readable(mediaColor);
         var artistBrush = new SolidColorBrush(artist);
         artistBrush.Freeze();
         MediaArtistRun.Foreground = artistBrush;

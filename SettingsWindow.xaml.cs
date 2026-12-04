@@ -178,7 +178,9 @@ public partial class SettingsWindow : Window
         var pages = Section("EXPANDED ISLAND");
         Choice(pages, "Navigation", new[] { (PageNavigation.Tabs, "Tabs"), (PageNavigation.Dots, "Page dots") },
             () => s.PageNavigation, v => s.PageNavigation = v);
-        Note(pages, "The expanded island has pages: Home, Notifications, Calendar, To-Do, Notes, Shelf, Weather, Apps, " +
+        Check(pages, "Show the Controls page (volume, brightness, mic, Do Not Disturb, Snip, Lock, Wi-Fi, Bluetooth)",
+            () => s.ControlsEnabled, v => s.ControlsEnabled = v);
+        Note(pages, "The expanded island has pages: Home, Controls, Notifications, Calendar, To-Do, Notes, Shelf, Weather, Apps, " +
                     "and Wallpaper when Wallpaper Engine is running. Turn pages on or off in their sections below. " +
                     "Click a tab or dot, or scroll the mouse wheel over the island to switch.");
         Check(pages, "Show when an app is using the microphone or camera", () => s.PrivacyIndicator, v => s.PrivacyIndicator = v);

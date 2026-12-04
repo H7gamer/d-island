@@ -158,7 +158,12 @@ public partial class MainWindow : Window
             else UpdateProgress();
         };
         _volume.Changed += ShowVolume;
-        _brightness.Changed += ShowBrightness;
+        _brightness.Changed += level =>
+        {
+            UpdateBrightnessTile(level);
+            // The Controls page's own slider doesn't pop the brightness OSD.
+            if (!_brightnessDragging && Environment.TickCount64 - _brightnessSetAt > 1500) ShowBrightness(level);
+        };
         _volumeKeys.VolumeKey += OnVolumeKey;
         _battery.Alert += OnBatteryAlert;
         _devices.Changed += OnDeviceChanged;
@@ -215,6 +220,7 @@ public partial class MainWindow : Window
         WheelScrolling.Attach(CalendarScroller, pixelsPerNotch: 36);
         InitShelf();
         InitNotes();
+        InitControlsPage();
         InitEnergySaver();
         _stopwatch.Tick += OnStopwatchTick;
         _stopwatch.StateChanged += OnStopwatchStateChanged;
@@ -395,7 +401,8 @@ public partial class MainWindow : Window
 
         if (!_settings.DeviceAlerts) _devices.Stop();
         else if (IsLoaded) _devices.Start();
-        if (!_settings.FocusAlerts) _focus.Stop();
+        // Do Not Disturb is watched for its alert and for the Controls page's tile.
+        if (!_settings.FocusAlerts && !_settings.ControlsEnabled) _focus.Stop();
         else if (IsLoaded) _focus.Start();
         if (!_settings.PrivacyIndicator) _privacy.Stop();
         else if (IsLoaded) _privacy.Start();
@@ -735,7 +742,7 @@ public partial class MainWindow : Window
             UpdatePrivacyIndicators();
         }, "privacy");
         StartupMark("privacy");
-        await Next(() => { if (_settings.FocusAlerts) _focus.Start(); }, "focus");
+        await Next(() => { if (_settings.FocusAlerts || _settings.ControlsEnabled) _focus.Start(); }, "focus");
         StartupMark("focus");
         await Next(() => { if (_settings.StatusAlerts) _status.Start(); }, "status");
         StartupMark("status");
@@ -920,6 +927,7 @@ public partial class MainWindow : Window
         if (_stopwatch.IsActive) StopwatchTextLarge.Text = StopwatchService.Format(_stopwatch.Elapsed, tenths: true);
         UpdateProgress();
         if (media is not null && !_volumeDragging) UpdateInlineVolume(_volume.Level, _volume.Muted);
+        if (_page == ExpandedPage.Controls) UpdateControlsPage();
     }
 
     // ---------------------------------------------------------------- expanded pages
@@ -927,6 +935,7 @@ public partial class MainWindow : Window
     private enum ExpandedPage
     {
         Home,
+        Controls,
         Notifications,
         Calendar,
         Todo,
@@ -953,6 +962,7 @@ public partial class MainWindow : Window
     private List<ExpandedPage> AvailablePages()
     {
         var pages = new List<ExpandedPage> { ExpandedPage.Home };
+        if (_settings.ControlsEnabled) pages.Add(ExpandedPage.Controls);
         if (_settings.NotificationsEnabled) pages.Add(ExpandedPage.Notifications);
         if (_settings.CalendarEnabled) pages.Add(ExpandedPage.Calendar);
         if (_settings.TodoEnabled) pages.Add(ExpandedPage.Todo);
@@ -966,6 +976,7 @@ public partial class MainWindow : Window
 
     private FrameworkElement PageElement(ExpandedPage page) => page switch
     {
+        ExpandedPage.Controls => ControlsPage,
         ExpandedPage.Notifications => NotificationsPage,
         ExpandedPage.Calendar => CalendarPage,
         ExpandedPage.Todo => TodoPage,
@@ -979,6 +990,7 @@ public partial class MainWindow : Window
 
     private static string PageGlyph(ExpandedPage page) => page switch
     {
+        ExpandedPage.Controls => "\uE9E9", // sliders
         ExpandedPage.Notifications => "",
         ExpandedPage.Calendar => "",
         ExpandedPage.Todo => "", // checklist
@@ -992,6 +1004,7 @@ public partial class MainWindow : Window
 
     private static string PageTitle(ExpandedPage page) => page switch
     {
+        ExpandedPage.Controls => "Controls",
         ExpandedPage.Notifications => "Notifications",
         ExpandedPage.Calendar => "Calendar",
         ExpandedPage.Todo => "To-Do",
@@ -2753,6 +2766,7 @@ public partial class MainWindow : Window
     private void ShowVolume(float level, bool muted)
     {
         if (!_volumeDragging) UpdateInlineVolume(level, muted);
+        if (!_controlVolumeDragging) UpdateControlVolume(level, muted);
         // Changes made with the music card's own slider or mute button don't pop the OSD.
         if (_volumeDragging || Environment.TickCount64 - _inlineVolumeChange < 400) return;
         ShowOsd(IslandView.Volume, level, VolumeGlyph(level, muted), dimmed: muted);
@@ -2866,7 +2880,13 @@ public partial class MainWindow : Window
             detailBrush: on ? (Brush)FindResource("Green") : null,
             seconds: Math.Min(_settings.AlertSeconds, 1.5));
 
-    private void OnFocusChanged(bool on) =>
+    private void OnFocusChanged(bool on)
+    {
+        UpdateFocusTile();
+        if (_settings.FocusAlerts) ShowFocusAlert(on);
+    }
+
+    private void ShowFocusAlert(bool on) =>
         ShowInfo(TransientPriority.Focus, 280, "", "Do Not Disturb", on ? "On" : "Off",
             detailBrush: on ? new SolidColorBrush(Color.FromRgb(0xBF, 0x5A, 0xF2)) : null,
             glyphBrush: on ? new SolidColorBrush(Color.FromRgb(0xBF, 0x5A, 0xF2)) : null);
@@ -4036,6 +4056,175 @@ public partial class MainWindow : Window
     [System.Runtime.InteropServices.DllImport("user32.dll")]
     private static extern bool SetForegroundWindow(IntPtr hwnd);
 
+    // ---------------------------------------------------------------- Controls page
+
+    private bool _controlVolumeDragging;
+    private bool _brightnessDragging;
+    private long _brightnessSetAt;
+    private int? _brightnessPending;
+    private bool _brightnessWorker;
+
+    /// <summary>
+    /// Press-and-drag on a bar (<paramref name="hit"/>): <paramref name="change"/> gets 0..1 on press and
+    /// every move; <paramref name="dragging"/> reports the capture. Clicks are handled so the island stays open.
+    /// </summary>
+    private static void AttachDragSlider(FrameworkElement hit, Action<double> change, Action<bool> dragging)
+    {
+        double Fraction(MouseEventArgs e) =>
+            hit.ActualWidth <= 0 ? 0 : Math.Clamp(e.GetPosition(hit).X / hit.ActualWidth, 0, 1);
+        hit.MouseLeftButtonDown += (_, e) =>
+        {
+            e.Handled = true;
+            dragging(hit.CaptureMouse());
+            change(Fraction(e));
+        };
+        hit.MouseMove += (_, e) =>
+        {
+            if (hit.IsMouseCaptured) change(Fraction(e));
+        };
+        hit.MouseLeftButtonUp += (_, e) =>
+        {
+            e.Handled = true;
+            if (!hit.IsMouseCaptured) return;
+            change(Fraction(e));
+            hit.ReleaseMouseCapture();
+        };
+        hit.LostMouseCapture += (_, _) => dragging(false);
+    }
+
+    private void InitControlsPage()
+    {
+        AttachDragSlider(ControlVolumeHit, f =>
+        {
+            _inlineVolumeChange = Environment.TickCount64;
+            _volume.SetLevel((float)f);
+            UpdateControlVolume((float)f, muted: false);
+        }, d => _controlVolumeDragging = d);
+        AttachDragSlider(ControlBrightnessHit, f =>
+        {
+            var level = (int)Math.Round(f * 100);
+            UpdateBrightnessTile(level);
+            SetBrightnessAsync(level);
+        }, d => _brightnessDragging = d);
+    }
+
+    /// <summary>Refreshes every tile; called when the page shows and on each render while it's open.</summary>
+    private void UpdateControlsPage()
+    {
+        if (!_controlVolumeDragging) UpdateControlVolume(_volume.Level, _volume.Muted);
+        UpdateFocusTile();
+        var muted = VolumeService.MicMuted;
+        MicTile.IsEnabled = muted is not null;
+        MicTileGlyph.Text = muted == true ? "\uF781" : "\uE720"; // mic off / mic
+        MicTileText.Text = muted is null ? "No mic" : muted == true ? "Mic muted" : "Mic on";
+        SetTileActive(MicTile, muted == true, (Brush)FindResource("Orange"));
+        var wifi = StatusService.CurrentWifi();
+        WifiTileText.Text = wifi ?? "Not connected";
+        if (!_brightnessDragging)
+        {
+            _ = Task.Run(BrightnessService.Read).ContinueWith(t =>
+            {
+                BrightnessTile.Visibility = t.Result is null ? Visibility.Collapsed : Visibility.Visible;
+                if (t.Result is { } level && !_brightnessDragging) UpdateBrightnessTile(level);
+            }, TaskScheduler.FromCurrentSynchronizationContext());
+        }
+    }
+
+    /// <summary>An "on" toggle tile is filled with its colour and draws dark content, like Control Centre.</summary>
+    private static void SetTileActive(Button tile, bool on, Brush color)
+    {
+        if (on)
+        {
+            tile.Background = color;
+            tile.Foreground = Brushes.Black;
+        }
+        else
+        {
+            tile.ClearValue(BackgroundProperty);
+            tile.ClearValue(ForegroundProperty);
+        }
+    }
+
+    private void UpdateControlVolume(float level, bool muted)
+    {
+        ((ScaleTransform)ControlVolumeFill.RenderTransform).ScaleX = muted ? 0 : Math.Clamp(level, 0, 1);
+        ControlVolumeGlyph.Text = VolumeGlyph(level, muted);
+        ControlVolumeText.Text = muted ? "Muted" : $"{Math.Round(level * 100):0}%";
+    }
+
+    private void UpdateBrightnessTile(int level)
+    {
+        ((ScaleTransform)ControlBrightnessFill.RenderTransform).ScaleX = Math.Clamp(level / 100.0, 0, 1);
+        ControlBrightnessText.Text = $"{level}%";
+    }
+
+    /// <summary>
+    /// WMI takes ~50 ms per call, too slow for every mouse move: one worker sets the latest level asked
+    /// for and drops the ones in between.
+    /// </summary>
+    private void SetBrightnessAsync(int level)
+    {
+        _brightnessSetAt = Environment.TickCount64;
+        _brightnessPending = level;
+        if (_brightnessWorker) return;
+        _brightnessWorker = true;
+        RunBrightnessWorker();
+    }
+
+    private void RunBrightnessWorker()
+    {
+        if (_brightnessPending is not { } next)
+        {
+            _brightnessWorker = false;
+            return;
+        }
+        _brightnessPending = null;
+        _brightnessSetAt = Environment.TickCount64;
+        _ = Task.Run(() => BrightnessService.Set(next))
+            .ContinueWith(_ => RunBrightnessWorker(), TaskScheduler.FromCurrentSynchronizationContext());
+    }
+
+    private void UpdateFocusTile()
+    {
+        var on = _focus.IsOn;
+        FocusTileText.Text = on ? "Do Not Disturb on" : "Do Not Disturb";
+        SetTileActive(FocusTile, on, new SolidColorBrush(Color.FromRgb(0xBF, 0x5A, 0xF2)));
+    }
+
+    private void OnMicTileClick(object sender, RoutedEventArgs e)
+    {
+        if (VolumeService.MicMuted is not { } muted) return;
+        VolumeService.MicMuted = !muted;
+        UpdateControlsPage();
+    }
+
+    /// <summary>Do Not Disturb can only be read (undocumented WNF), so the tile opens its settings.</summary>
+    private void OnFocusTileClick(object sender, RoutedEventArgs e) => LeaveFor("ms-settings:notifications");
+
+    private void OnSnipTileClick(object sender, RoutedEventArgs e) => LeaveFor("ms-screenclip:");
+
+    private void OnWifiTileClick(object sender, RoutedEventArgs e) => LeaveFor("ms-settings:network-wifi");
+
+    private void OnBluetoothTileClick(object sender, RoutedEventArgs e) => LeaveFor("ms-settings:bluetooth");
+
+    private void OnLockTileClick(object sender, RoutedEventArgs e)
+    {
+        _hoverSuppressed = true;
+        SetExpanded(false);
+        LockWorkStation();
+    }
+
+    /// <summary>Collapses the island (so it isn't in the way) and opens a Windows URI.</summary>
+    private void LeaveFor(string uri)
+    {
+        _hoverSuppressed = true;
+        SetExpanded(false);
+        OpenPath(uri);
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern bool LockWorkStation();
+
     // ---------------------------------------------------------------- media
 
     private void OnMediaChanged()
@@ -4194,6 +4383,7 @@ public partial class MainWindow : Window
     {
         e.Handled = true;
         _volumeDragging = VolumeHit.CaptureMouse();
+        _inlineVolumeChange = Environment.TickCount64;
         SetInlineVolume(e);
     }
 

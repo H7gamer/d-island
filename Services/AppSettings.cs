@@ -128,6 +128,9 @@ public sealed class AppSettings
     /// </summary>
     public bool FollowWindowsEffects { get; set; } = true;
 
+    /// <summary>The Controls page: volume, brightness, mic, Do Not Disturb, Snip, Lock, Wi-Fi, Bluetooth.</summary>
+    public bool ControlsEnabled { get; set; } = true;
+
     /// <summary>How far the Refractive style's edges bend the background, 0..1.</summary>
     public double GlassRefraction { get; set; } = 0.5;
 

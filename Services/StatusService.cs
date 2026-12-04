@@ -142,20 +142,29 @@ public sealed class StatusService : IDisposable
     });
 
     /// <summary>Current Wi-Fi network, VPN and connectivity; reports what changed since the last read.</summary>
+    /// <summary>The connected Wi-Fi network's name, or null (the Controls page's Wi-Fi tile).</summary>
+    public static string? CurrentWifi()
+    {
+        try
+        {
+            foreach (var p in NetworkInformation.GetConnectionProfiles())
+            {
+                if (!p.IsWlanConnectionProfile || p.GetNetworkConnectivityLevel() == NetworkConnectivityLevel.None) continue;
+                return p.WlanConnectionProfileDetails?.GetConnectedSsid() ?? p.ProfileName;
+            }
+        }
+        catch (Exception) { /* no network information */ }
+        return null;
+    }
+
     private void ReadNetwork(bool report)
     {
-        string? wifi = null;
+        var wifi = CurrentWifi();
         var online = false;
         try
         {
             var profile = NetworkInformation.GetInternetConnectionProfile();
             online = profile?.GetNetworkConnectivityLevel() == NetworkConnectivityLevel.InternetAccess;
-            foreach (var p in NetworkInformation.GetConnectionProfiles())
-            {
-                if (!p.IsWlanConnectionProfile || p.GetNetworkConnectivityLevel() == NetworkConnectivityLevel.None) continue;
-                wifi = p.WlanConnectionProfileDetails?.GetConnectedSsid() ?? p.ProfileName;
-                break;
-            }
         }
         catch (Exception) { /* keep defaults */ }
 

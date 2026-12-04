@@ -24,6 +24,44 @@
         <SolidColorBrush x:Key="Secondary" Color="#99FFFFFF" />
         <SolidColorBrush x:Key="ArtPlaceholder" Color="#FF2C2C2E" />
 
+        <!-- Solid tiles inside the glass card: nearly opaque, so content never sits on glass over glass. -->
+        <SolidColorBrush x:Key="TileBrush" Color="#EB1F1F21" />
+        <Style x:Key="Tile" TargetType="Border">
+            <Setter Property="CornerRadius" Value="16" />
+            <Setter Property="Background" Value="{StaticResource TileBrush}" />
+        </Style>
+        <!-- A tile that is a button (Controls page); toggles get their colour from code when on. -->
+        <Style x:Key="TileButton" TargetType="Button">
+            <Setter Property="Foreground" Value="White" />
+            <Setter Property="Background" Value="{StaticResource TileBrush}" />
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Margin" Value="4" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Grid>
+                            <Border Background="{TemplateBinding Background}" CornerRadius="16" />
+                            <Border x:Name="Hover" Background="#1FFFFFFF" CornerRadius="16" Opacity="0" />
+                            <ContentPresenter Margin="12,10" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" />
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Hover" Property="Opacity" Value="1" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Hover" Property="Opacity" Value="1" />
+                                <Setter TargetName="Hover" Property="Background" Value="#38FFFFFF" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.4" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
         <!-- Text boxes on the To-Do and Notes pages: no chrome, the field behind them draws it. -->
         <Style x:Key="IslandTextBox" TargetType="TextBox">
             <Setter Property="Background" Value="Transparent" />
@@ -503,6 +541,126 @@
                     </Grid>
                     </StackPanel>
 
+                    <!-- Controls: Control Centre-style solid tiles (UpdateControlsPage). Sliders: press and drag. -->
+                    <StackPanel x:Name="ControlsPage" Margin="-4,-4,-4,0">
+                        <Border x:Name="VolumeTile" Style="{StaticResource Tile}" Height="52" Margin="4">
+                            <Grid Margin="6,0,14,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="40" />
+                                </Grid.ColumnDefinitions>
+                                <Button Style="{StaticResource IconButton}" Width="36" Height="36" Click="OnInlineMuteClick"
+                                        ToolTip="Mute / unmute">
+                                    <TextBlock x:Name="ControlVolumeGlyph" Style="{StaticResource Glyph}" Text="&#xE767;" FontSize="16" />
+                                </Button>
+                                <Grid x:Name="ControlVolumeHit" Grid.Column="1" Height="28" Margin="6,0,10,0"
+                                      Background="Transparent" Cursor="Hand">
+                                    <Border Height="8" CornerRadius="4" Background="#33FFFFFF" VerticalAlignment="Center"
+                                            ClipToBounds="True">
+                                        <Border x:Name="ControlVolumeFill" CornerRadius="4" Background="White"
+                                                RenderTransformOrigin="0,0.5">
+                                            <Border.RenderTransform>
+                                                <ScaleTransform ScaleX="0" />
+                                            </Border.RenderTransform>
+                                        </Border>
+                                    </Border>
+                                </Grid>
+                                <TextBlock x:Name="ControlVolumeText" Grid.Column="2" HorizontalAlignment="Right"
+                                           VerticalAlignment="Center" FontSize="12" FontWeight="SemiBold"
+                                           Foreground="{StaticResource Secondary}" Typography.NumeralAlignment="Tabular" />
+                            </Grid>
+                        </Border>
+                        <Border x:Name="BrightnessTile" Style="{StaticResource Tile}" Height="52" Margin="4"
+                                Visibility="Collapsed">
+                            <Grid Margin="6,0,14,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="36" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="40" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Style="{StaticResource Glyph}" Text="&#xE706;" FontSize="16" />
+                                <Grid x:Name="ControlBrightnessHit" Grid.Column="1" Height="28" Margin="6,0,10,0"
+                                      Background="Transparent" Cursor="Hand">
+                                    <Border Height="8" CornerRadius="4" Background="#33FFFFFF" VerticalAlignment="Center"
+                                            ClipToBounds="True">
+                                        <Border x:Name="ControlBrightnessFill" CornerRadius="4" Background="White"
+                                                RenderTransformOrigin="0,0.5">
+                                            <Border.RenderTransform>
+                                                <ScaleTransform ScaleX="0" />
+                                            </Border.RenderTransform>
+                                        </Border>
+                                    </Border>
+                                </Grid>
+                                <TextBlock x:Name="ControlBrightnessText" Grid.Column="2" HorizontalAlignment="Right"
+                                           VerticalAlignment="Center" FontSize="12" FontWeight="SemiBold"
+                                           Foreground="{StaticResource Secondary}" Typography.NumeralAlignment="Tabular" />
+                            </Grid>
+                        </Border>
+                        <UniformGrid Columns="4" Height="80">
+                            <Button x:Name="MicTile" Style="{StaticResource TileButton}" Click="OnMicTileClick">
+                                <Grid>
+                                    <TextBlock x:Name="MicTileGlyph" Style="{StaticResource Glyph}" Text="&#xE720;" FontSize="17"
+                                               HorizontalAlignment="Left" VerticalAlignment="Top" />
+                                    <TextBlock x:Name="MicTileText" Text="Mic on" FontSize="11" FontWeight="SemiBold"
+                                               VerticalAlignment="Bottom" TextWrapping="Wrap" />
+                                </Grid>
+                            </Button>
+                            <Button x:Name="FocusTile" Style="{StaticResource TileButton}" Click="OnFocusTileClick"
+                                    ToolTip="Do Not Disturb settings">
+                                <Grid>
+                                    <TextBlock x:Name="FocusTileGlyph" Style="{StaticResource Glyph}" Text="&#xE708;" FontSize="17"
+                                               HorizontalAlignment="Left" VerticalAlignment="Top" />
+                                    <TextBlock x:Name="FocusTileText" Text="Do Not Disturb" FontSize="11" FontWeight="SemiBold"
+                                               VerticalAlignment="Bottom" TextWrapping="Wrap" />
+                                </Grid>
+                            </Button>
+                            <Button Style="{StaticResource TileButton}" Click="OnSnipTileClick" ToolTip="Snip part of the screen">
+                                <Grid>
+                                    <TextBlock Style="{StaticResource Glyph}" Text="&#xE7A8;" FontSize="17"
+                                               HorizontalAlignment="Left" VerticalAlignment="Top" />
+                                    <TextBlock Text="Snip" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Bottom" />
+                                </Grid>
+                            </Button>
+                            <Button Style="{StaticResource TileButton}" Click="OnLockTileClick" ToolTip="Lock this PC">
+                                <Grid>
+                                    <TextBlock Style="{StaticResource Glyph}" Text="&#xE72E;" FontSize="17"
+                                               HorizontalAlignment="Left" VerticalAlignment="Top" />
+                                    <TextBlock Text="Lock" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Bottom" />
+                                </Grid>
+                            </Button>
+                        </UniformGrid>
+                        <UniformGrid Columns="2" Height="60">
+                            <Button Style="{StaticResource TileButton}" Click="OnWifiTileClick" ToolTip="Wi-Fi settings">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock x:Name="WifiTileGlyph" Style="{StaticResource Glyph}" Text="&#xE701;" FontSize="17" />
+                                    <StackPanel Grid.Column="1" Margin="10,0,0,0" VerticalAlignment="Center">
+                                        <TextBlock Text="Wi-Fi" FontSize="12" FontWeight="SemiBold" />
+                                        <TextBlock x:Name="WifiTileText" FontSize="11" Foreground="{StaticResource Secondary}"
+                                                   TextTrimming="CharacterEllipsis" />
+                                    </StackPanel>
+                                </Grid>
+                            </Button>
+                            <Button Style="{StaticResource TileButton}" Click="OnBluetoothTileClick" ToolTip="Bluetooth settings">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Style="{StaticResource Glyph}" Text="&#xE702;" FontSize="17" />
+                                    <StackPanel Grid.Column="1" Margin="10,0,0,0" VerticalAlignment="Center">
+                                        <TextBlock Text="Bluetooth" FontSize="12" FontWeight="SemiBold" />
+                                        <TextBlock Text="Devices" FontSize="11" Foreground="{StaticResource Secondary}" />
+                                    </StackPanel>
+                                </Grid>
+                            </Button>
+                        </UniformGrid>
+                    </StackPanel>
+
                     <!-- Notifications from other apps; rows built in code (BuildNotificationList). -->
                     <StackPanel x:Name="NotificationsPage">
                         <Grid x:Name="NotificationsToolbar" Margin="0,0,0,6">
@@ -547,7 +705,7 @@
                     <!-- To-Do: add with Enter; rows are built in code (BuildTodoList). Clicks here never
                          collapse the island (they'd lose what's being typed). -->
                     <StackPanel x:Name="TodoPage" Background="Transparent" MouseLeftButtonUp="OnTypingPageMouseUp">
-                        <Border CornerRadius="12" Background="#1AFFFFFF" Height="36" Cursor="IBeam"
+                        <Border Style="{StaticResource Tile}" CornerRadius="12" Height="36" Cursor="IBeam"
                                 MouseLeftButtonDown="OnTodoFieldMouseDown">
                             <Grid Margin="12,0">
                                 <TextBlock Style="{StaticResource Glyph}" Text="&#xE710;" FontSize="12"
@@ -582,7 +740,7 @@
 
                     <!-- Notes: one scratch pad, saved as you type (NotesService). -->
                     <StackPanel x:Name="NotesPage" Background="Transparent" MouseLeftButtonUp="OnTypingPageMouseUp">
-                        <Border CornerRadius="14" Background="#14FFFFFF" Padding="12,10" Height="168" Cursor="IBeam"
+                        <Border Style="{StaticResource Tile}" CornerRadius="14" Padding="12,10" Height="168" Cursor="IBeam"
                                 MouseLeftButtonDown="OnNoteFieldMouseDown">
                             <Grid>
                                 <TextBlock x:Name="NotePlaceholder" Text="Jot something down…" FontSize="13"

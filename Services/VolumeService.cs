@@ -80,6 +80,45 @@ public sealed class VolumeService : IDisposable
         _endpoint.SetMasterVolumeLevelScalar(Math.Clamp(level, 0f, 1f), ref ctx);
     }
 
+    /// <summary>
+    /// The default communications microphone's mute: null without a microphone. Opened per call
+    /// (the Controls page's Mic tile, a rare click), so nothing is held open.
+    /// </summary>
+    public static bool? MicMuted
+    {
+        get => WithMic(mic => mic.GetMute(out var muted) == 0 ? muted : (bool?)null);
+        set => WithMic(mic =>
+        {
+            var ctx = Guid.Empty;
+            mic.SetMute(value == true, ref ctx);
+            return (bool?)true;
+        });
+    }
+
+    private static bool? WithMic(Func<IAudioEndpointVolume, bool?> use)
+    {
+        try
+        {
+            var enumerator = (IMMDeviceEnumerator)new MMDeviceEnumeratorComObject();
+            try
+            {
+                if (enumerator.GetDefaultAudioEndpoint(EDataFlow.eCapture, ERole.eCommunications, out var device) != 0 || device is null)
+                    return null;
+                try
+                {
+                    var iid = typeof(IAudioEndpointVolume).GUID;
+                    if (device.Activate(ref iid, 0x17 /* CLSCTX_ALL */, IntPtr.Zero, out var obj) != 0 || obj is not IAudioEndpointVolume mic)
+                        return null;
+                    try { return use(mic); }
+                    finally { Marshal.ReleaseComObject(mic); }
+                }
+                finally { Marshal.ReleaseComObject(device); }
+            }
+            finally { Marshal.ReleaseComObject(enumerator); }
+        }
+        catch (Exception) { return null; }
+    }
+
     public void ToggleMute()
     {
         if (_endpoint is null) return;

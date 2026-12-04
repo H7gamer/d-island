@@ -114,7 +114,7 @@ dotnet run -c Release              # everyday use
 | `Services/FocusService.cs` | Do Not Disturb through undocumented WNF (see Decisions). |
 | `Services/ClipboardWatcher.cs` | Copy alerts (`AddClipboardFormatListener`); skips content marked `ExcludeClipboardContentFromMonitorProcessing`. |
 | `Services/PrivacyService.cs` | Mic in use (Core Audio capture sessions) and camera in use (`MFCreateSensorActivityMonitor`). |
-| `Services/StatusService.cs` | Mic mute, Energy Saver, Wi-Fi / VPN / offline. |
+| `Services/StatusService.cs` | Mic mute, Energy Saver, Wi-Fi / VPN / offline; `CurrentWifi()` for the Controls page. |
 | `Services/AudioMeter.cs` | Output peak levels for the real waveform. |
 | `Services/StopwatchService.cs`, `AlarmService.cs`, `TimerService.cs` | Activities. |
 | `Services/WeatherService.cs` | Open-Meteo forecast and geocoding, Windows `Geolocator`. |
@@ -123,7 +123,7 @@ dotnet run -c Release              # everyday use
 | `Services/CalendarService.cs` | iCal links (Ical.Net) and the Windows `AppointmentStore`, plus reminders. |
 | `Services/PackageIdentity.cs`, `Identity/` | Identity check, the sparse package manifest and its setup script. |
 | `Services/Hotkey.cs` | `RegisterHotKey` wrapper (default Ctrl+Alt+I hides/shows the island). |
-| Other services | Volume, Brightness (WMI), Battery, VolumeKeyHook, StartupManager (HKCU Run value `DIsland`). |
+| Other services | Volume (plus the static `MicMuted`), Brightness (WMI; static `Read` / `Set`), Battery, VolumeKeyHook, StartupManager (HKCU Run value `DIsland`). |
 | `Services/NotesService.cs` | To-do list and notes (`notes.json`); the pages and typing are in `MainWindow`. |
 | `WhatsNewWindow.cs` | Per-version change list (`WhatsNew.Releases`) and the window shown after an update. |
 | `Services/UpdateService.cs` | In-app updater: checks GitHub's latest release, downloads, verifies the SHA-256 and installs silently (see Decisions). |
@@ -145,7 +145,7 @@ dotnet run -c Release              # everyday use
 - **Views and pages:**
   - Collapsed views switch with a fade and scale (`SwitchTo`), driven by `StateController.Changed`
     → `Render()`.
-  - The expanded island has pages: Home, Notifications, Calendar, Shelf, Weather, Apps and
+  - The expanded island has pages: Home, Controls, Notifications, Calendar, Shelf, Weather, Apps and
     Wallpaper (`ExpandedPage`, `ShowPage`). While a page slides out, it has a negative bottom
     margin so the island sizes to the incoming page.
   - `MeasureExpandedHeight` calls `UpdateLayout()` first, because content added deep inside a page
@@ -162,6 +162,20 @@ dotnet run -c Release              # everyday use
   runs its action and dismisses the alert. While one shows, hovering never expands the island (the
   pointer is on its way to a button); a click elsewhere on it dismisses it, except a reminder, which
   opens the Calendar page. Snoozes live in memory only, so the updater waits while one is pending.
+- **Controls page** (`ControlsPage`, after Home; `ControlsEnabled`, on by default): volume and
+  brightness sliders (`AttachDragSlider`), then tiles for Mic, Do Not Disturb, Snip, Lock, Wi-Fi and
+  Bluetooth. **Tiles are solid** (`Tile` / `TileButton` styles, `TileBrush` #EB1F1F21), never glass on
+  glass; the To-Do input and Notes field use the same style. An active tile fills with its colour
+  (`SetTileActive`). Brightness shows only when WMI can read it; sets go through one worker that
+  always applies the latest pending level (WMI calls take ~100 ms), and the brightness OSD stays quiet
+  while dragging and for 1.5 s after a set. The Mic tile mutes the default communications microphone
+  (opened per click). Do Not Disturb is read-only (WNF), so its tile opens Windows' notification
+  settings; Snip, Wi-Fi and Bluetooth open their `ms-` URIs and collapse the island first (`LeaveFor`).
+  The focus service now also runs when only the Controls page needs it.
+- **Stopwatch restart** (the arrow button): while running it restarts from zero and keeps running;
+  paused, the button is a cross that resets. A click inside the expanded island remembers the pointer
+  (`_lastClickInside`), and the leave poll doesn't collapse until the pointer moves more than 2 px,
+  because a row hiding under the pointer used to look like the pointer leaving.
 - **Alerts:** the short ones share `InfoView` through `ShowInfo`; `CanShowTransient` prevents a
   blocked alert from overwriting the view. Expanding while an alert shows opens its page
   (`_alertPage`).
@@ -485,7 +499,11 @@ What the installer contains and does:
   expand, +1 min starts a timer, Snooze dismisses the alarm, a click on a reminder opens Calendar. Not
   yet: a snoozed alarm or reminder actually ringing again, Join (it opens the browser), an alarm with
   its sound, and real reminders from a calendar.
-- **UI/UX overhaul** (branch `ui/overhaul`), ordered by impact ÷ effort; stages 1–3 are done:
+- **Stage 4 (tiles, Controls page), tested on screen with real clicks** (`DISLAND_EXPAND=Controls`):
+  Mic mute and unmute, brightness dragged to 60% and back. Not yet: the Snip, Lock, Wi-Fi, Bluetooth
+  and Do Not Disturb tiles (they leave the island or lock the PC), an external monitor without WMI
+  brightness (the tile should hide), a PC with no microphone.
+- **UI/UX overhaul** (branch `ui/overhaul`), ordered by impact ÷ effort; stages 1–4 are done:
   1. Music card (above). 2. Respect Windows' Transparency effects and High contrast, a "Tinted glass"
   option, motion presets (Fluid / Balanced / Battery saver). 3. Buttons on alerts (timer done: +1 min /
   Done; calendar: Join / Snooze; alarm: Snooze / Stop). 4. Solid tiles inside the glass card (no glass

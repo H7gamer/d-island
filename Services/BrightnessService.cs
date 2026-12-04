@@ -36,6 +36,37 @@ public sealed class BrightnessService : IDisposable
         }
     }
 
+    /// <summary>The panel's brightness 0..100, or null without a WMI-controllable panel. Blocking WMI.</summary>
+    public static int? Read()
+    {
+        try
+        {
+            using var searcher = new ManagementObjectSearcher(@"root\WMI", "SELECT CurrentBrightness FROM WmiMonitorBrightness");
+            foreach (var item in searcher.Get())
+                using (item)
+                    return Convert.ToInt32(item["CurrentBrightness"]);
+        }
+        catch (Exception) { /* no such panel */ }
+        return null;
+    }
+
+    /// <summary>Sets the panel's brightness (0..100); false if unsupported. Blocking WMI, ~50 ms.</summary>
+    public static bool Set(int level)
+    {
+        try
+        {
+            using var searcher = new ManagementObjectSearcher(@"root\WMI", "SELECT * FROM WmiMonitorBrightnessMethods");
+            foreach (ManagementObject item in searcher.Get())
+                using (item)
+                {
+                    item.InvokeMethod("WmiSetBrightness", new object[] { (uint)0, (byte)Math.Clamp(level, 0, 100) });
+                    return true;
+                }
+        }
+        catch (Exception) { /* no such panel */ }
+        return false;
+    }
+
     public void Dispose()
     {
         try

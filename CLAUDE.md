@@ -103,7 +103,7 @@ dotnet run -c Release              # everyday use
 | `Services/MotionArtworkService.cs` | Apple Music motion artwork (opt-in, unofficial): lookup, token, HLS download, transcode and cache. |
 | `Services/Artwork.cs`, `ColorTools.cs` | Image/GIF decoding at capped sizes; accent color extraction. |
 | `Services/WallpaperEngineService.cs` | Wallpaper Engine detection, `-control` commands, theme, and exit/file watching. |
-| `Services/WindowEventWatcher.cs` | Debounced (30 ms) WinEvent hooks. They drive the GPU blur sync, background detection, the WinUI fallback and keeping the island on top. |
+| `Services/WindowEventWatcher.cs` | Debounced (30 ms) WinEvent hooks. They drive the GPU blur sync, background detection, the capture fallback for windows the GPU engine can't mirror and keeping the island on top; this process's own windows are hooked separately. |
 | `Services/BackgroundDetector.cs`, `ScreenCapture.cs` | App or desktop behind the island (adaptive opacity); GDI capture for the fallback blur engine. |
 | `Services/DeviceService.cs` | Device connect/disconnect from a `DeviceWatcher` over `DeviceContainer`s (`System.Devices.Connected`, `CategoryIds`), plus Bluetooth battery. |
 | `Services/QuickAppsService.cs` | Start menu apps (`shell:AppsFolder`), shell icons and thumbnails (`IShellItemImageFactory` + `GetDIBits`). |
@@ -204,7 +204,17 @@ dotnet run -c Release              # everyday use
     top-level window and its `DesktopChildSiteBridge` child are both accepted (hr=0) but draw
     nothing with flags 0 and 2, and flags 1, 3 and 4 draw nothing at all. So **Auto switches to the
     capture engine while a `WinUIDesktopWin32WindowClass` window is the top window behind the
-    island** (`UpdateWinUiBehind`).
+    island** (`UpdateUnmirrorableBehind`).
+  - **D-Island's own windows (Settings, What's New) are refused:** their thumbnails fail with
+    `E_INVALIDARG` (0x80070057) while other processes' windows at the same spot work, so the engine
+    left them out and the pill showed what lay *behind* Settings. So the capture engine takes over while
+    one of them is the top window behind the island, **under GPU as well as Auto** (nothing else can
+    show them; about 10% of a core while it lasts). Our own popups (tooltips, menus) don't count.
+    `WindowEventWatcher` hooks this process separately (its main hooks use `WINEVENT_SKIPOWNPROCESS`),
+    ignoring the island and blur windows and reorders, which `KeepOnTop` causes. Checked on screen
+    (build 26200, GPU chosen): Settings opened under the island switches engines and the pill shows its
+    title bar (in `DISLAND_SNAPSHOT`, as the capture engine hides the island from screenshots); closing it
+    brings the GPU engine back, idle CPU unchanged.
 - **Liquid Glass styles** (`GlassStyle`, Settings > Material): **Classic** is the blur above, on
   either engine. **Refractive** bends the background near the edges like a lens, with a rim
   highlight that faces the pointer (`OnLensMouseMove`, `UpdateLensRim`; top left when the pointer

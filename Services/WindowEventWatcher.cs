@@ -31,6 +31,7 @@ internal sealed class WindowEventWatcher : IDisposable
 
     private readonly NativeMethods.WinEventDelegate _callback; // keep alive while hooked
     private readonly List<IntPtr> _hooks = new();
+    private readonly HashSet<IntPtr> _ignored = new();
     private readonly DispatcherTimer _debounce;
 
     public WindowEventWatcher(TimeSpan debounce)
@@ -48,6 +49,24 @@ internal sealed class WindowEventWatcher : IDisposable
         Hook(EVENT_OBJECT_DESTROY, EVENT_OBJECT_REORDER);
         Hook(EVENT_OBJECT_LOCATIONCHANGE, EVENT_OBJECT_LOCATIONCHANGE);
         Hook(EVENT_OBJECT_CLOAKED, EVENT_OBJECT_UNCLOAKED);
+
+        // This process's own windows (Settings, What's New, menus) also move behind the island, but
+        // the hooks above skip them, so they get hooks of their own, filtered in OnOwnWinEvent: the
+        // island and its blur window are ignored, and so are reorders, which KeepOnTop itself causes.
+        var pid = (uint)Environment.ProcessId;
+        _ownCallback = OnOwnWinEvent;
+        HookOwn(pid, EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND);
+        HookOwn(pid, EVENT_SYSTEM_MINIMIZESTART, EVENT_SYSTEM_MINIMIZEEND);
+        HookOwn(pid, EVENT_OBJECT_DESTROY, EVENT_OBJECT_HIDE);
+        HookOwn(pid, EVENT_OBJECT_LOCATIONCHANGE, EVENT_OBJECT_LOCATIONCHANGE);
+    }
+
+    private readonly NativeMethods.WinEventDelegate _ownCallback; // keep alive while hooked
+
+    /// <summary>Events from this window (one of the island's own) never raise <see cref="Changed"/>.</summary>
+    public void Ignore(IntPtr hwnd)
+    {
+        if (hwnd != IntPtr.Zero) _ignored.Add(hwnd);
     }
 
     public event Action? Changed;
@@ -65,6 +84,18 @@ internal sealed class WindowEventWatcher : IDisposable
         var hook = NativeMethods.SetWinEventHook(min, max, IntPtr.Zero, _callback, 0, 0,
             WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
         if (hook != IntPtr.Zero) _hooks.Add(hook);
+    }
+
+    private void HookOwn(uint pid, uint min, uint max)
+    {
+        var hook = NativeMethods.SetWinEventHook(min, max, IntPtr.Zero, _ownCallback, pid, 0, WINEVENT_OUTOFCONTEXT);
+        if (hook != IntPtr.Zero) _hooks.Add(hook);
+    }
+
+    private void OnOwnWinEvent(IntPtr hook, uint eventType, IntPtr hwnd, int idObject, int idChild, uint thread, uint time)
+    {
+        if (_ignored.Contains(hwnd)) return;
+        OnWinEvent(hook, eventType, hwnd, idObject, idChild, thread, time);
     }
 
     private void OnWinEvent(IntPtr hook, uint eventType, IntPtr hwnd, int idObject, int idChild, uint thread, uint time)

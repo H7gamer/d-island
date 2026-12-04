@@ -122,7 +122,7 @@ public partial class MainWindow : Window
         _windows.Changed += () =>
         {
             KeepOnTop(); // cheap check; only acts if something now covers the island
-            UpdateWinUiBehind();
+            UpdateUnmirrorableBehind();
             if (_gpuActive) _gpuBlur?.SyncWindows();
         };
 
@@ -410,7 +410,7 @@ public partial class MainWindow : Window
         _alarms.Reschedule();
         if (_settings.StatusAlerts) { if (IsLoaded) _status.Start(); }
         else _status.Dispose();
-        if (IsLoaded) UpdateWinUiBehind(); // material / engine may have changed
+        if (IsLoaded) UpdateUnmirrorableBehind(); // material / engine may have changed
         ApplyTheme();
         UpdateWallpaperMute();
         UpdateMotionArtwork(_media.Current);
@@ -425,6 +425,7 @@ public partial class MainWindow : Window
     private void OnSourceInitialized(object? sender, EventArgs e)
     {
         var hwnd = new WindowInteropHelper(this).Handle;
+        _windows.Ignore(hwnd); // the island's own moves and resizes aren't "windows behind it" changing
         var style = NativeMethods.GetExStyle(hwnd);
         style |= NativeMethods.WS_EX_TOOLWINDOW | NativeMethods.WS_EX_NOACTIVATE;
         style &= ~NativeMethods.WS_EX_APPWINDOW;
@@ -454,7 +455,7 @@ public partial class MainWindow : Window
     {
         StartupMark("loaded");
         KeepOnTop(force: true);
-        UpdateWinUiBehind();
+        UpdateUnmirrorableBehind();
         Reposition();
         ApplyTheme();
         UpdateClock();
@@ -1461,10 +1462,11 @@ public partial class MainWindow : Window
         var refractive = onScreen && _settings.GlassStyle == GlassStyle.Refractive;
         var wantBlur = onScreen && (_settings.GlassBlur > 0 || refractive);
 
-        // Auto: the GPU engine can't draw WinUI 3 windows (their thumbnails come out empty), so while
-        // one is the top window behind the island the screen-capture engine takes over.
+        // The GPU engine can't draw WinUI 3 windows (empty thumbnails) or this process's own windows
+        // (refused), so while one is the top window behind the island the capture engine takes over
+        // (UpdateUnmirrorableBehind; WinUI 3 under Auto only).
         var gpu = wantBlur && _settings.GlassEngine != GlassEngine.ScreenCapture
-                  && !(_settings.GlassEngine == GlassEngine.Auto && _winUiBehind)
+                  && !(_settings.GlassEngine == GlassEngine.Auto && _winUiBehind) && !_ownWindowBehind
                   && GpuBlurVerified() && EnsureGpuBlur();
         if (gpu != _gpuActive)
         {
@@ -1477,7 +1479,8 @@ public partial class MainWindow : Window
         if (gpu) _gpuBlur!.SetLensBands(_gpuLens ? LensBands : 0);
         if (gpu) UpdateGpuShape();
 
-        var capture = wantBlur && !gpu && _settings.GlassEngine != GlassEngine.Gpu && !_captureUnsupported;
+        var capture = wantBlur && !gpu && (_settings.GlassEngine != GlassEngine.Gpu || _ownWindowBehind)
+                      && !_captureUnsupported;
         SetExcludedFromCapture(capture);
         capture &= _excludedFromCapture;
 
@@ -1615,32 +1618,46 @@ public partial class MainWindow : Window
     }
 
     private bool _winUiBehind;
+    private bool _ownWindowBehind;
 
     /// <summary>
-    /// Is the top window behind the island a WinUI 3 window (Apple Music, new Notepad, …)? The GPU
-    /// engine's thumbnails of those are empty (checked with every source window and flag value), so
-    /// Auto switches to the capture engine while one is there. Only matters while Liquid Glass is on.
+    /// Is the top window behind the island one the GPU engine can't mirror? WinUI 3 windows (Apple
+    /// Music, new Notepad, …) give empty thumbnails (checked with every source window and flag value),
+    /// and this process's own windows (Settings, What's New) are refused (E_INVALIDARG), so the engine
+    /// would show what lies behind them. The capture engine takes over while one is there: for WinUI 3
+    /// under Auto only, for our own windows under GPU too (nothing else can show them). Our own popups
+    /// (tooltips, menus) are skipped: they come and go over the island all the time. Only matters while
+    /// Liquid Glass is on.
     /// </summary>
-    private void UpdateWinUiBehind()
+    private void UpdateUnmirrorableBehind()
     {
-        if (!IsGlass || _settings.GlassEngine != GlassEngine.Auto) return;
+        if (!IsGlass || _settings.GlassEngine == GlassEngine.ScreenCapture) return;
         var island = new WindowInteropHelper(this).Handle;
         if (island == IntPtr.Zero || !NativeMethods.GetWindowRect(island, out var bounds)) return;
 
-        var winUi = false;
+        var ownWindows = Application.Current.Windows.OfType<Window>()
+            .Select(w => new WindowInteropHelper(w).Handle)
+            .Where(h => h != IntPtr.Zero && h != island)
+            .ToHashSet();
+        var pid = (uint)Environment.ProcessId;
+        bool winUi = false, own = false;
         var className = new System.Text.StringBuilder(64);
         NativeMethods.EnumWindows((hwnd, _) =>
         {
             if (hwnd == island || hwnd == _gpuBlur?.Handle || !NativeMethods.IsShownOnScreen(hwnd)) return true;
             if (!NativeMethods.GetWindowRect(hwnd, out var rect) || !NativeMethods.Intersects(rect, bounds)) return true;
+            own = ownWindows.Contains(hwnd);
+            if (!own && NativeMethods.GetWindowThreadProcessId(hwnd, out var windowPid) != 0 && windowPid == pid)
+                return true; // our own popup
             className.Clear();
             NativeMethods.GetClassName(hwnd, className, className.Capacity);
             winUi = className.ToString() == "WinUIDesktopWin32WindowClass";
             return false; // only the top one decides
         }, IntPtr.Zero);
 
-        if (winUi == _winUiBehind) return;
+        if (winUi == _winUiBehind && own == _ownWindowBehind) return;
         _winUiBehind = winUi;
+        _ownWindowBehind = own;
         UpdateGlass();
     }
 
@@ -1652,6 +1669,7 @@ public partial class MainWindow : Window
             _gpuBlur = new GpuBlurBackdrop();
             var hwnd = new WindowInteropHelper(this).Handle;
             _gpuBlur.Exclude(hwnd);
+            _windows.Ignore(_gpuBlur.Handle);
             // Not owner/owned: changing an already-shown window's owner leaves Windows' topmost
             // bookkeeping inconsistent, and the island could end up below ordinary app windows.
             // The pair is ordered explicitly instead (see KeepOnTop).

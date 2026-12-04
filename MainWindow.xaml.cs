@@ -193,6 +193,7 @@ public partial class MainWindow : Window
         _hoverTimer.Tick += (_, _) =>
         {
             _hoverTimer.Stop();
+            if (ActionAlertShowing) return; // the pointer is on its way to a button
             SetExpanded(true);
         };
         _leavePoll.Tick += OnLeavePoll;
@@ -521,6 +522,26 @@ public partial class MainWindow : Window
             if (activities.Contains("timer")) _timer.Start(TimeSpan.FromMinutes(5));
             if (activities.Contains("stopwatch")) _stopwatch.Start();
         }
+        if (Environment.GetEnvironmentVariable("DISLAND_ALERT") is { Length: > 0 } alert)
+        {
+            // Debug aid: "timer", "alarm", "calendar" or "join" (a reminder with a meeting link) shows that
+            // alert after 2 s (alarm: silent, so tests don't ring).
+            _ = Task.Delay(2000).ContinueWith(_ =>
+            {
+                switch (alert)
+                {
+                    case "timer": OnTimerFinished(); break;
+                    case "alarm":
+                        OnAlarmRing(new Alarm { Time = "07:30", Label = "Wake up" });
+                        StopAlarmSound();
+                        break;
+                    case "calendar" or "join":
+                        OnCalendarReminder(new CalendarItem("Design review", DateTime.Now.AddMinutes(5), DateTime.Now.AddMinutes(35),
+                            false, null, alert == "join" ? "https://example.com/meeting" : null, null));
+                        break;
+                }
+            }, TaskScheduler.FromCurrentSynchronizationContext());
+        }
         if (Environment.GetEnvironmentVariable("DISLAND_ICS") is { Length: > 0 } ics)
         {
             // Debug aid: use this iCal link for this run only (in memory, never saved by this hook).
@@ -657,6 +678,7 @@ public partial class MainWindow : Window
         var waitingFor = _timer.IsActive ? "a timer is running"
             : _stopwatch.IsActive ? "the stopwatch is running"
             : _alarmSound is not null ? "an alarm is ringing"
+            : _alarmSnooze?.IsEnabled == true || _reminderSnoozes.Count > 0 ? "an alarm or reminder is snoozed" // lost on restart
             : _state.IsExpanded || _typing ? "the island is open"
             : _state.Transient is not null || _animating ? "an alert is showing"
             : null;
@@ -2287,7 +2309,7 @@ public partial class MainWindow : Window
 
     private void OnRootMouseEnter(object sender, MouseEventArgs e)
     {
-        if (_settings.ExpandOnHover && !_state.IsExpanded && !_hoverSuppressed) _hoverTimer.Start();
+        if (_settings.ExpandOnHover && !_state.IsExpanded && !_hoverSuppressed && !ActionAlertShowing) _hoverTimer.Start();
     }
 
     private void OnRootMouseLeave(object sender, MouseEventArgs e)
@@ -2300,7 +2322,7 @@ public partial class MainWindow : Window
     {
         _hoverTimer.Stop();
 
-        if (!_state.IsExpanded && _state.Transient == IslandView.TimerDone)
+        if (!_state.IsExpanded && _state.Transient == IslandView.TimerDone && _actionAlert != ActionAlert.Calendar)
         {
             _state.DismissTransient(); // also silences a ringing alarm
             return;
@@ -2328,6 +2350,9 @@ public partial class MainWindow : Window
             SetExpanded(true);
         }
     }
+
+    /// <summary>An alert with buttons is up: hovering it must not expand the island from under them.</summary>
+    private bool ActionAlertShowing => !_state.IsExpanded && _state.Transient == IslandView.TimerDone;
 
     private static bool IsInside(DependencyObject element, DependencyObject container)
     {
@@ -3041,14 +3066,43 @@ public partial class MainWindow : Window
         if (IsLoaded && _state.IsExpanded && _page == ExpandedPage.Notifications) Render();
     }
 
+    /// <summary>
+    /// "Title  in 5 min" with Join (when the event has a meeting link) and Snooze (again in 5 minutes,
+    /// or at the start if that's sooner). Clicking elsewhere on it opens the Calendar page.
+    /// </summary>
     private void OnCalendarReminder(CalendarItem item)
     {
         if (IslandHidden) return;
-        var minutes = Math.Max(1, (int)Math.Round((item.Start - DateTime.Now).TotalMinutes));
-        SetAlertPage(ExpandedPage.Calendar, _settings.AlertSeconds + 3);
+        var minutes = (int)Math.Round((item.Start - DateTime.Now).TotalMinutes);
+        var seconds = _settings.AlertSeconds + 3;
         var color = item.Color is { } c ? new SolidColorBrush(c) : (Brush)FindResource("Orange");
-        ShowInfo(TransientPriority.Calendar, 340, "", item.Title, $"in {minutes} min",
-            detailBrush: color, glyphBrush: color, seconds: _settings.AlertSeconds + 3);
+        var actions = new List<(string, bool, Action)>();
+        // The filled button comes last, as on the other alerts.
+        if (item.End > DateTime.Now.AddMinutes(1)) actions.Add(("Snooze", item.JoinUrl is null, () => SnoozeReminder(item)));
+        if (item.JoinUrl is { } url) actions.Add(("Join", true, () => OpenPath(url)));
+        if (!ShowActionAlert(ActionAlert.Calendar, TransientPriority.Calendar, TimeSpan.FromSeconds(seconds + 7),
+                400, "\uE787", color, item.Title, minutes <= 0 ? "now" : $"in {minutes} min", color, actions.ToArray()))
+            return;
+        SetAlertPage(ExpandedPage.Calendar, seconds + 7);
+    }
+
+    private readonly List<DispatcherTimer> _reminderSnoozes = new();
+
+    private void SnoozeReminder(CalendarItem item)
+    {
+        var untilStart = item.Start - DateTime.Now;
+        var delay = untilStart > TimeSpan.FromMinutes(5) ? TimeSpan.FromMinutes(5)
+            : untilStart > TimeSpan.FromSeconds(30) ? untilStart
+            : TimeSpan.FromMinutes(5);
+        var timer = new DispatcherTimer { Interval = delay };
+        timer.Tick += (_, _) =>
+        {
+            timer.Stop();
+            _reminderSnoozes.Remove(timer);
+            OnCalendarReminder(item);
+        };
+        _reminderSnoozes.Add(timer);
+        timer.Start();
     }
 
     private DateTime _calendarMonth = new(DateTime.Today.Year, DateTime.Today.Month, 1);
@@ -3702,10 +3756,12 @@ public partial class MainWindow : Window
 
     private void OnTimerFinished()
     {
-        TimerDoneGlyph.Text = ""; // the view is shared with alarms
-        TimerDoneText.Text = "Timer finished";
         SystemSounds.Exclamation.Play();
-        _state.ShowTransient(IslandView.TimerDone, TransientPriority.TimerDone, TimeSpan.FromSeconds(5));
+        var orange = (Brush)FindResource("Orange");
+        ShowActionAlert(ActionAlert.Timer, TransientPriority.TimerDone, TimeSpan.FromSeconds(8), 330,
+            "\uE916", orange, "Timer finished", null, null,
+            ("+1 min", false, () => _timer.Start(TimeSpan.FromMinutes(1))),
+            ("Done", true, () => { }));
     }
 
     private void OnTimerPresetClick(object sender, RoutedEventArgs e)
@@ -3742,11 +3798,20 @@ public partial class MainWindow : Window
     private void OnStopwatchPauseClick(object sender, RoutedEventArgs e) => _stopwatch.TogglePause();
     private void OnStopwatchResetClick(object sender, RoutedEventArgs e) => _stopwatch.Reset();
 
-    /// <summary>Rings until clicked (or a minute passes): looping alarm sound and the alert pill.</summary>
+    /// <summary>
+    /// Rings until stopped or snoozed (or a minute passes): looping alarm sound and an alert with
+    /// Snooze (rings again in 9 minutes, like a bedside clock) and Stop. Snoozes don't survive a restart.
+    /// </summary>
     private void OnAlarmRing(Alarm alarm)
     {
-        TimerDoneGlyph.Text = "";
-        TimerDoneText.Text = string.IsNullOrWhiteSpace(alarm.Label) ? $"Alarm  {alarm.Time}" : $"{alarm.Label}  {alarm.Time}";
+        _alarmSnooze?.Stop();
+        var title = string.IsNullOrWhiteSpace(alarm.Label) ? "Alarm" : alarm.Label;
+        if (IslandHidden) SetIslandHidden(false); // an alarm must be seen
+        if (!ShowActionAlert(ActionAlert.Alarm, TransientPriority.Alarm, TimeSpan.FromMinutes(1), 360,
+                "\uE823", (Brush)FindResource("Orange"), title, alarm.Time, null,
+                ("Snooze", false, () => SnoozeAlarm(alarm)),
+                ("Stop", true, () => { })))
+            return;
         try
         {
             var file = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Media", "Alarm01.wav");
@@ -3756,9 +3821,69 @@ public partial class MainWindow : Window
             else SystemSounds.Exclamation.Play();
         }
         catch (Exception) { SystemSounds.Exclamation.Play(); }
+    }
 
-        if (IslandHidden) SetIslandHidden(false); // an alarm must be seen
-        _state.ShowTransient(IslandView.TimerDone, TransientPriority.Alarm, TimeSpan.FromMinutes(1));
+    private DispatcherTimer? _alarmSnooze;
+
+    private void SnoozeAlarm(Alarm alarm)
+    {
+        _alarmSnooze?.Stop();
+        _alarmSnooze = new DispatcherTimer { Interval = TimeSpan.FromMinutes(9) };
+        _alarmSnooze.Tick += (_, _) =>
+        {
+            _alarmSnooze?.Stop();
+            OnAlarmRing(alarm);
+        };
+        _alarmSnooze.Start();
+    }
+
+    // ---- alerts with buttons (shared view: TimerDoneView)
+
+    private enum ActionAlert { None, Timer, Alarm, Calendar }
+
+    private ActionAlert _actionAlert;
+
+    /// <summary>
+    /// Shows an alert with buttons; each button runs its action and dismisses the alert. The primary
+    /// button is filled with the alert's colour. False when a higher-priority alert is showing.
+    /// </summary>
+    private bool ShowActionAlert(ActionAlert kind, int priority, TimeSpan duration, double width, string glyph,
+        Brush color, string title, string? detail, Brush? detailBrush,
+        params (string Text, bool Primary, Action Run)[] actions)
+    {
+        if (!_state.CanShowTransient(priority)) return false;
+        _actionAlert = kind;
+        TimerDoneGlyph.Text = glyph;
+        TimerDoneGlyph.Foreground = color;
+        TimerDoneTitle.Text = title;
+        TimerDoneDetail.Text = string.IsNullOrEmpty(detail) ? "" : "  " + detail;
+        TimerDoneDetail.Foreground = detailBrush ?? (Brush)FindResource("Secondary");
+        TimerDoneView.Width = width;
+
+        AlertActions.Children.Clear();
+        foreach (var (text, primary, run) in actions)
+        {
+            var button = new Button
+            {
+                Style = (Style)FindResource("ChipButton"),
+                Content = text,
+                Padding = new Thickness(11, 5, 11, 5),
+            };
+            if (primary)
+            {
+                button.Background = color;
+                button.Foreground = Brushes.Black;
+            }
+            button.Click += (_, _) =>
+            {
+                _hoverSuppressed = true; // the pill shrinks under the pointer; don't expand it
+                _state.DismissTransient();
+                run();
+            };
+            AlertActions.Children.Add(button);
+        }
+        _state.ShowTransient(IslandView.TimerDone, priority, duration);
+        return true;
     }
 
     private void StopAlarmSound()

@@ -40,6 +40,8 @@ dotnet run -c Release              # everyday use
     - `DISLAND_ICS=<url>` uses that iCal link for the run, in memory only.
     - `DISLAND_ENERGYSAVER=1` forces the island's Energy Saver mode.
     - `DISLAND_WINFX=notransparency,noanimation,highcontrast` fakes those Windows settings.
+    - `DISLAND_ALERT=timer|alarm|calendar|join` shows that alert after 2 s (the alarm silently; `join`
+      is a reminder with a meeting link, which opens example.com if clicked).
     - `DISLAND_MEDIA=<app id>|<art png>` fakes a track playing in that app (`Spotify.exe`, or an
       AppUserModelID such as `AppleInc.AppleMusicWin_nzyj5cx40ttqa!App`); real sessions are ignored.
       `DISLAND_SCRUB=<0–1>` holds the music card mid-scrub, to snapshot the time bubble.
@@ -154,6 +156,12 @@ dotnet run -c Release              # everyday use
   press-and-drag scrubbing with a knob and a time bubble (seeks once, on release; losing capture
   cancels), inline volume (`VolumeService.SetLevel`; changes made there don't pop the volume OSD for
   400 ms) and an open-app button.
+- **Alerts with buttons** (`ShowActionAlert`, view `TimerDoneView`): timer finished (+1 min / Done),
+  alarm (Snooze for 9 minutes / Stop), calendar reminder (Snooze for 5 minutes or until the start /
+  Join when there's a meeting link). The filled button is last and takes the alert's colour. A button
+  runs its action and dismisses the alert. While one shows, hovering never expands the island (the
+  pointer is on its way to a button); a click elsewhere on it dismisses it, except a reminder, which
+  opens the Calendar page. Snoozes live in memory only, so the updater waits while one is pending.
 - **Alerts:** the short ones share `InfoView` through `ShowInfo`; `CanShowTransient` prevents a
   blocked alert from overwriting the view. Expanding while an alert shows opens its page
   (`_alertPage`).
@@ -473,7 +481,11 @@ What the installer contains and does:
   a real switch to a High contrast theme or of Transparency / Animation effects in Windows Settings (the
   change events); a light High contrast theme (Desert); how the presets feel, and Battery saver's CPU
   (not measured with `tools\bench.ps1`).
-- **UI/UX overhaul** (branch `ui/overhaul`), ordered by impact ÷ effort; stages 1 and 2 are done:
+- **Stage 3 (alert buttons), tested on screen with real clicks** (`DISLAND_ALERT`): hovering doesn't
+  expand, +1 min starts a timer, Snooze dismisses the alarm, a click on a reminder opens Calendar. Not
+  yet: a snoozed alarm or reminder actually ringing again, Join (it opens the browser), an alarm with
+  its sound, and real reminders from a calendar.
+- **UI/UX overhaul** (branch `ui/overhaul`), ordered by impact ÷ effort; stages 1–3 are done:
   1. Music card (above). 2. Respect Windows' Transparency effects and High contrast, a "Tinted glass"
   option, motion presets (Fluid / Balanced / Battery saver). 3. Buttons on alerts (timer done: +1 min /
   Done; calendar: Join / Snooze; alarm: Snooze / Stop). 4. Solid tiles inside the glass card (no glass

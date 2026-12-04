@@ -253,14 +253,24 @@
                 </Grid>
             </Grid>
 
-            <!-- Timer finished alert -->
-            <Grid x:Name="TimerDoneView" Style="{StaticResource IslandView}" Width="320" Height="44">
-                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+            <!-- Alerts with buttons: timer finished, alarm, calendar reminder (ShowActionAlert).
+                 Width is set per alert; buttons are built in code. -->
+            <Grid x:Name="TimerDoneView" Style="{StaticResource IslandView}" Width="340" Height="44">
+                <Grid Margin="16,0,8,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
                     <TextBlock x:Name="TimerDoneGlyph" Style="{StaticResource Glyph}" Text="&#xE916;" FontSize="15"
-                               Margin="0,0,10,0" Foreground="{StaticResource Orange}" />
-                    <TextBlock x:Name="TimerDoneText" Text="Timer finished" FontSize="14" FontWeight="SemiBold"
-                               VerticalAlignment="Center" MaxWidth="240" TextTrimming="CharacterEllipsis" />
-                </StackPanel>
+                               Foreground="{StaticResource Orange}" />
+                    <TextBlock x:Name="TimerDoneText" Grid.Column="1" Margin="10,0,8,0" FontSize="13" FontWeight="SemiBold"
+                               VerticalAlignment="Center" TextTrimming="CharacterEllipsis">
+                        <Run x:Name="TimerDoneTitle" Text="Timer finished" /><Run x:Name="TimerDoneDetail"
+                             FontWeight="Normal" />
+                    </TextBlock>
+                    <StackPanel x:Name="AlertActions" Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" />
+                </Grid>
             </Grid>
 
             <!-- Expanded -->

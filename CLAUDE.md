@@ -472,7 +472,7 @@ What the installer contains and does:
 - **Stage 2 (Windows settings, Tinted glass, motion presets), seen only with `DISLAND_WINFX`:**
   a real switch to a High contrast theme or of Transparency / Animation effects in Windows Settings (the
   change events); a light High contrast theme (Desert); how the presets feel, and Battery saver's CPU
-  (not measured with `toolsench.ps1`).
+  (not measured with `tools\bench.ps1`).
 - **UI/UX overhaul** (branch `ui/overhaul`), ordered by impact ÷ effort; stages 1 and 2 are done:
   1. Music card (above). 2. Respect Windows' Transparency effects and High contrast, a "Tinted glass"
   option, motion presets (Fluid / Balanced / Battery saver). 3. Buttons on alerts (timer done: +1 min /

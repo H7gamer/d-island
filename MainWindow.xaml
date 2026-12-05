@@ -900,10 +900,13 @@
 
         </Grid>
 
+        <!-- The gooey neck between the pill and the bubble while it splits off or merges back
+             (UpdateActivityBridge); clipped to outside the pill. -->
+        <Path x:Name="ActivityBridge" IsHitTestVisible="False" />
         <!-- Second activity (e.g. music while a timer runs), as a small bubble beside the pill like the
              iPhone's split island. Content set in UpdateSecondActivity; positioned in ApplyGeometry. -->
         <Grid x:Name="ActivityBubble" HorizontalAlignment="Left" VerticalAlignment="Top" Width="36" Height="36"
-              Visibility="Collapsed" RenderTransformOrigin="0,0.5" Cursor="Hand">
+              Visibility="Collapsed" RenderTransformOrigin="0.5,0.5" Cursor="Hand">
             <Grid.RenderTransform>
                 <ScaleTransform />
             </Grid.RenderTransform>

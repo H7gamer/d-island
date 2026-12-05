@@ -784,8 +784,9 @@ public partial class MainWindow : Window
     }
 
     /// <summary>
-    /// Debug aid: DISLAND_ANIM_FRAMES=&lt;folder&gt; records the shape morph (island → notch → island) and
-    /// hide → show as PNG frames every 40 ms. The shape change is in memory only (not saved).
+    /// Debug aid: DISLAND_ANIM_FRAMES=&lt;folder&gt; records the shape morph (island → notch → island),
+    /// hide → show and, with a second activity, the bubble merging and splitting, as PNG frames every
+    /// 40 ms. The changes are in memory only (not saved).
     /// </summary>
     private async Task RecordAnimationFramesAsync(string folder)
     {
@@ -807,6 +808,12 @@ public partial class MainWindow : Window
         await Record("2-morph-back", () => { _settings.Mode = original; ApplySettings(); });
         await Record("3-hide", () => SetIslandHidden(true));
         await Record("4-show", () => SetIslandHidden(false));
+        if (_bubbleShown)
+        {
+            // With a second activity running (DISLAND_ACTIVITIES): the bubble merging back and splitting off.
+            await Record("5-merge", () => { _settings.ShowSecondActivity = false; UpdateSecondActivity(); });
+            await Record("6-split", () => { _settings.ShowSecondActivity = true; UpdateSecondActivity(); });
+        }
     }
 
     private void SaveSnapshot(string path)
@@ -1390,14 +1397,25 @@ public partial class MainWindow : Window
         UpdateLensShape();
 
         // The second-activity bubble sits just right of the pill, as tall as it; the privacy dot after it.
+        // While it splits off (or merges back) it slides out of the pill's end, growing, joined to the
+        // pill by a gooey neck until it's nearly clear.
         var right = (BaseWidth + w) / 2;
         if (ActivityBubble.Visibility == Visibility.Visible)
         {
             var size = Math.Max(26, h);
+            var bubbleRadius = size / 2;
+            var p = BubbleSplit;
+            var cy = PillTop + h / 2;
+            var cx = right - bubbleRadius * 0.4 + (7 + bubbleRadius * 1.4) * p;
+            var grow = 0.55 + 0.45 * Math.Clamp(p, 0, 1);
             ActivityBubble.Width = ActivityBubble.Height = size;
-            ActivityBubble.Margin = new Thickness(right + 7, PillTop + (h - size) / 2, 0, 0);
-            right += 7 + size;
+            ActivityBubble.Margin = new Thickness(cx - bubbleRadius, cy - bubbleRadius, 0, 0);
+            var scale = (ScaleTransform)ActivityBubble.RenderTransform;
+            scale.ScaleX = scale.ScaleY = grow;
+            UpdateActivityBridge(shape, right, cy, Math.Min(h / 2, Math.Max(r, h / 4)), cx, bubbleRadius * grow);
+            right = Math.Max(right, cx + bubbleRadius * grow);
         }
+        else if (ActivityBridge.Data is not null) ActivityBridge.Data = null;
         if (PrivacyDot.Visibility == Visibility.Visible)
             PrivacyDot.Margin = new Thickness(right + 7, PillTop + h / 2 - PrivacyDot.Height / 2, 0, 0);
     }
@@ -4018,7 +4036,6 @@ public partial class MainWindow : Window
             ? _state.SecondaryView
             : null;
         var show = secondary is not null;
-        var wasShown = ActivityBubble.Visibility == Visibility.Visible;
 
         if (secondary == IslandView.Media)
         {
@@ -4045,19 +4062,102 @@ public partial class MainWindow : Window
             ActivityBubble.ToolTip = activity == IslandView.Timer ? TimerService.Format(_timer.Remaining) : "Stopwatch";
         }
 
-        if (show == wasShown) return;
-        ActivityBubble.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
-        if (show)
+        if (show == _bubbleShown) return;
+        _bubbleShown = show;
+        ActivityBubble.IsHitTestVisible = show;
+        if (show) ActivityBubble.Visibility = Visibility.Visible;
+
+        // Splits off the pill's end like the iPhone's island dividing, with a slight overshoot; merges
+        // back faster, then hides. The bubble keeps its content while it merges.
+        var split = new DoubleAnimation(show ? 1 : 0, TimeSpan.FromMilliseconds((show ? 520 : 300) / SpeedFactor))
         {
-            // Pops out of the pill's edge, like the iPhone's island splitting in two.
-            var time = TimeSpan.FromMilliseconds(320 / SpeedFactor);
-            var pop = new DoubleAnimation(0.2, 1, time) { EasingFunction = new BackEase { Amplitude = 0.35, EasingMode = EasingMode.EaseOut } };
-            Timeline.SetDesiredFrameRate(pop, FrameRateCap);
-            var scale = (ScaleTransform)ActivityBubble.RenderTransform;
-            scale.BeginAnimation(ScaleTransform.ScaleXProperty, pop);
-            scale.BeginAnimation(ScaleTransform.ScaleYProperty, pop);
-        }
+            EasingFunction = show
+                ? new BackEase { Amplitude = Motion.Bounce > 0 ? 0.3 : 0, EasingMode = EasingMode.EaseOut }
+                : new CubicEase { EasingMode = EasingMode.EaseIn },
+        };
+        Timeline.SetDesiredFrameRate(split, FrameRateCap);
+        if (!show)
+            split.Completed += (_, _) =>
+            {
+                if (_bubbleShown) return;
+                ActivityBubble.Visibility = Visibility.Collapsed;
+                ApplyGeometry();
+            };
+        BeginAnimation(BubbleSplitProperty, split);
         ApplyGeometry(); // position, and move the privacy dot past it
+    }
+
+    private bool _bubbleShown;
+
+    /// <summary>0: the bubble merged into the pill's end … 1: split off beside it. Animated.</summary>
+    private static readonly DependencyProperty BubbleSplitProperty = DependencyProperty.Register(
+        nameof(BubbleSplit), typeof(double), typeof(MainWindow),
+        new PropertyMetadata(0.0, (d, _) => ((MainWindow)d).ApplyGeometry()));
+
+    private double BubbleSplit
+    {
+        get => (double)GetValue(BubbleSplitProperty);
+        set => SetValue(BubbleSplitProperty, value);
+    }
+
+    /// <summary>
+    /// The gooey neck between the pill's end (a circle of radius <paramref name="endRadius"/> just
+    /// inside it) and the bubble: a metaball bridge (after Varun Vachhar's construction) that thins as
+    /// they part and fades out just before the gap opens. Drawn only outside the pill, shaded from the
+    /// pill's fill to the bubble's.
+    /// </summary>
+    private void UpdateActivityBridge(Geometry pill, double right, double cy, double endRadius, double cx, double bubbleRadius)
+    {
+        var c1 = new Point(right - endRadius, cy);
+        var c2 = new Point(cx, cy);
+        var d = c2.X - c1.X;
+        var r1 = endRadius;
+        var r2 = bubbleRadius;
+        var maxDistance = r1 + r2 + 6.5; // snaps 6.5 units apart, just before it settles 7 apart
+        if (r1 <= 0 || r2 <= 0 || d >= maxDistance || d <= Math.Abs(r1 - r2))
+        {
+            if (ActivityBridge.Data is not null) ActivityBridge.Data = null;
+            return;
+        }
+
+        const double v = 0.5, handleSize = 2.4;
+        var u1 = d < r1 + r2 ? Math.Acos((r1 * r1 + d * d - r2 * r2) / (2 * r1 * d)) : 0;
+        var u2 = d < r1 + r2 ? Math.Acos((r2 * r2 + d * d - r1 * r1) / (2 * r2 * d)) : 0;
+        var maxSpread = Math.Acos(Math.Clamp((r1 - r2) / d, -1, 1));
+        // The centres lie on one horizontal line, so the angle between them is 0.
+        var a1 = u1 + (maxSpread - u1) * v;
+        var a2 = -a1;
+        var a3 = Math.PI - u2 - (Math.PI - u2 - maxSpread) * v;
+        var a4 = -a3;
+        static Point At(Point c, double angle, double radius) => new(c.X + radius * Math.Cos(angle), c.Y + radius * Math.Sin(angle));
+        var p1 = At(c1, a1, r1);
+        var p2 = At(c1, a2, r1);
+        var p3 = At(c2, a3, r2);
+        var p4 = At(c2, a4, r2);
+        var reach = Math.Min(v * handleSize, (p1 - p3).Length / (r1 + r2)) * Math.Min(1, d * 2 / (r1 + r2));
+        var h1 = At(p1, a1 - Math.PI / 2, r1 * reach);
+        var h2 = At(p2, a2 + Math.PI / 2, r1 * reach);
+        var h3 = At(p3, a3 + Math.PI / 2, r2 * reach);
+        var h4 = At(p4, a4 - Math.PI / 2, r2 * reach);
+
+        var figure = new PathFigure { StartPoint = p1, IsClosed = true };
+        figure.Segments.Add(new BezierSegment(h1, h3, p3, true));
+        figure.Segments.Add(new LineSegment(p4, true)); // under the bubble
+        figure.Segments.Add(new BezierSegment(h4, h2, p2, true));
+        var neck = new PathGeometry(new[] { figure });
+        var outside = new CombinedGeometry(GeometryCombineMode.Exclude, neck, pill);
+        outside.Freeze();
+        ActivityBridge.Data = outside;
+
+        var pillColor = _pillBrush.Color;
+        var bubbleColor = ActivityBubbleBack.Fill is SolidColorBrush b ? b.Color : Colors.Black;
+        var fill = new LinearGradientBrush(pillColor, bubbleColor, new Point(c1.X + r1, 0), new Point(c2.X - r2 * 0.5, 0))
+        {
+            MappingMode = BrushMappingMode.Absolute,
+        };
+        fill.Freeze();
+        ActivityBridge.Fill = fill;
+        ActivityBridge.Opacity = Math.Clamp((maxDistance - d) / 4, 0, 1); // fades as it's about to snap
     }
 
     /// <summary>Opens the app that's playing (click on the collapsed music activity, when enabled).</summary>

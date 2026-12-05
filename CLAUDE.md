@@ -69,8 +69,10 @@ dotnet run -c Release              # everyday use
     - **Testing:** serve a small payload (a few MB) from a PowerShell `HttpListener`. A 50 MB write
       from a PowerShell job is very slow.
     - `DISLAND_WHATSNEW=<version>` shows the What's New window as if updated from that version.
-  - **Animation:** `DISLAND_ANIM_FRAMES=<folder>` records the island → notch → island morph and
-    hide → show as PNG frames every 40 ms (the shape change is in memory only).
+  - **Animation:** `DISLAND_ANIM_FRAMES=<folder>` records the island → notch → island morph,
+    hide → show and, with `DISLAND_ACTIVITIES=timer,stopwatch`, the second-activity bubble merging and
+    splitting, as PNG frames every 40 ms (in memory only). Each snapshot takes time, so the frames
+    are further apart than 40 ms; allow about a minute.
   - **Snapshot timing:** the first launch after a build starts slowly. Allow at least 7 s or retry
     once before deciding that a snapshot failed.
 - **Test scripts** in `tools/`:
@@ -182,6 +184,13 @@ dotnet run -c Release              # everyday use
   paused, the button is a cross that resets. A click inside the expanded island remembers the pointer
   (`_lastClickInside`), and the leave poll doesn't collapse until the pointer moves more than 2 px,
   because a row hiding under the pointer used to look like the pointer leaving.
+- **Second-activity bubble** (`ActivityBubble`, `UpdateSecondActivity`): it splits off the pill's end
+  and merges back into it, driven by the animated `BubbleSplit` property (0 merged … 1 split; 520 ms
+  out with a slight overshoot, 300 ms back, then hidden). It slides out of the pill's end, growing from
+  55%, joined by a gooey neck (`UpdateActivityBridge`: a metaball bridge between a circle inside the
+  pill's end and the bubble, after Varun Vachhar's construction). The neck is drawn only outside the
+  pill (excluded with the pill's geometry), shaded from the pill's fill to the bubble's, and fades out
+  just before it snaps 6.5 units apart; settled, the gap is 7 and there's no neck.
 - **Alerts:** the short ones share `InfoView` through `ShowInfo`; `CanShowTransient` prevents a
   blocked alert from overwriting the view. Expanding while an alert shows opens its page
   (`_alertPage`).
@@ -539,7 +548,11 @@ What the installer contains and does:
   two looks through a temporary settings file: Frosted in notch mode with a custom accent, Outlined
   Translucent in Mono; their presets were highlighted) and on screen with real clicks (a category) and
   typing (a search). Not yet: clicking a preset or a swatch on screen, and narrow window widths.
-- **UI/UX overhaul** (branch `ui/overhaul`), ordered by impact ÷ effort; stages 1–7 are done:
+- **Stage 8 (gooey bubble), seen only in `DISLAND_ANIM_FRAMES` frames** (split and merge with a timer and
+  stopwatch running): the neck shows while they're close and is gone once settled. Not yet: watched live
+  at full frame rate, in notch mode, with music art in the bubble, and while expanding (it merges into
+  the growing pill).
+- **UI/UX overhaul** (branch `ui/overhaul`), ordered by impact ÷ effort; stages 1–8 are done:
   1. Music card (above). 2. Respect Windows' Transparency effects and High contrast, a "Tinted glass"
   option, motion presets (Fluid / Balanced / Battery saver). 3. Buttons on alerts (timer done: +1 min /
   Done; calendar: Join / Snooze; alarm: Snooze / Stop). 4. Solid tiles inside the glass card (no glass

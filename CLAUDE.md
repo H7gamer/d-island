@@ -45,6 +45,7 @@ dotnet run -c Release              # everyday use
     - `DISLAND_MEDIA=<app id>|<art png>` fakes a track playing in that app (`Spotify.exe`, or an
       AppUserModelID such as `AppleInc.AppleMusicWin_nzyj5cx40ttqa!App`); real sessions are ignored.
       `DISLAND_SCRUB=<0–1>` holds the music card mid-scrub, to snapshot the time bubble.
+      `DISLAND_PROGRESS=Line|Thick|Wave` sets the progress bar style for the run.
   - **Performance:**
     - `DISLAND_BENCH=1` expands and collapses every 700 ms. `DISLAND_STATS=<txt>` writes GC
       numbers.
@@ -155,7 +156,11 @@ dotnet run -c Release              # everyday use
   icon → the accent dot beside the app name), the artist in the media accent (`ColorTools.Readable`),
   press-and-drag scrubbing with a knob and a time bubble (seeks once, on release; losing capture
   cancels), inline volume (`VolumeService.SetLevel`; changes made there don't pop the volume OSD for
-  400 ms) and an open-app button.
+  400 ms) and an open-app button. **Progress bar styles** (`ProgressStyle`, Settings > Media): Line
+  (4 px, 6 on hover), Thick (8, 10 on hover) and Wave (`DrawWave`: the played part as a sine wave
+  redrawn with each progress tick, then a thin line; flat while paused). The wave drifts with the
+  track's position at the progress timer's 4 updates a second instead of animating every frame,
+  because a moving wave would redraw the whole layered window every frame while music plays.
 - **Alerts with buttons** (`ShowActionAlert`, view `TimerDoneView`): timer finished (+1 min / Done),
   alarm (Snooze for 9 minutes / Stop), calendar reminder (Snooze for 5 minutes or until the start /
   Join when there's a meeting link). The filled button is last and takes the alert's colour. A button
@@ -512,7 +517,10 @@ What the installer contains and does:
   brightness (the tile should hide), a PC with no microphone.
 - **Stage 5 (adaptive tint), seen in screen grabs** of Home, Notes and Calendar over a bright window. Not
   yet: how the fade looks while flipping pages, and with the Translucent material.
-- **UI/UX overhaul** (branch `ui/overhaul`), ordered by impact ÷ effort; stages 1–5 are done:
+- **Stage 6 (progress-bar styles), seen in screen grabs** with `DISLAND_MEDIA` and `DISLAND_PROGRESS`
+  (all three, and the wave mid-scrub). Not yet: the wave paused (flat) and with a real player, and how
+  its 4-a-second drift looks in motion.
+- **UI/UX overhaul** (branch `ui/overhaul`), ordered by impact ÷ effort; stages 1–6 are done:
   1. Music card (above). 2. Respect Windows' Transparency effects and High contrast, a "Tinted glass"
   option, motion presets (Fluid / Balanced / Battery saver). 3. Buttons on alerts (timer done: +1 min /
   Done; calendar: Join / Snooze; alarm: Snooze / Stop). 4. Solid tiles inside the glass card (no glass

@@ -395,6 +395,8 @@ public partial class MainWindow : Window
         FontFamily = new FontFamily($"{_settings.FontFamily}, Segoe UI");
 
         UpdateViewMargins();
+        UpdateProgressHover(); // the progress bar's style
+        UpdateProgress();
 
         if (_settings.AdaptiveBackground) { if (IsLoaded) _background.Start(); }
         else _background.Stop();
@@ -586,6 +588,13 @@ public partial class MainWindow : Window
             _leavePoll.Tick += (_, _) => _msOutside = 0;
             SetExpanded(true);
             if (Enum.TryParse<ExpandedPage>(expand, true, out var page)) ShowPage(page, animate: false);
+        }
+        if (Environment.GetEnvironmentVariable("DISLAND_PROGRESS") is { Length: > 0 } progressStyle
+            && Enum.TryParse<ProgressStyle>(progressStyle, true, out var forcedStyle))
+        {
+            // Debug aid: the progress bar style for this run (in memory only).
+            _settings.ProgressStyle = forcedStyle;
+            UpdateProgressHover();
         }
         if (Environment.GetEnvironmentVariable("DISLAND_SCRUB") is { Length: > 0 } scrub
             && double.TryParse(scrub, NumberStyles.Float, CultureInfo.InvariantCulture, out var scrubAt))
@@ -2319,6 +2328,7 @@ public partial class MainWindow : Window
         var levelBrush = accent is { } la ? new SolidColorBrush(la) : Brushes.White;
         levelBrush.Freeze();
         ProgressFill.Background = levelBrush;
+        WavePath.Stroke = levelBrush;
         if (!_osdDimmed) OsdFill.Background = levelBrush;
 
         var mediaColor = _settings.AccentSource == AccentSource.Monochrome && !hc
@@ -4301,6 +4311,51 @@ public partial class MainWindow : Window
         ElapsedText.Text = FormatMediaTime(position);
         RemainingText.Text = "-" + FormatMediaTime(media.Duration - position);
         ((ScaleTransform)ProgressFill.RenderTransform).ScaleX = fraction;
+        if (_settings.ProgressStyle == ProgressStyle.Wave) DrawWave(fraction, position, media.IsPlaying);
+    }
+
+    private const double WaveLength = 24, WaveAmplitude = 2.5;
+
+    /// <summary>
+    /// Wave style: a sine wave up to the played fraction, then a thin line. The wave drifts with the
+    /// track's position as the progress timer updates (4 times a second) rather than animating every
+    /// frame: a moving wave would redraw the whole layered window each frame while music plays.
+    /// Paused, it lies flat.
+    /// </summary>
+    private void DrawWave(double fraction, TimeSpan position, bool playing)
+    {
+        var width = ProgressHit.ActualWidth;
+        if (width <= 0) return;
+        var end = Math.Clamp(fraction, 0, 1) * width;
+        var mid = ProgressHit.ActualHeight / 2;
+        var amplitude = playing ? WaveAmplitude * (_progressActive ? 1.2 : 1) : 0;
+        var phase = position.TotalSeconds * 0.25 * 2 * Math.PI; // a quarter wavelength a second
+        var geometry = new StreamGeometry();
+        using (var g = geometry.Open())
+        {
+            g.BeginFigure(new Point(0, mid + amplitude * Math.Sin(-phase)), false, false);
+            for (var x = 2.0; x < end; x += 2)
+                g.LineTo(new Point(x, mid + amplitude * Math.Sin(2 * Math.PI * x / WaveLength - phase)), true, true);
+            g.LineTo(new Point(end, mid + amplitude * Math.Sin(2 * Math.PI * end / WaveLength - phase)), true, true);
+        }
+        geometry.Freeze();
+        WavePath.Data = geometry;
+        var restStart = Math.Min(width, end + (end > 0 ? 6 : 0));
+        Canvas.SetLeft(WaveRest, restStart);
+        WaveRest.Width = Math.Max(0, width - restStart);
+    }
+
+    private void OnProgressSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (_settings.ProgressStyle == ProgressStyle.Wave) RedrawProgress();
+    }
+
+    /// <summary>Redraws the bar at its current fraction (the scrub point while scrubbing).</summary>
+    private void RedrawProgress()
+    {
+        if (_media.Current is not { Duration.Ticks: > 0 } media) return;
+        if (_scrubbing) ShowProgress(media, _scrubFraction);
+        else ShowProgress(media, media.EstimatePosition(DateTimeOffset.Now) / media.Duration);
     }
 
     // ---- scrubbing: press on the bar and drag; the bar thickens, a knob and a time bubble follow the
@@ -4363,13 +4418,23 @@ public partial class MainWindow : Window
     /// <summary>Hovering (or scrubbing) thickens the bar; the knob and bubble show only while scrubbing.</summary>
     private void OnProgressHover(object sender, MouseEventArgs e) => UpdateProgressHover();
 
+    private bool _progressActive;
+
     private void UpdateProgressHover()
     {
         var canSeek = _media.Current is { CanSeek: true, Duration.Ticks: > 0 };
         var active = canSeek && (_scrubbing || ProgressHit.IsMouseOver);
-        ProgressTrack.Height = active ? 6 : 4;
-        ProgressTrack.CornerRadius = new CornerRadius(active ? 3 : 2);
+        var style = _settings.ProgressStyle;
+        var wave = style == ProgressStyle.Wave;
+        var height = style == ProgressStyle.Thick ? (active ? 10 : 8) : (active ? 6 : 4);
+        ProgressTrack.Height = height;
+        ProgressTrack.CornerRadius = new CornerRadius(height / 2);
         ProgressFill.CornerRadius = ProgressTrack.CornerRadius;
+        ProgressTrack.Visibility = wave ? Visibility.Collapsed : Visibility.Visible;
+        WaveLayer.Visibility = wave ? Visibility.Visible : Visibility.Collapsed;
+        WavePath.StrokeThickness = active ? 4 : 3;
+        if (wave && active != _progressActive) { _progressActive = active; RedrawProgress(); }
+        _progressActive = active;
         var scrub = _scrubbing ? Visibility.Visible : Visibility.Collapsed;
         ScrubKnob.Visibility = scrub;
         ScrubBubble.Visibility = scrub;

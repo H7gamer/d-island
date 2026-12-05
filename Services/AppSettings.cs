@@ -49,6 +49,16 @@ public enum GlassLook
     Tinted,
 }
 
+public enum ProgressStyle
+{
+    /// <summary>A thin line that thickens on hover.</summary>
+    Line,
+    /// <summary>A thicker bar.</summary>
+    Thick,
+    /// <summary>The played part as a gentle wave, flat while paused.</summary>
+    Wave,
+}
+
 public enum MotionPreset
 {
     /// <summary>Default springs at full frame rate.</summary>
@@ -201,6 +211,10 @@ public sealed class AppSettings
 
     // ---- media & Wallpaper Engine
     public bool ShowArtBanner { get; set; } = true;
+
+    /// <summary>The music card's progress bar.</summary>
+    [JsonConverter(typeof(JsonStringEnumConverter))]
+    public ProgressStyle ProgressStyle { get; set; } = ProgressStyle.Line;
 
     /// <summary>
     /// Fetch Apple Music motion artwork (looping album videos) for the playing album, from any player.
@@ -393,6 +407,7 @@ public sealed class AppSettings
         Bounciness = d.Bounciness;
         MotionPreset = d.MotionPreset;
         ShowArtBanner = d.ShowArtBanner;
+        ProgressStyle = d.ProgressStyle;
         WallpaperEngineControls = d.WallpaperEngineControls;
         OsdSeconds = d.OsdSeconds;
         AlertSeconds = d.AlertSeconds;

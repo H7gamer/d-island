@@ -153,6 +153,12 @@ public partial class SettingsWindow : Window
         BuildMotionOptions();
 
         var media = Section("MEDIA");
+        Choice(media, "Progress bar", new[]
+        {
+            (ProgressStyle.Line, "Line"),
+            (ProgressStyle.Thick, "Thick"),
+            (ProgressStyle.Wave, "Wave"),
+        }, () => s.ProgressStyle, v => s.ProgressStyle = v);
         Check(media, "Show album art banner when expanded", () => s.ShowArtBanner, v => s.ShowArtBanner = v);
         Check(media, "Animated album art from Apple Music", () => s.MotionArtwork, v => s.MotionArtwork = v);
         Note(media,

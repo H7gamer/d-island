@@ -108,6 +108,9 @@ public partial class MainWindow : Window
     private readonly DropShadowEffect _shadow = new() { BlurRadius = 22, ShadowDepth = 3, Direction = 270, Color = Colors.Black };
     private Color? _accent;
 
+    /// <summary>The accent in use (null for white), for the Settings preview.</summary>
+    public Color? CurrentAccent => _accent;
+
     public MainWindow(AppSettings settings)
     {
         StartupMark("window constructor");

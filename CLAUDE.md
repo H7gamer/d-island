@@ -30,8 +30,9 @@ dotnet run -c Release              # everyday use
   - **Snapshots:**
     - `DISLAND_SNAPSHOT=<png>` renders the island's own visual tree to a PNG, after
       `DISLAND_SNAPSHOT_DELAY` ms (default 3000). It works even when screen capture doesn't.
-    - `DISLAND_SETTINGS_SNAPSHOT=<png>` renders Settings (`DISLAND_SETTINGS_SCROLL=end` scrolls to
-      the bottom first, a number to that offset; ~250 shows Material, ~900 Motion).
+    - `DISLAND_SETTINGS_SNAPSHOT=<png>` renders Settings. `DISLAND_SETTINGS_PAGE=<category>` opens a
+      category page (`Pages`, `System`, …), `DISLAND_SETTINGS_SEARCH=<text>` searches, and
+      `DISLAND_SETTINGS_SCROLL=end` (or a number) scrolls the page first.
   - **Island state:**
     - `DISLAND_EXPAND=1|<Page>` opens the island (on a page such as `Calendar`) and keeps it open.
       `DISLAND_NAV=Tabs|Dots` sets the page navigation for the run.
@@ -94,7 +95,7 @@ dotnet run -c Release              # everyday use
 |---|---|
 | `App.xaml(.cs)` | Startup: single instance, `--probe-gpu-blur`, Settings from a second launch, tray, error log. Settings are opened at `Background` priority and brought to the front with a Topmost toggle. |
 | `MainWindow.xaml(.cs)` | The island: window, geometry, views, pages, alerts and all UI glue (large; organised in `// ----` regions). |
-| `SettingsWindow.xaml(.cs)` | Live settings editor. Sections are generated in code (`Section`, `Slider`, `Choice<T>`, `Check`, `Note`), with a section sidebar. |
+| `SettingsWindow.xaml(.cs)` | Live settings editor. Sections are generated in code (`Category`, `Section`, `Slider`, `Choice<T>`, `Check`, `Note`), grouped into category pages in the sidebar, with a search box, theme presets and a live preview of the island pinned at the top. |
 | `StateController.cs` | Transient alerts (priority-ordered) and persistent activities: timer > stopwatch > media > clock. The second running activity is `SecondaryView`. |
 | `Spring.cs` | Damped spring with 240 Hz sub-steps. |
 | `TrayIcon.cs` | WinForms `NotifyIcon` (the only WinForms/Drawing user; those implicit usings are removed in the csproj). |
@@ -314,6 +315,20 @@ dotnet run -c Release              # everyday use
   the `ApplyTheme` key, and High contrast ignores it. Measured over a white striped window with the
   maintainer's settings (tint 12%): the plain glass at the top of the island is about 23% darker on Notes
   and Calendar than on Home.
+- **Settings window** (stage 7): six category pages (Appearance, Motion & Interaction, Music &
+  Activities, Pages, Alerts, System); each `Category(...)` call owns the sections built after it, so
+  keep a page's sections together in `Build()`. **Search** (Ctrl+F, Esc clears) looks through every
+  page: a row shows when its visible text (labels, options, captions, via `Texts`) holds all the words,
+  a matching section title shows the whole section, and a note (`Note`, tagged) stays with the row above
+  it. A sub-panel such as the material options counts as one row. `Build()` runs again after some
+  changes (presets, swatches) and keeps the page and search. **Theme presets** (Appearance > Theme) set
+  only the look: material, glass look/style/blur/tint/shine, opacity, background tint, outline and
+  shadow; the matching preset is highlighted. **Preview:** a drawn stand-in, not a capture of the
+  island: a collapsed pill over a made-up wallpaper, redrawn on every change (`UpdatePreview`), using
+  the island's own fill formula, the blur (radius 2 + 22 × blur), the glass rim and sheen or the flat
+  outline, the shadow, the shape, size and roundness, and the clock in the chosen font and format. The
+  accent comes from the island (`MainWindow.CurrentAccent`) unless it's Custom or Mono. Refraction,
+  Windows' effects and High contrast aren't drawn.
 - **Tinted glass** (`GlassLook`, Settings > Material > Look): at least 60% blur, 75% tint and 22%
   accent in the tint. 55% and 65% still looked light grey on a white page: the sheen and the lens add
   brightness. Clear is the user's own blur and tint.
@@ -520,7 +535,11 @@ What the installer contains and does:
 - **Stage 6 (progress-bar styles), seen in screen grabs** with `DISLAND_MEDIA` and `DISLAND_PROGRESS`
   (all three, and the wave mid-scrub). Not yet: the wave paused (flat) and with a real player, and how
   its 4-a-second drift looks in motion.
-- **UI/UX overhaul** (branch `ui/overhaul`), ordered by impact ÷ effort; stages 1–6 are done:
+- **Stage 7 (Settings rebuild), checked** with snapshots (Appearance, Pages, a search, no matches, and
+  two looks through a temporary settings file: Frosted in notch mode with a custom accent, Outlined
+  Translucent in Mono; their presets were highlighted) and on screen with real clicks (a category) and
+  typing (a search). Not yet: clicking a preset or a swatch on screen, and narrow window widths.
+- **UI/UX overhaul** (branch `ui/overhaul`), ordered by impact ÷ effort; stages 1–7 are done:
   1. Music card (above). 2. Respect Windows' Transparency effects and High contrast, a "Tinted glass"
   option, motion presets (Fluid / Balanced / Battery saver). 3. Buttons on alerts (timer done: +1 min /
   Done; calendar: Join / Snooze; alarm: Snooze / Stop). 4. Solid tiles inside the glass card (no glass

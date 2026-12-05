@@ -58,10 +58,15 @@ public partial class SettingsWindow : Window
         };
         WheelScrolling.Attach(SettingsScroller, pixelsPerNotch: 36);
         WheelScrolling.Attach(NavScroller, pixelsPerNotch: 36);
-        SettingsScroller.ScrollChanged += (_, _) => UpdateNavSelection();
-        Loaded += (_, _) => UpdateNavSelection();
+        PreviewKeyDown += OnWindowKeyDown;
+        BuildPreview();
 
         Build();
+#if DEBUG
+        // Debug aids for DISLAND_SETTINGS_SNAPSHOT: open a category page, or search.
+        if (Environment.GetEnvironmentVariable("DISLAND_SETTINGS_PAGE") is { Length: > 0 } page) ShowCategory(page);
+        if (Environment.GetEnvironmentVariable("DISLAND_SETTINGS_SEARCH") is { Length: > 0 } search) SearchBox.Text = search;
+#endif
     }
 
     // ---------------------------------------------------------------- layout
@@ -71,9 +76,15 @@ public partial class SettingsWindow : Window
         _loading = true;
         Sections.Children.Clear();
         Nav.Children.Clear();
-        _nav.Clear();
-        _navSelected = null;
+        _categories.Clear();
+        _sections.Clear();
+        _noMatches = new TextBlock { Foreground = Secondary, Margin = new Thickness(0, 18, 0, 0), TextWrapping = TextWrapping.Wrap };
+        Sections.Children.Add(_noMatches);
         var s = _settings;
+
+        Category("Appearance", "");
+        var theme = Section("THEME");
+        ThemePresets(theme);
 
         var style = Section("STYLE");
         Choice(style, "Shape", new[] { (IslandMode.DynamicIsland, "Dynamic Island"), (IslandMode.Notch, "Notch") },
@@ -135,6 +146,10 @@ public partial class SettingsWindow : Window
         Choice(text, "When idle", new[] { (IdleStyle.Clock, "Show clock"), (IdleStyle.Minimal, "Minimal pill") },
             () => s.IdleStyle, v => s.IdleStyle = v);
 
+        var position = Section("POSITION");
+        Slider(position, "Top offset", 0, 120, 1, () => s.TopOffset, v => s.TopOffset = v, v => $"{v:0} px");
+
+        Category("Motion & Interaction", "");
         var interaction = Section("INTERACTION");
         Check(interaction, "Expand on hover (click always works)", () => s.ExpandOnHover, v => s.ExpandOnHover = v);
         Slider(interaction, "Hover delay", 0, 1000, 10, () => s.HoverDelayMs, v => s.HoverDelayMs = (int)v, v => $"{v:0} ms");
@@ -152,6 +167,7 @@ public partial class SettingsWindow : Window
         animation.Children.Add(_motionOptions);
         BuildMotionOptions();
 
+        Category("Music & Activities", "");
         var media = Section("MEDIA");
         Choice(media, "Progress bar", new[]
         {
@@ -183,6 +199,7 @@ public partial class SettingsWindow : Window
         Check(wallpaper, "Mute the wallpaper while music is playing",
             () => s.MuteWallpaperDuringMedia, v => s.MuteWallpaperDuringMedia = v);
 
+        Category("Pages", "");
         var pages = Section("EXPANDED ISLAND");
         Choice(pages, "Navigation", new[] { (PageNavigation.Tabs, "Tabs"), (PageNavigation.Dots, "Page dots") },
             () => s.PageNavigation, v => s.PageNavigation = v);
@@ -193,7 +210,7 @@ public partial class SettingsWindow : Window
                     "Click a tab or dot, or scroll the mouse wheel over the island to switch.");
         Check(pages, "Show when an app is using the microphone or camera", () => s.PrivacyIndicator, v => s.PrivacyIndicator = v);
 
-        var identity = Section("NOTIFICATIONS & WINDOWS CALENDAR", navLabel: "Notifications");
+        var identity = Section("NOTIFICATIONS & WINDOWS CALENDAR");
         IdentityStatus(identity);
         Check(identity, "Show other apps' notifications in the island", () => s.NotificationsEnabled, v => s.NotificationsEnabled = v);
         Check(identity, "Hide the message text (show only which app)", () => s.NotificationsHideText, v => s.NotificationsHideText = v);
@@ -207,7 +224,7 @@ public partial class SettingsWindow : Window
         Choice(calendar, "Remind me", new[] { (0, "Off"), (1, "1 min"), (5, "5 min"), (10, "10 min"), (15, "15 min") },
             () => s.CalendarReminderMinutes, v => s.CalendarReminderMinutes = v);
 
-        var notes = Section("TO-DO & NOTES", navLabel: "To-Do & Notes");
+        var notes = Section("TO-DO & NOTES");
         Check(notes, "Show the To-Do page", () => s.TodoEnabled, v => s.TodoEnabled = v);
         Check(notes, "Show the Notes page", () => s.NotesEnabled, v => s.NotesEnabled = v);
         Note(notes, "Click a text box in the island to type; press Esc or click anywhere else to give the keyboard " +
@@ -240,6 +257,7 @@ public partial class SettingsWindow : Window
         quickApps.Children.Add(_quickAppsPanel);
         BuildQuickApps();
 
+        Category("Alerts", "");
         var alerts = Section("ALERTS");
         Check(alerts, "Show when a device connects or disconnects (USB, Bluetooth, monitors)",
             () => s.DeviceAlerts, v => s.DeviceAlerts = v);
@@ -254,9 +272,7 @@ public partial class SettingsWindow : Window
         Slider(alerts, "Volume / brightness", 1, 5, 0.5, () => s.OsdSeconds, v => s.OsdSeconds = v, v => $"{v:0.0} s");
         Slider(alerts, "Battery & device alerts", 1, 8, 0.5, () => s.AlertSeconds, v => s.AlertSeconds = v, v => $"{v:0.0} s");
 
-        var position = Section("POSITION");
-        Slider(position, "Top offset", 0, 120, 1, () => s.TopOffset, v => s.TopOffset = v, v => $"{v:0} px");
-
+        Category("System", "");
         var system = Section("SYSTEM");
         HotkeyRow(system);
         Check(system, "Hide the Windows volume flyout", () => s.HideVolumeFlyout, v => s.HideVolumeFlyout = v);
@@ -310,7 +326,8 @@ public partial class SettingsWindow : Window
         CreditText.Text = $"D-Island {AppVersion}  ·  Built by h7  ·  ibuildrigs.com";
 
         _loading = false;
-        Dispatcher.InvokeAsync(UpdateNavSelection, DispatcherPriority.Loaded); // after layout
+        ApplyView();
+        UpdatePreview();
     }
 
     /// <summary>The slider(s) that apply to the chosen material.</summary>
@@ -976,10 +993,52 @@ public partial class SettingsWindow : Window
 
     // ---------------------------------------------------------------- builders
 
-    private readonly List<(TextBlock Header, Border Item)> _nav = new();
-    private Border? _navSelected;
+    // ---------------------------------------------------------------- categories and search
 
-    private StackPanel Section(string title, string? navLabel = null)
+    private const string NoteTag = "note";
+
+    private readonly List<(string Name, Border Item)> _categories = new();
+    private readonly List<(string Category, TextBlock Header, StackPanel Panel)> _sections = new();
+    private string _buildingCategory = "";
+    private string _currentCategory = "Appearance";
+    private TextBlock? _noMatches;
+
+    /// <summary>Starts a category page: the sections that follow belong to it, until the next one.</summary>
+    private void Category(string name, string glyph)
+    {
+        _buildingCategory = name;
+        var item = new Border
+        {
+            CornerRadius = new CornerRadius(6),
+            Padding = new Thickness(10, 7, 10, 7),
+            Margin = new Thickness(0, 0, 0, 2),
+            Background = Brushes.Transparent,
+            Cursor = System.Windows.Input.Cursors.Hand,
+            Child = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                Children =
+                {
+                    new TextBlock
+                    {
+                        Style = (Style)FindResource("Glyph"), Text = glyph, FontSize = 14, Width = 26,
+                        VerticalAlignment = VerticalAlignment.Center,
+                    },
+                    new TextBlock { Text = name, FontSize = 13, VerticalAlignment = VerticalAlignment.Center },
+                },
+            },
+        };
+        item.MouseEnter += (_, _) => { if (!IsCurrent(item)) item.Background = Hover; };
+        item.MouseLeave += (_, _) => { if (!IsCurrent(item)) item.Background = Brushes.Transparent; };
+        item.MouseLeftButtonUp += (_, _) => ShowCategory(name);
+        Nav.Children.Add(item);
+        _categories.Add((name, item));
+    }
+
+    private bool IsCurrent(Border item) =>
+        SearchBox.Text.Length == 0 && _categories.Any(c => c.Item == item && c.Name == _currentCategory);
+
+    private StackPanel Section(string title)
     {
         var header = new TextBlock
         {
@@ -992,62 +1051,378 @@ public partial class SettingsWindow : Window
         Sections.Children.Add(header);
         var panel = new StackPanel();
         Sections.Children.Add(panel);
-        // "WALLPAPER ENGINE" → "Wallpaper Engine"
-        AddNavItem(navLabel ?? System.Globalization.CultureInfo.CurrentCulture.TextInfo.ToTitleCase(title.ToLowerInvariant()), header);
+        _sections.Add((_buildingCategory, header, panel));
         return panel;
     }
 
-    /// <summary>A sidebar entry that scrolls its section's header to the top.</summary>
-    private void AddNavItem(string title, TextBlock header)
+    /// <summary>Opens a category page (clearing the search).</summary>
+    private void ShowCategory(string name)
     {
-        var item = new Border
-        {
-            CornerRadius = new CornerRadius(6),
-            Padding = new Thickness(10, 6, 10, 6),
-            Margin = new Thickness(0, 0, 0, 2),
-            Background = Brushes.Transparent,
-            Cursor = System.Windows.Input.Cursors.Hand,
-            Child = new TextBlock
-            {
-                Text = title,
-                FontSize = 12.5,
-                TextTrimming = TextTrimming.CharacterEllipsis,
-            },
-        };
-        item.MouseEnter += (_, _) => { if (item != _navSelected) item.Background = Hover; };
-        item.MouseLeave += (_, _) => { if (item != _navSelected) item.Background = Brushes.Transparent; };
-        item.MouseLeftButtonUp += (_, _) =>
-        {
-            var y = header.TransformToAncestor(Sections).Transform(new Point(0, 0)).Y - header.Margin.Top + 4;
-            SettingsScroller.ScrollToVerticalOffset(Math.Max(0, y));
-        };
-        Nav.Children.Add(item);
-        _nav.Add((header, item));
+        if (_categories.All(c => !c.Name.Equals(name, StringComparison.OrdinalIgnoreCase))) return;
+        _currentCategory = _categories.First(c => c.Name.Equals(name, StringComparison.OrdinalIgnoreCase)).Name;
+        if (SearchBox.Text.Length > 0) SearchBox.Text = ""; // ApplyView runs from TextChanged
+        else ApplyView();
+        SettingsScroller.ScrollToTop();
     }
 
-    /// <summary>Highlights the sidebar entry of the section at the top of the view.</summary>
-    private void UpdateNavSelection()
+    private void OnSearchChanged(object sender, TextChangedEventArgs e)
     {
-        if (_nav.Count == 0 || !IsLoaded) return;
-        var current = _nav[0].Item;
-        foreach (var (header, item) in _nav)
+        SearchHint.Visibility = SearchBox.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+        ApplyView();
+        SettingsScroller.ScrollToTop();
+    }
+
+    /// <summary>Ctrl+F searches; Esc clears the search.</summary>
+    private void OnWindowKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key == System.Windows.Input.Key.F && System.Windows.Input.Keyboard.Modifiers == System.Windows.Input.ModifierKeys.Control)
         {
-            if (!header.IsVisible) continue; // not laid out (yet)
-            var y = header.TransformToAncestor(Sections).Transform(new Point(0, 0)).Y;
-            if (y - SettingsScroller.VerticalOffset > 60) break;
-            current = item;
+            SearchBox.Focus();
+            SearchBox.SelectAll();
+            e.Handled = true;
         }
-        // At the very bottom the last sections can't reach the top; pick the last one.
-        if (SettingsScroller.VerticalOffset >= SettingsScroller.ScrollableHeight - 1) current = _nav[^1].Item;
-        if (current == _navSelected) return;
-        if (_navSelected is not null) _navSelected.Background = Brushes.Transparent;
-        _navSelected = current;
-        current.Background = Selected;
+        else if (e.Key == System.Windows.Input.Key.Escape && SearchBox.Text.Length > 0)
+        {
+            SearchBox.Text = "";
+            e.Handled = true;
+        }
+    }
+
+    /// <summary>
+    /// Shows the current category's sections, or, while searching, every row in any category whose
+    /// text holds all the search words (a matching section title shows the whole section). A note
+    /// stays with the row above it.
+    /// </summary>
+    private void ApplyView()
+    {
+        var words = SearchBox.Text.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var searching = words.Length > 0;
+        bool Matches(string text) => words.All(w => text.Contains(w, StringComparison.CurrentCultureIgnoreCase));
+
+        var any = false;
+        foreach (var (category, header, panel) in _sections)
+        {
+            bool show;
+            if (!searching)
+            {
+                show = category == _currentCategory;
+                foreach (UIElement row in panel.Children) row.Visibility = Visibility.Visible;
+            }
+            else
+            {
+                var wholeSection = Matches(header.Text + " " + category);
+                var previousShown = false;
+                show = false;
+                foreach (UIElement row in panel.Children)
+                {
+                    var text = string.Join(' ', Texts(row));
+                    var isNote = row is TextBlock { Tag: NoteTag };
+                    var visible = wholeSection || Matches(text) || (isNote && previousShown);
+                    row.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+                    if (!isNote) previousShown = visible;
+                    show |= visible;
+                }
+            }
+            header.Visibility = panel.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+            any |= show;
+        }
+
+        if (_noMatches is not null)
+        {
+            _noMatches.Text = $"No settings match “{SearchBox.Text.Trim()}”.";
+            _noMatches.Visibility = searching && !any ? Visibility.Visible : Visibility.Collapsed;
+        }
+        foreach (var (_, item) in _categories) item.Background = IsCurrent(item) ? Selected : Brushes.Transparent;
+    }
+
+    /// <summary>The visible words of a settings row: labels, options and button captions.</summary>
+    private static IEnumerable<string> Texts(object? element)
+    {
+        switch (element)
+        {
+            case string text:
+                yield return text;
+                break;
+            case TextBlock block:
+                yield return block.Text;
+                break;
+            case TextBox:
+                break; // typed values aren't labels
+            case ContentControl control:
+                foreach (var t in Texts(control.Content)) yield return t;
+                break;
+            case Panel panel:
+                foreach (var child in panel.Children)
+                    foreach (var t in Texts(child)) yield return t;
+                break;
+            case Decorator decorator:
+                foreach (var t in Texts(decorator.Child)) yield return t;
+                break;
+        }
+    }
+
+    // ---------------------------------------------------------------- theme presets
+
+    private sealed record ThemePreset(string Name, string Description, IslandMaterial Material, GlassLook Look,
+        GlassStyle Style, double Blur, double GlassTint, double Shine, double Opacity, double BackgroundTint,
+        double Outline, double Shadow);
+
+    /// <summary>
+    /// One click sets the look (material, glass, tint, outline, shadow); everything else is kept.
+    /// The preset matching the current settings is highlighted.
+    /// </summary>
+    private static readonly ThemePreset[] Presets =
+    {
+        new("Clear glass", "Liquid Glass, barely frosted", IslandMaterial.LiquidGlass, GlassLook.Clear, GlassStyle.Classic,
+            0.15, 0.12, 0.3, 0.7, 0.18, 0, 0),
+        new("Frosted", "Liquid Glass, strongly frosted", IslandMaterial.LiquidGlass, GlassLook.Clear, GlassStyle.Classic,
+            0.85, 0.35, 0.4, 0.7, 0.18, 0, 0.3),
+        new("Tinted", "Dark glass coloured by the accent", IslandMaterial.LiquidGlass, GlassLook.Tinted, GlassStyle.Classic,
+            0.6, 0.75, 0.3, 0.7, 0.3, 0, 0.3),
+        new("Lens", "Refractive glass that bends its edges", IslandMaterial.LiquidGlass, GlassLook.Clear, GlassStyle.Refractive,
+            0.1, 0.1, 0.5, 0.7, 0.18, 0, 0),
+        new("Midnight", "Solid black, like the real thing", IslandMaterial.Opaque, GlassLook.Clear, GlassStyle.Classic,
+            0.35, 0.12, 0.3, 0.7, 0, 0, 0.35),
+        new("Outlined", "See-through, with a thin outline", IslandMaterial.Translucent, GlassLook.Clear, GlassStyle.Classic,
+            0.35, 0.12, 0.3, 0.75, 0.12, 1, 0),
+    };
+
+    private bool IsPreset(ThemePreset p)
+    {
+        var s = _settings;
+        static bool Near(double a, double b) => Math.Abs(a - b) < 0.005;
+        if (s.Material != p.Material || !Near(s.BackgroundTint, p.BackgroundTint) || !Near(s.OutlineWidth, p.Outline)
+            || !Near(s.ShadowStrength, p.Shadow)) return false;
+        return p.Material switch
+        {
+            IslandMaterial.LiquidGlass => s.GlassLook == p.Look && s.GlassStyle == p.Style && Near(s.GlassBlur, p.Blur)
+                                          && Near(s.GlassTint, p.GlassTint) && Near(s.GlassShine, p.Shine),
+            IslandMaterial.Translucent => Near(s.BackgroundOpacity, p.Opacity),
+            _ => true,
+        };
+    }
+
+    private void ThemePresets(Panel panel)
+    {
+        var row = new WrapPanel { Margin = new Thickness(0, 2, 0, 2) };
+        foreach (var preset in Presets)
+        {
+            var button = new Button
+            {
+                Style = (Style)FindResource("ChipButton"),
+                Content = preset.Name,
+                ToolTip = preset.Description,
+                Margin = new Thickness(0, 0, 8, 8),
+            };
+            if (IsPreset(preset)) button.Background = Selected;
+            button.Click += (_, _) =>
+            {
+                Update(() =>
+                {
+                    var s = _settings;
+                    s.Material = preset.Material;
+                    s.GlassLook = preset.Look;
+                    s.GlassStyle = preset.Style;
+                    s.GlassBlur = preset.Blur;
+                    s.GlassTint = preset.GlassTint;
+                    s.GlassShine = preset.Shine;
+                    s.BackgroundOpacity = preset.Opacity;
+                    s.BackgroundTint = preset.BackgroundTint;
+                    s.OutlineWidth = preset.Outline;
+                    s.ShadowStrength = preset.Shadow;
+                });
+                Build(); // the sliders and choices show the preset's values
+            };
+            row.Children.Add(button);
+        }
+        panel.Children.Add(row);
+        Note(panel, "A preset sets the material, glass, tint, outline and shadow; fine-tune them below.");
+    }
+
+    // ---------------------------------------------------------------- live preview
+
+    private readonly Grid _preview = new();
+    private readonly Path _previewShadow = new() { Fill = Brushes.Black, IsHitTestVisible = false };
+    private readonly Grid _previewGlass = new() { IsHitTestVisible = false };
+    private readonly Rectangle _previewBlurred = new();
+    private readonly Rectangle _previewFill = new();
+    private readonly Rectangle _previewSheen = new();
+    private readonly Path _previewOutline = new() { IsHitTestVisible = false };
+    private readonly Canvas _previewContent = new() { IsHitTestVisible = false };
+    private readonly TextBlock _previewClock = new() { Foreground = Brushes.White, FontSize = 14, FontWeight = FontWeights.SemiBold };
+    private readonly StackPanel _previewBars = new() { Orientation = Orientation.Horizontal };
+    private readonly System.Windows.Media.Effects.BlurEffect _previewBlur = new() { RenderingBias = System.Windows.Media.Effects.RenderingBias.Performance };
+    private readonly System.Windows.Media.Effects.DropShadowEffect _previewShadowEffect = new() { BlurRadius = 18, ShadowDepth = 3, Color = Colors.Black };
+
+    /// <summary>
+    /// A small collapsed island over a made-up wallpaper, redrawn on every change: shape, size,
+    /// roundness, material, tint, accent, outline, shadow, font and clock. It approximates the look;
+    /// the island itself changes live too.
+    /// </summary>
+    private void BuildPreview()
+    {
+        var wallpaper = WallpaperBrush();
+        _preview.Children.Add(new Rectangle { Fill = wallpaper });
+        _preview.Children.Add(_previewShadow);
+        _previewBlurred.Fill = wallpaper;
+        _previewBlurred.Effect = _previewBlur;
+        _previewGlass.Children.Add(_previewBlurred);
+        _previewGlass.Children.Add(_previewFill);
+        _previewGlass.Children.Add(_previewSheen);
+        _preview.Children.Add(_previewGlass);
+        _preview.Children.Add(_previewOutline);
+        for (var i = 0; i < 4; i++)
+            _previewBars.Children.Add(new Rectangle { Width = 3, Height = new[] { 8, 14, 10, 6 }[i], RadiusX = 1.5, RadiusY = 1.5, Margin = new Thickness(1.5, 0, 1.5, 0), VerticalAlignment = VerticalAlignment.Center });
+        _previewContent.Children.Add(_previewClock);
+        _previewContent.Children.Add(_previewBars);
+        _preview.Children.Add(_previewContent);
+        _preview.Children.Add(new TextBlock
+        {
+            Text = "PREVIEW", FontSize = 10, FontWeight = FontWeights.SemiBold, Foreground = Faint,
+            HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom,
+            Margin = new Thickness(0, 0, 10, 6), IsHitTestVisible = false,
+        });
+        _preview.SizeChanged += (_, _) => UpdatePreview();
+        PreviewHost.Child = _preview;
+    }
+
+    /// <summary>A colourful stand-in wallpaper, so blur, tint and outline have something to show against.</summary>
+    private static Brush WallpaperBrush()
+    {
+        var group = new DrawingGroup();
+        var sky = new LinearGradientBrush(Color.FromRgb(0x3A, 0x1C, 0x71), Color.FromRgb(0xD7, 0x6D, 0x77), 0);
+        group.Children.Add(new GeometryDrawing(sky, null, new RectangleGeometry(new Rect(0, 0, 600, 112))));
+        group.Children.Add(new GeometryDrawing(Frozen(Color.FromRgb(0xFF, 0xAF, 0x7B)), null, new EllipseGeometry(new Point(330, 30), 34, 34)));
+        group.Children.Add(new GeometryDrawing(Frozen(Color.FromArgb(0xCC, 0x1E, 0x90, 0xFF)), null, new EllipseGeometry(new Point(230, 70), 46, 30)));
+        for (var x = 0; x < 600; x += 26)
+            group.Children.Add(new GeometryDrawing(Frozen(Color.FromArgb(0x55, 0xFF, 0xFF, 0xFF)), null, new RectangleGeometry(new Rect(x, 0, 4, 112))));
+        group.Freeze();
+        var brush = new DrawingBrush(group)
+        {
+            Stretch = Stretch.UniformToFill,
+            Viewbox = new Rect(0, 0, 600, 112), // the sun pokes above the top edge
+            ViewboxUnits = BrushMappingMode.Absolute,
+        };
+        brush.Freeze();
+        return brush;
+    }
+
+    private Color? PreviewAccent()
+    {
+        var s = _settings;
+        return s.AccentSource switch
+        {
+            AccentSource.Monochrome => null,
+            AccentSource.Custom => ColorConverter.ConvertFromString(s.CustomAccent) is Color c ? c : null,
+            _ => Application.Current.Windows.OfType<MainWindow>().FirstOrDefault()?.CurrentAccent,
+        };
+    }
+
+    private void UpdatePreview()
+    {
+        var w = _preview.ActualWidth;
+        var h = _preview.ActualHeight;
+        if (w <= 0 || h <= 0) return;
+        var s = _settings;
+        var scale = Math.Clamp(s.IslandScale, 0.75, 1.5);
+        var notch = s.Mode == IslandMode.Notch;
+        var pw = 190 * scale;
+        var ph = 36 * scale;
+        var x = (w - pw) / 2;
+        var y = notch ? 0 : (h - ph) / 2 - 8;
+        var radius = ph / 2 * Math.Clamp(s.CornerRoundness, 0, 1);
+
+        Geometry shape;
+        if (notch)
+        {
+            // Square top on the screen edge, rounded bottom corners.
+            var figure = new PathFigure { StartPoint = new Point(x, y), IsClosed = true };
+            figure.Segments.Add(new LineSegment(new Point(x + pw, y), true));
+            figure.Segments.Add(new LineSegment(new Point(x + pw, y + ph - radius), true));
+            figure.Segments.Add(new ArcSegment(new Point(x + pw - radius, y + ph), new Size(radius, radius), 0, false, SweepDirection.Clockwise, true));
+            figure.Segments.Add(new LineSegment(new Point(x + radius, y + ph), true));
+            figure.Segments.Add(new ArcSegment(new Point(x, y + ph - radius), new Size(radius, radius), 0, false, SweepDirection.Clockwise, true));
+            shape = new PathGeometry(new[] { figure });
+        }
+        else shape = new RectangleGeometry(new Rect(x, y, pw, ph), radius, radius);
+        shape.Freeze();
+
+        // Fill, as the island works it out (Windows' effects and High contrast aside).
+        var glass = s.Material == IslandMaterial.LiquidGlass;
+        var tinted = glass && s.GlassLook == GlassLook.Tinted;
+        var accent = PreviewAccent();
+        var tint = Math.Clamp(tinted ? Math.Max(s.BackgroundTint, 0.22) : s.BackgroundTint, 0, 0.6);
+        var fill = accent is { } a ? ColorTools.Mix(Colors.Black, a, tint) : Colors.Black;
+        var alpha = s.Material switch
+        {
+            IslandMaterial.Translucent => Math.Clamp(s.BackgroundOpacity, 0.15, 1),
+            IslandMaterial.LiquidGlass => Math.Clamp(tinted ? Math.Max(s.GlassTint, 0.75) : s.GlassTint, 0, 0.9),
+            _ => 1,
+        };
+        fill.A = (byte)Math.Round(255 * alpha);
+        _previewFill.Fill = Frozen(fill);
+
+        var blur = glass ? Math.Clamp(tinted ? Math.Max(s.GlassBlur, 0.6) : s.GlassBlur, 0, 1) : 0;
+        _previewBlurred.Visibility = s.Material == IslandMaterial.Opaque ? Visibility.Collapsed : Visibility.Visible;
+        _previewBlur.Radius = 2 + blur * 22;
+        _previewBlurred.Effect = glass ? _previewBlur : null;
+        var shine = glass ? Math.Clamp(s.GlassShine, 0, 1) : 0;
+        var sheen = new LinearGradientBrush { StartPoint = new Point(0, y / h), EndPoint = new Point(0, (y + ph) / h) };
+        sheen.GradientStops.Add(new GradientStop(Color.FromArgb((byte)(255 * 0.22 * shine), 255, 255, 255), 0));
+        sheen.GradientStops.Add(new GradientStop(Color.FromArgb(0, 255, 255, 255), 0.6));
+        sheen.Freeze();
+        _previewSheen.Fill = sheen;
+        _previewGlass.Clip = shape;
+
+        _previewShadow.Data = shape;
+        var shadow = Math.Clamp(s.ShadowStrength, 0, 1);
+        _previewShadowEffect.Opacity = shadow;
+        _previewShadow.Effect = _previewShadowEffect;
+        _previewShadow.Visibility = shadow > 0.01 ? Visibility.Visible : Visibility.Collapsed;
+
+        _previewOutline.Data = shape;
+        if (glass)
+        {
+            var rim = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(1, 1) };
+            rim.GradientStops.Add(new GradientStop(Color.FromArgb((byte)(255 * 0.75 * shine), 255, 255, 255), 0));
+            rim.GradientStops.Add(new GradientStop(Color.FromArgb((byte)(255 * 0.08 * shine), 255, 255, 255), 0.5));
+            rim.GradientStops.Add(new GradientStop(Color.FromArgb((byte)(255 * 0.4 * shine), 255, 255, 255), 1));
+            rim.Freeze();
+            _previewOutline.Stroke = rim;
+            _previewOutline.StrokeThickness = 1;
+        }
+        else
+        {
+            _previewOutline.Stroke = Frozen(Color.FromArgb((byte)(255 * Math.Clamp(s.OutlineOpacity, 0, 1)), 255, 255, 255));
+            _previewOutline.StrokeThickness = Math.Clamp(s.OutlineWidth, 0, 4);
+        }
+
+        // Content: the clock in the chosen font and format, and music bars in the accent.
+        _previewClock.FontFamily = new FontFamily($"{s.FontFamily}, Segoe UI");
+        _previewClock.FontSize = 14 * scale;
+        var time = DateTime.Now;
+        var pattern = s.ClockFormat switch
+        {
+            ClockFormat.TwelveHour => s.ShowSeconds ? "h:mm:ss" : "h:mm",
+            ClockFormat.TwentyFourHour => s.ShowSeconds ? "HH:mm:ss" : "HH:mm",
+            _ => System.Globalization.CultureInfo.CurrentCulture.DateTimeFormat.ShortTimePattern.Replace(":mm", s.ShowSeconds ? ":mm:ss" : ":mm"),
+        };
+        _previewClock.Text = time.ToString(pattern);
+        _previewClock.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        Canvas.SetLeft(_previewClock, x + Math.Max(radius * 0.6, 12 * scale));
+        Canvas.SetTop(_previewClock, y + (ph - _previewClock.DesiredSize.Height) / 2);
+        var barBrush = accent is { } ba ? Frozen(ba) : Brushes.White;
+        foreach (Rectangle bar in _previewBars.Children) bar.Fill = barBrush;
+        _previewBars.LayoutTransform = new ScaleTransform(scale, scale);
+        _previewBars.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        Canvas.SetLeft(_previewBars, x + pw - Math.Max(radius * 0.6, 12 * scale) - _previewBars.DesiredSize.Width);
+        Canvas.SetTop(_previewBars, y + (ph - _previewBars.DesiredSize.Height) / 2);
     }
 
     private static void Note(Panel panel, string text) =>
         panel.Children.Add(new TextBlock
         {
+            Tag = NoteTag,
             Text = text,
             Foreground = Faint,
             FontSize = 12,
@@ -1142,6 +1517,7 @@ public partial class SettingsWindow : Window
         _settings.NotifyChanged();
         _saveTimer.Stop();
         _saveTimer.Start();
+        UpdatePreview();
     }
 
     private static Brush Frozen(Color c)

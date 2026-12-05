@@ -24,6 +24,21 @@ public static class WhatsNew
 
     public static readonly IReadOnlyList<Release> Releases = new[]
     {
+        new Release(new Version(1, 3, 0), new[]
+        {
+            new Item("", "#FF30D158", "A better music card",
+                "Drag the bar to scrub, set the volume on the card, and pick a Line, Thick or Wave bar."),
+            new Item("", "#FF0A84FF", "Controls page",
+                "Volume, brightness, mic, Do Not Disturb, Snip, Lock, Wi-Fi and Bluetooth."),
+            new Item("", "#FFFF9F0A", "Buttons on alerts",
+                "Add a minute to a timer, snooze an alarm or reminder, or join a meeting."),
+            new Item("", "#FFBF5AF2", "New Settings",
+                "Pages by topic, search, one-click looks and a live preview of the island."),
+            new Item("", "#FF64D2FF", "Glass that fits in",
+                "Follows Windows' effects and High contrast, with new Tinted and Refractive looks."),
+            new Item("", "#FFFFD60A", "Motion",
+                "Fluid, Balanced or Battery saver, and a bubble that splits off like a drop."),
+        }),
         new Release(new Version(1, 2, 1), new[]
         {
             new Item("", "#FF30D158", "Updates install by themselves",

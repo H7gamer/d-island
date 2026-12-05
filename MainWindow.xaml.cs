@@ -542,21 +542,7 @@ public partial class MainWindow : Window
         {
             // Debug aid: "timer", "alarm", "calendar" or "join" (a reminder with a meeting link) shows that
             // alert after 2 s (alarm: silent, so tests don't ring).
-            _ = Task.Delay(2000).ContinueWith(_ =>
-            {
-                switch (alert)
-                {
-                    case "timer": OnTimerFinished(); break;
-                    case "alarm":
-                        OnAlarmRing(new Alarm { Time = "07:30", Label = "Wake up" });
-                        StopAlarmSound();
-                        break;
-                    case "calendar" or "join":
-                        OnCalendarReminder(new CalendarItem("Design review", DateTime.Now.AddMinutes(5), DateTime.Now.AddMinutes(35),
-                            false, null, alert == "join" ? "https://example.com/meeting" : null, null));
-                        break;
-                }
-            }, TaskScheduler.FromCurrentSynchronizationContext());
+            _ = Task.Delay(2000).ContinueWith(_ => DebugAlert(alert), TaskScheduler.FromCurrentSynchronizationContext());
         }
         if (Environment.GetEnvironmentVariable("DISLAND_ICS") is { Length: > 0 } ics)
         {
@@ -579,8 +565,11 @@ public partial class MainWindow : Window
             var art = parts.Length > 1 && System.IO.File.Exists(parts[1])
                 ? await Artwork.DecodeAsync(await System.IO.File.ReadAllBytesAsync(parts[1]), maxSize: 480)
                 : null;
-            var appName = parts[0].Contains("Spotify", StringComparison.OrdinalIgnoreCase) ? "Spotify" : "Apple Music";
-            var accent = appName == "Spotify" ? Color.FromRgb(0x1D, 0xB9, 0x54) : Color.FromRgb(0xFA, 0x2D, 0x48);
+            // A third part names the player ("Media Player"); a fourth sets its accent ("#0A84FF").
+            var appName = parts.Length > 2 && parts[2].Length > 0 ? parts[2]
+                : parts[0].Contains("Spotify", StringComparison.OrdinalIgnoreCase) ? "Spotify" : "Apple Music";
+            var accent = parts.Length > 3 && ColorConverter.ConvertFromString(parts[3]) is Color given ? given
+                : appName == "Spotify" ? Color.FromRgb(0x1D, 0xB9, 0x54) : Color.FromRgb(0xFA, 0x2D, 0x48);
             _media.DebugFake(new MediaInfo(parts[0], appName, accent, "Midnight Drive", "The Night Owls", "Neon Roads",
                 art, true, true, true, true, TimeSpan.FromSeconds(83), TimeSpan.FromSeconds(214), DateTimeOffset.Now));
         }
@@ -592,6 +581,8 @@ public partial class MainWindow : Window
             SetExpanded(true);
             if (Enum.TryParse<ExpandedPage>(expand, true, out var page)) ShowPage(page, animate: false);
         }
+        if (Environment.GetEnvironmentVariable("DISLAND_RECORD") is { Length: > 0 } recordFolder)
+            _ = RecordScriptAsync(recordFolder, Environment.GetEnvironmentVariable("DISLAND_RECORD_SCRIPT") ?? "");
         if (Environment.GetEnvironmentVariable("DISLAND_PROGRESS") is { Length: > 0 } progressStyle
             && Enum.TryParse<ProgressStyle>(progressStyle, true, out var forcedStyle))
         {
@@ -816,16 +807,98 @@ public partial class MainWindow : Window
         }
     }
 
-    private void SaveSnapshot(string path)
+    private void SaveSnapshot(string path) => SavePng(CaptureFrame(), path);
+
+    /// <summary>
+    /// The island's visual tree as a bitmap, at the screen's scale or DISLAND_SNAPSHOT_SCALE pixels per
+    /// design unit (e.g. 2.5 for sharp video footage).
+    /// </summary>
+    private BitmapSource CaptureFrame()
     {
         var dpi = VisualTreeHelper.GetDpi(this);
-        var bitmap = new RenderTargetBitmap((int)(Width * dpi.DpiScaleX), (int)(Height * dpi.DpiScaleY),
-            dpi.PixelsPerInchX, dpi.PixelsPerInchY, PixelFormats.Pbgra32);
+        var scale = double.TryParse(Environment.GetEnvironmentVariable("DISLAND_SNAPSHOT_SCALE"), NumberStyles.Float,
+            CultureInfo.InvariantCulture, out var s) && s > 0 ? s / Scale : dpi.DpiScaleX;
+        var bitmap = new RenderTargetBitmap((int)Math.Ceiling(Width * scale), (int)Math.Ceiling(Height * scale),
+            96 * scale, 96 * scale, PixelFormats.Pbgra32);
         bitmap.Render(Root);
+        bitmap.Freeze();
+        return bitmap;
+    }
+
+    private static void SavePng(BitmapSource bitmap, string path)
+    {
         var encoder = new PngBitmapEncoder();
         encoder.Frames.Add(BitmapFrame.Create(bitmap));
         using var file = System.IO.File.Create(path);
         encoder.Save(file);
+    }
+
+    private void DebugAlert(string kind)
+    {
+        switch (kind)
+        {
+            case "timer": OnTimerFinished(); break;
+            case "alarm":
+                OnAlarmRing(new Alarm { Time = "07:30", Label = "Wake up" });
+                StopAlarmSound();
+                break;
+            case "calendar" or "join":
+                OnCalendarReminder(new CalendarItem("Design review", DateTime.Now.AddMinutes(5), DateTime.Now.AddMinutes(35),
+                    false, null, kind == "join" ? "https://example.com/meeting" : null, null));
+                break;
+        }
+    }
+
+    /// <summary>
+    /// Debug aid for video footage: DISLAND_RECORD=&lt;folder&gt; plays DISLAND_RECORD_SCRIPT, a list of
+    /// "name:action:ms" steps separated by ';', and records the island as fast as it can render
+    /// during each step (frames kept in memory, then saved as &lt;folder&gt;\&lt;name&gt;\&lt;ms&gt;.png, named by
+    /// the time since the step began). Actions: expand, collapse, page=&lt;Page&gt;, alert=&lt;kind&gt;, split,
+    /// merge, scrub=&lt;0–1&gt;, noscrub, progress=&lt;style&gt;, idle. Nothing is saved to settings.
+    /// </summary>
+    private async Task RecordScriptAsync(string folder, string script)
+    {
+        _leavePoll.Tick += (_, _) => _msOutside = 0; // stays open while recording
+        await Task.Delay(4000); // startup, secondary services
+        var clock = Stopwatch.StartNew();
+        foreach (var step in script.Split(';', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var parts = step.Split(':');
+            var (name, action, length) = (parts[0], parts[1], int.Parse(parts[2], CultureInfo.InvariantCulture));
+            var argument = action.Contains('=') ? action[(action.IndexOf('=') + 1)..] : "";
+            switch (action.Split('=')[0])
+            {
+                case "expand": SetExpanded(true); break;
+                case "collapse": SetExpanded(false); break;
+                case "page" when Enum.TryParse<ExpandedPage>(argument, true, out var page): ShowPage(page, animate: true); break;
+                case "alert": DebugAlert(argument); break;
+                case "split": _settings.ShowSecondActivity = true; UpdateSecondActivity(); break;
+                case "merge": _settings.ShowSecondActivity = false; UpdateSecondActivity(); break;
+                case "scrub":
+                    _scrubbing = true;
+                    UpdateScrub(double.Parse(argument, CultureInfo.InvariantCulture));
+                    UpdateProgressHover();
+                    break;
+                case "noscrub": _scrubbing = false; UpdateProgressHover(); UpdateProgress(); break;
+                case "progress" when Enum.TryParse<ProgressStyle>(argument, true, out var style):
+                    _settings.ProgressStyle = style;
+                    UpdateProgressHover();
+                    UpdateProgress();
+                    break;
+            }
+            var frames = new List<(long Ms, BitmapSource Frame)>();
+            var start = clock.ElapsedMilliseconds;
+            while (clock.ElapsedMilliseconds - start < length)
+            {
+                await Dispatcher.Yield(DispatcherPriority.Background); // let animations and layout tick
+                frames.Add((clock.ElapsedMilliseconds - start, CaptureFrame()));
+                await Task.Delay(5);
+            }
+            var dir = System.IO.Path.Combine(folder, name);
+            System.IO.Directory.CreateDirectory(dir);
+            foreach (var (ms, frame) in frames) SavePng(frame, System.IO.Path.Combine(dir, $"{ms:00000}.png"));
+        }
+        System.IO.File.WriteAllText(System.IO.Path.Combine(folder, "done.txt"), "done");
     }
 #endif
 
@@ -4247,13 +4320,20 @@ public partial class MainWindow : Window
         MicTileText.Text = muted is null ? "No mic" : muted == true ? "Mic muted" : "Mic on";
         SetTileActive(MicTile, muted == true, (Brush)FindResource("Orange"));
         var wifi = StatusService.CurrentWifi();
+#if DEBUG
+        if (Environment.GetEnvironmentVariable("DISLAND_WIFI") is { Length: > 0 } fakeWifi) wifi = fakeWifi; // Debug aid: a network name for screenshots
+#endif
         WifiTileText.Text = wifi ?? "Not connected";
         if (!_brightnessDragging)
         {
             _ = Task.Run(BrightnessService.Read).ContinueWith(t =>
             {
-                BrightnessTile.Visibility = t.Result is null ? Visibility.Collapsed : Visibility.Visible;
+                var visibility = t.Result is null ? Visibility.Collapsed : Visibility.Visible;
                 if (t.Result is { } level && !_brightnessDragging) UpdateBrightnessTile(level);
+                if (BrightnessTile.Visibility == visibility) return;
+                BrightnessTile.Visibility = visibility;
+                // The page was measured before the tile appeared (WMI answers later): resize to fit.
+                if (_state.IsExpanded && _page == ExpandedPage.Controls) Render();
             }, TaskScheduler.FromCurrentSynchronizationContext());
         }
     }

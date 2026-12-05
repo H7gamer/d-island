@@ -1,7 +1,8 @@
 # D-Island
 
-A Dynamic Island–style overlay for Windows 10/11 (WPF, .NET 8): music, timers, notifications,
-calendar, weather, a to-do list, notes, a file shelf and system alerts in a pill at the top of your screen.
+A Dynamic Island–style overlay for Windows 10/11 (WPF, .NET 8): music, timers, quick controls,
+notifications, calendar, weather, a to-do list, notes, a file shelf and system alerts in a pill at the
+top of your screen.
 
 Built by h7 · [ibuildrigs.com](https://ibuildrigs.com) · Licensed under the [D-Island License](LICENSE.txt)
 
@@ -12,6 +13,25 @@ Built by h7 · [ibuildrigs.com](https://ibuildrigs.com) · Licensed under the [D
 > forks, mirrors, download sites, app stores) are not authorised by h7 and may have been modified.
 > D-Island can read notifications and the clipboard, so a tampered copy could be dangerous: if you
 > install one, you do so at your own risk. See [NOTICE.txt](NOTICE.txt).
+
+## What's new in 1.3
+
+- **A better music card:** the playing app's icon on the artwork, the artist in the app's colour,
+  press and drag the progress bar to scrub (the time shows in a bubble), volume and mute on the card,
+  and a button that opens the app. Pick a Line, Thick or Wave progress bar.
+- **Controls page:** volume and brightness sliders, plus tiles for mic mute, Do Not Disturb, Snip,
+  Lock, Wi-Fi and Bluetooth.
+- **Buttons on alerts:** a finished timer offers +1 min or Done, an alarm Snooze or Stop, and a
+  calendar reminder Snooze or Join.
+- **New Settings window:** pages by topic, a search box (Ctrl+F), one-click looks and a live preview
+  of the island at the top.
+- **Glass that fits in:** follows Windows' Transparency effects, Animation effects and High contrast;
+  darker glass behind text-heavy pages; a Tinted look and a Refractive style that bends the
+  background like a lens.
+- **Motion presets:** Fluid, Balanced or Battery saver.
+- **Gooey bubble:** the second activity's bubble splits off the island like a drop, and merges back.
+- **Fixes:** the stopwatch's restart button keeps it running, the hidden island no longer blocks
+  clicks where it lives, and Liquid Glass shows D-Island's own Settings window behind the island.
 
 ## License and privacy
 
@@ -78,11 +98,18 @@ The tray menu also has **Hide island**, **Hide Windows volume flyout**, **Start 
 
 - **Shape:** Dynamic Island (default) is a floating pill just below the top edge. Notch is attached to
   the top edge with flared shoulders, like a laptop notch. Switching morphs one into the other.
+- **Looks:** Settings > Appearance > Theme has one-click looks (Clear glass, Frosted, Tinted, Lens,
+  Midnight, Outlined) that set the material, glass, tint, outline and shadow together; the controls
+  below them fine-tune each one.
 - **Material:**
   - **Opaque** (default): a solid background.
   - **Translucent:** a see-through background with adjustable opacity.
   - **Liquid Glass:** a live blur of whatever is behind the island, with a light tint and adjustable
     shininess (edge highlight and top sheen). The Blur slider sets the radius, from Clear to Frosted.
+    - **Look:** Clear uses your own blur and tint; Tinted is a darker glass coloured by the accent,
+      readable over anything.
+    - **Style:** Classic is the blur; Refractive bends the background near the edges like a lens,
+      with a slight colour fringe and a rim highlight that follows the pointer.
     There are two blur engines (Settings → Material → Blur engine):
     - **GPU** (used by Auto when available): for each window behind the island, wallpaper included,
       Windows' window manager provides a live thumbnail as a DirectComposition visual. The island
@@ -99,14 +126,23 @@ The tray menu also has **Hide island**, **Hide Windows volume flyout**, **Start 
 - **Adaptive background** (on by default): when only the desktop or wallpaper is behind the island,
   the material fades to the "opacity over desktop" level (15% by default). When any app window sits
   behind it, the chosen material is used in full. Text and icons always stay fully opaque. While
-  expanded, the full material is used by default so the island stays readable.
+  expanded, the full material is used by default so the island stays readable, and the glass gets
+  darker on text-heavy pages (Notes, To-Do, Notifications, Calendar).
+- **Windows' settings:** with Transparency effects off in Windows, the island turns opaque; with
+  Animation effects off, it moves without bouncing (both can be ignored in Settings). High contrast is
+  always followed: an opaque island with a border and accents in the theme's highlight colour.
 
 ## Media apps
 
 The island works with any app that publishes to Windows' media controls (GSMTC), including Spotify,
-Apple Music, browsers and Media Player. It shows the title, artist, album, artwork, the player's name
-in its accent color, and a progress bar you can click to seek when the app supports it. When several
-apps have sessions, the one that is actually playing wins.
+Apple Music, browsers and Media Player. When several apps have sessions, the one that is actually
+playing wins. The music card on Home shows:
+
+- the artwork, with the playing app's icon as a badge, and the title, artist (in the app's colour)
+  and album;
+- a progress bar: press and drag to scrub, with the time in a bubble above the knob (the app seeks
+  once, when you let go). Choose Line, Thick or Wave in Settings > Music & Activities;
+- volume and mute for your speakers, and a button that brings the app forward.
 
 Artwork comes from the session thumbnail. It is shown as a banner behind the expanded media view and
 animates when the app supplies an animated GIF.
@@ -147,17 +183,17 @@ working whenever Apple changes them. Spotify Canvas videos are not supported.
 | Volume / brightness OSD | transient (2 s by default) | Core Audio endpoint callback / `WmiMonitorBrightnessEvent` |
 | Charging / on battery | transient (3 s by default) | AC line status change |
 | Low (20%) / critical (10%) battery | transient (3 s by default) | crossing the threshold while discharging |
-| Timer finished | transient, 5 s (click to dismiss) | countdown reached zero |
+| Timer finished | transient, 8 s, with **+1 min** and **Done** | countdown reached zero |
 | Notification | transient (5 s by default) | another app's notification (needs the one-time setup below); held back during Do Not Disturb |
-| Calendar reminder | transient | 5 minutes (configurable) before a timed event |
+| Calendar reminder | transient, with **Snooze** and **Join** (when there's a meeting link) | 5 minutes (configurable) before a timed event |
 | Device connected / disconnected | transient | USB, Bluetooth or monitor (a `DeviceWatcher` over device containers) |
 | Mic / camera in use | transient, plus an orange (mic) or green (camera) dot beside the pill while in use | Core Audio capture sessions / Media Foundation sensor activity |
 | Caps Lock / Num Lock, Do Not Disturb | transient | Raw Input; Windows' quiet-hours state |
 | Copied / pasted | transient | clipboard listener; Ctrl+V or Shift+Insert (password managers' private copies are never shown) |
 | Stopwatch | persistent (between timer and media) | started from Home |
-| Alarm | transient, rings until clicked (max 1 min) | an alarm from Settings > Alarms |
+| Alarm | transient, rings until stopped (max 1 min), with **Snooze** (9 min) and **Stop** | an alarm from Settings > Alarms |
 | Microphone muted, Energy Saver, Wi-Fi / VPN | transient | endpoint mute callback, PowerManager, NetworkInformation |
-| Second activity | a bubble beside the pill | two activities at once (e.g. music while a timer runs), like the iPhone's split island |
+| Second activity | a bubble beside the pill that splits off and merges back like a drop | two activities at once (e.g. music while a timer runs), like the iPhone's split island |
 
 Bluetooth devices that report it show their battery in the connect alert (`Connected · 80%`), and
 the music bars follow the actual sound.
@@ -166,7 +202,9 @@ The idle clock can show the weather next to it: `10:58 PM | ☁ 26°`.
 
 Hovering or clicking expands the island. Moving the pointer away or clicking again collapses it.
 Both delays can be changed in settings. Clicking or hovering while an alert is showing opens that
-alert's page.
+alert's page. Alerts with buttons are the exception: hovering doesn't expand them (the pointer is on
+its way to a button), and a click elsewhere dismisses them, except a calendar reminder, which opens
+the Calendar page.
 
 ## Pages
 
@@ -177,6 +215,7 @@ again in the same direction to move to the next page.
 | Page | Shows |
 |---|---|
 | Home | Now playing (artwork, progress, controls) or a large clock; timer presets / the running timer |
+| Controls | Volume and brightness sliders; tiles for mic mute, Do Not Disturb, Snip, Lock, Wi-Fi and Bluetooth |
 | Notifications | Other apps' notifications, newest first. Click one to open its app, ✕ to dismiss it, or Clear all |
 | Calendar | This month's dates (today highlighted, dots on busy days; click a day to list it) and the next 7 days, with "in 12 min", "Now" and **Join** for Teams / Zoom / Meet / Webex |
 | To-Do | Quick tasks: type and press Enter to add, tick to finish, Clear completed. Saved on this PC |
@@ -222,7 +261,10 @@ When Wallpaper Engine is running:
 
 ## Settings
 
-Settings are stored in `%AppData%\DIsland\settings.json` and can be edited in the settings window:
+Settings are stored in `%AppData%\DIsland\settings.json` and can be edited in the settings window.
+It has six pages (Appearance, Motion & Interaction, Music & Activities, Pages, Alerts, System), a
+search box that finds any setting (Ctrl+F), and a live preview of the island at the top. Every change
+applies at once.
 
 | Group | Setting | Default |
 |---|---|---|
@@ -233,12 +275,15 @@ Settings are stored in `%AppData%\DIsland\settings.json` and can be edited in th
 | | Shadow | off |
 | Material | Opaque / Translucent / Liquid Glass | Opaque |
 | | Translucent opacity | 70% |
-| | Glass blur / shininess / tint | 35% / 30% / 12% |
+| | Glass look / style | Clear / Classic (or Tinted / Refractive) |
+| | Glass blur / shininess / tint / refraction | 35% / 30% / 12% / 50% |
 | | Blur engine | Auto (GPU when verified, else screen capture) |
 | | Text shadow on see-through materials | on |
+| | Follow Windows' Transparency and Animation effects | on |
 | Adaptive background | Fade over the desktop | on |
 | | Opacity over desktop | 15% |
 | | Full material while expanded | on |
+| | Darker glass on text-heavy pages | on |
 | Colors | Accent: Auto, Wallpaper, Media app, Custom or Mono | Auto |
 | | Custom color | #0A84FF (swatches or any hex code) |
 | | Background tint | 18% |
@@ -248,11 +293,13 @@ Settings are stored in `%AppData%\DIsland\settings.json` and can be edited in th
 | | When idle | Show clock (or a minimal empty pill) |
 | Interaction | Expand on hover | on (clicking always works) |
 | | Hover delay / collapse delay | 120 ms / 250 ms |
-| Animation | Speed / bounciness | 1.0× / 35% |
-| Media | Album art banner | on |
+| Motion | Preset: Fluid, Balanced, Battery saver or Custom (speed / bounciness) | Balanced |
+| Media | Progress bar: Line, Thick or Wave | Line |
+| | Album art banner | on |
 | | Animated album art from Apple Music | off (unofficial; see above) |
 | Wallpaper Engine | Wallpaper controls / mute while music plays | on / off |
 | Expanded island | Navigation: tabs or page dots | Tabs |
+| | Controls page | on |
 | | Mic / camera indicator | on |
 | Notifications & Windows calendar | Show notifications / hide their text | on / off |
 | | Notification alert duration | 5 s |
@@ -299,7 +346,8 @@ The island does almost no work while nothing on screen changes:
 - **Startup:** the first frame comes first; the other services (devices, mic/camera,
   notifications, calendar, weather, …) start a moment later, one at a time.
 - **Energy Saver:** while Windows' Energy Saver is on, the island animates at 30 fps instead of 60
-  and the music bars refresh at half rate (about 18% less CPU while animating).
+  and the music bars refresh at half rate (about 18% less CPU while animating). The **Battery saver**
+  motion preset does the same all the time, with quicker, bounce-free motion.
 - **Rendering:**
   - **Short window when collapsed:** a transparent WPF window is redrawn and copied to the screen
     in full on every animation frame. While collapsed the window is 90 DIPs tall instead of 300, and
@@ -332,7 +380,7 @@ state.
 ## Layout
 
 - `MainWindow.xaml(.cs)`: window styles, spring-animated pill and notch geometry, view switching, hover/click handling.
-- `SettingsWindow.xaml(.cs)`: the live settings editor; sections are generated in code.
+- `SettingsWindow.xaml(.cs)`: the live settings editor: category pages, search, theme presets and the island preview; sections are generated in code.
 - `GpuBlurBackdrop.cs`: the GPU Liquid Glass engine (DWM thumbnail visuals, DirectComposition blur and clip).
 - `Services/ScreenCapture.cs`: the screen-capture fallback engine.
 - `Services/WindowEventWatcher.cs`: debounced WinEvent hooks for top-level window changes.

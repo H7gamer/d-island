@@ -73,6 +73,12 @@ dotnet run -c Release              # everyday use
     hide → show and, with `DISLAND_ACTIVITIES=timer,stopwatch`, the second-activity bubble merging and
     splitting, as PNG frames every 40 ms (in memory only). Each snapshot takes time, so the frames
     are further apart than 40 ms; allow about a minute.
+  - **Video footage:** `DISLAND_RECORD=<folder>` with `DISLAND_RECORD_SCRIPT="name:action:ms;…"`
+    (actions: expand, collapse, page=<Page>, alert=<kind>, split, merge, scrub=<0–1>, noscrub,
+    progress=<style>, idle) records the island as fast as it renders, saved per step as
+    `<name>\<ms>.png`. `DISLAND_SNAPSHOT_SCALE=<px per unit>` (e.g. 2.5) sharpens snapshots;
+    `DISLAND_MEDIA=<app id>|<art>|<player name>|<accent>` names the fake player; `DISLAND_WIFI=<name>`
+    replaces the Wi-Fi name on the Controls page.
   - **Snapshot timing:** the first launch after a build starts slowly. Allow at least 7 s or retry
     once before deciding that a snapshot failed.
 - **Test scripts** in `tools/`:

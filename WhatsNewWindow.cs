@@ -24,6 +24,11 @@ public static class WhatsNew
 
     public static readonly IReadOnlyList<Release> Releases = new[]
     {
+        new Release(new Version(1, 4, 0), new[]
+        {
+            new Item("\uE740", "#FF0A84FF", "Two sizes",
+                "Size the island you always see and the card that opens on hover separately, in Settings > Appearance."),
+        }),
         new Release(new Version(1, 3, 1), new[]
         {
             new Item("\uEA8F", "#FF30D158", "Notifications on Windows 10",

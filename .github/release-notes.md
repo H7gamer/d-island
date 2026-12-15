@@ -1,8 +1,7 @@
 **D-Island {VERSION}**, a Dynamic Island for Windows 10 and 11.
 
-### What's new in 1.3.1
-- **Notifications on Windows 10:** setting up notifications (the one-time package identity setup) failed on Windows 10 with error 0x80080204. It now works: run it again from Settings > Pages > Notifications & Windows calendar.
-- **Controls page fits:** the page no longer cuts off its bottom row when the brightness slider appears.
+### What's new in 1.4
+- **Two sizes:** set the size of the island you always see and of the card that opens when you hover over it separately (Settings > Appearance > Style > Collapsed size and Expanded size, 75–150% each). The island morphs smoothly between the two. Your current Size carries over to both.
 
 ### New in 1.3
 - **A better music card:** the playing app's icon on the artwork, the artist in the app's colour, drag the progress bar to scrub (with the time in a bubble), volume and mute right on the card, and a button to open the app. Choose a Line, Thick or Wave progress bar in Settings > Music & Activities.
@@ -12,7 +11,7 @@
 - **Glass that fits in:** D-Island follows Windows' Transparency effects, Animation effects and High contrast, darkens its glass behind text-heavy pages, and adds a Tinted look and a Refractive style that bends the background like a lens.
 - **Motion presets:** Fluid, Balanced or Battery saver (30 fps, no bounce).
 - **Gooey bubble:** the second activity's bubble now splits off the island like a drop, and merges back.
-- **Fixes:** the stopwatch's restart button keeps it running; the hidden island no longer blocks clicks where it lives; Liquid Glass now shows D-Island's own Settings window behind the island.
+- **Fixes:** the stopwatch's restart button keeps it running; the hidden island no longer blocks clicks where it lives; Liquid Glass now shows D-Island's own Settings window behind the island. 1.3.1 made notification setup work on Windows 10 and stopped the Controls page cutting off its bottom row.
 
 Already using D-Island? It updates itself within a day, or right away from Settings > Updates > Check for updates.
 

@@ -14,7 +14,13 @@ Built by h7 · [ibuildrigs.com](https://ibuildrigs.com) · Licensed under the [D
 > D-Island can read notifications and the clipboard, so a tampered copy could be dangerous: if you
 > install one, you do so at your own risk. See [NOTICE.txt](NOTICE.txt).
 
-## What's new in 1.3
+## What's new in 1.4
+
+- **Two sizes:** size the island you always see and the card that opens on hover separately
+  (Settings > Appearance > Style > Collapsed size and Expanded size). Your current Size carries over
+  to both.
+
+## New in 1.3
 
 - **A better music card:** the playing app's icon on the artwork, the artist in the app's colour,
   press and drag the progress bar to scrub (the time shows in a bubble), volume and mute on the card,

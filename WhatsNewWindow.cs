@@ -24,22 +24,32 @@ public static class WhatsNew
 
     public static readonly IReadOnlyList<Release> Releases = new[]
     {
+        new Release(new Version(1, 4, 1), new[]
+        {
+            new Item("\uE8D6", "#FF64D2FF", "Smoother second activity",
+                "When the island closes, the bubble now waits for it instead of flashing up large over the card."),
+            new Item("\uEB51", "#FFFF375F", "Thank you",
+                "To @HogdumerXD, @Abdul518-web and @V1i2c, whose GitHub reports led to the fixes and ideas in 1.3 and 1.4."),
+        }),
         new Release(new Version(1, 4, 0), new[]
         {
             new Item("\uE740", "#FF0A84FF", "Two sizes",
-                "Size the island you always see and the card that opens on hover separately, in Settings > Appearance."),
+                "Size the island you always see and the card that opens on hover separately, in Settings > Appearance. " +
+                "Suggested by @V1i2c."),
         }),
         new Release(new Version(1, 3, 1), new[]
         {
             new Item("\uEA8F", "#FF30D158", "Notifications on Windows 10",
-                "Setting up notifications now works on Windows 10. Run it again from Settings > Pages."),
+                "Setting up notifications now works on Windows 10. Run it again from Settings > Pages. " +
+                "Reported by @HogdumerXD."),
             new Item("\uE9E9", "#FF0A84FF", "Controls page fits",
                 "The page no longer cuts off its bottom row when the brightness slider appears."),
         }),
         new Release(new Version(1, 3, 0), new[]
         {
             new Item("", "#FF30D158", "A better music card",
-                "Drag the bar to scrub, set the volume on the card, and pick a Line, Thick or Wave bar."),
+                "Drag the bar to scrub (suggested by @Abdul518-web), set the volume on the card, and pick a " +
+                "Line, Thick or Wave bar."),
             new Item("", "#FF0A84FF", "Controls page",
                 "Volume, brightness, mic, Do Not Disturb, Snip, Lock, Wi-Fi and Bluetooth."),
             new Item("", "#FFFF9F0A", "Buttons on alerts",
@@ -144,13 +154,17 @@ public sealed class WhatsNewWindow : Window
                 });
             foreach (var item in release.Items) list.Children.Add(ItemRow(item));
         }
-        content.Children.Add(new ScrollViewer
+        var scroller = new ScrollViewer
         {
             Content = list,
             MaxHeight = 420,
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
             Focusable = false,
-        });
+        };
+        // Several versions at once scroll; keep the text clear of the scroll bar when it shows.
+        scroller.ScrollChanged += (_, _) =>
+            list.Margin = new Thickness(0, list.Margin.Top, scroller.ComputedVerticalScrollBarVisibility == Visibility.Visible ? 12 : 0, list.Margin.Bottom);
+        content.Children.Add(scroller);
 
         var notes = new Button { Style = (Style)Application.Current.FindResource("ChipButton"), Content = "Release notes", Margin = new Thickness(0), HorizontalAlignment = HorizontalAlignment.Left };
         notes.Click += (_, _) =>

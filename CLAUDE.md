@@ -215,7 +215,10 @@ dotnet run -c Release              # everyday use
   55%, joined by a gooey neck (`UpdateActivityBridge`: a metaball bridge between a circle inside the
   pill's end and the bubble, after Varun Vachhar's construction). The neck is drawn only outside the
   pill (excluded with the pill's geometry), shaded from the pill's fill to the bubble's, and fades out
-  just before it snaps 6.5 units apart; settled, the gap is 7 and there's no neck.
+  just before it snaps 6.5 units apart; settled, the gap is 7 and there's no neck. **It waits while the
+  shape animates** (`_bubbleAfterSettle`, re-run from the settle in `OnRendering`): it's sized and placed
+  from the pill's current height, so collapsing from the card used to split it off as a huge circle
+  over the card for a frame or two (seen in `DISLAND_RECORD` frames, 1.4.0; fixed in 1.4.1).
 - **Alerts:** the short ones share `InfoView` through `ShowInfo`; `CanShowTransient` prevents a
   blocked alert from overwriting the view. Expanding while an alert shows opens its page
   (`_alertPage`).
@@ -580,9 +583,14 @@ What the installer contains and does:
   following the pill and the card, `WindowFromPoint` beside the collapsed pill reaching the app below
   (and the pill taking it up to its edge), `DISLAND_RECORD` frames of expand and collapse plus a size
   change mid-expand (`size=` action: no jump, centred throughout), and the migration from a file with
-  only `IslandScale`. Not yet: dragging the sliders on screen while the island animates, the second
-  activity bubble and privacy dot at mixed sizes, the capture engine at mixed sizes (its conversions
-  were changed the same way as the GPU engine's), and Size ≠ 100% with display scaling other than 125%.
+  only `IslandScale`. **1.4.1 also checked:** the second-activity bubble at 150/150, 75/75 and both
+  mixed pairs through expand, collapse, merge and split (`DISLAND_RECORD` with `size=`); the capture
+  engine at both mixed pairs, by measurement since it hides the island from screen grabs: a topmost
+  black window with red lines at the screen centre ± 100 / ± 200 physical px behind the island, the
+  pill's real width from `WindowFromPoint`, and the lines found in the island's own render within 1 px
+  of where that width puts them, collapsed and expanded (the capture engine needs a blur above 0 to run
+  at all). Not yet: dragging the sliders on screen while the island animates, the privacy dot at
+  mixed sizes, and Size ≠ 100% with display scaling other than 125%.
   Collapsing from a small expanded card to a large pill briefly swells a little (the zoom grows while
   the width spring is still shrinking).
 - **Stage 8 (gooey bubble), seen only in `DISLAND_ANIM_FRAMES` frames** (split and merge with a timer and

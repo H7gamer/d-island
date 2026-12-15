@@ -18,12 +18,21 @@ Built by h7 · [ibuildrigs.com](https://ibuildrigs.com) · Licensed under the [D
 
 - **Two sizes:** size the island you always see and the card that opens on hover separately
   (Settings > Appearance > Style > Collapsed size and Expanded size). Your current Size carries over
-  to both.
+  to both. Suggested by [@V1i2c](https://github.com/V1i2c).
+- **1.4.1:** when the island closes with two activities running, the bubble waits for it instead of
+  flashing up large over the card.
+
+Thanks to everyone who reported problems and ideas on GitHub:
+[@HogdumerXD](https://github.com/HogdumerXD) (notification setup on Windows 10,
+[#1](https://github.com/H7gamer/d-island/issues/1)), [@Abdul518-web](https://github.com/Abdul518-web)
+(scrubbing and clicks beside the island, [#2](https://github.com/H7gamer/d-island/issues/2)) and
+[@V1i2c](https://github.com/V1i2c) (separate sizes, [#3](https://github.com/H7gamer/d-island/issues/3)).
 
 ## New in 1.3
 
 - **A better music card:** the playing app's icon on the artwork, the artist in the app's colour,
-  press and drag the progress bar to scrub (the time shows in a bubble), volume and mute on the card,
+  press and drag the progress bar to scrub (the time shows in a bubble; suggested by
+  [@Abdul518-web](https://github.com/Abdul518-web)), volume and mute on the card,
   and a button that opens the app. Pick a Line, Thick or Wave progress bar.
 - **Controls page:** volume and brightness sliders, plus tiles for mic mute, Do Not Disturb, Snip,
   Lock, Wi-Fi and Bluetooth.

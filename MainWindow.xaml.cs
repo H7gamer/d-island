@@ -1496,6 +1496,7 @@ public partial class MainWindow : Window
             _animating = false;
             UpdateLayoutScale(); // a smaller size setting that had to wait for the island to settle
             UpdateWindowHeight();
+            if (_bubbleAfterSettle) UpdateSecondActivity(); // the bubble that waited for the collapse
             if (_shadowRestore?.IsEnabled != true) RestoreTextShadow();
         }
 
@@ -4212,6 +4213,11 @@ public partial class MainWindow : Window
             ActivityBubble.ToolTip = activity == IslandView.Timer ? TimerService.Format(_timer.Remaining) : "Stopwatch";
         }
 
+        // While the island is still changing shape (collapsing from the expanded card), wait: the bubble
+        // is sized and placed from the pill's current height, so it would split off the tall card as
+        // a huge circle. The settle in OnRendering calls this again.
+        _bubbleAfterSettle = show && !_bubbleShown && _animating;
+        if (_bubbleAfterSettle) return;
         if (show == _bubbleShown) return;
         _bubbleShown = show;
         ActivityBubble.IsHitTestVisible = show;
@@ -4238,6 +4244,7 @@ public partial class MainWindow : Window
     }
 
     private bool _bubbleShown;
+    private bool _bubbleAfterSettle;
 
     /// <summary>0: the bubble merged into the pill's end … 1: split off beside it. Animated.</summary>
     private static readonly DependencyProperty BubbleSplitProperty = DependencyProperty.Register(

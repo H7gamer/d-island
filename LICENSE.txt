@@ -1,5 +1,6 @@
 D-ISLAND LICENSE
 Version 1.0
+Included with D-Island 1.3.1
 
 Copyright (c) 2026 h7 (ibuildrigs). All rights not expressly granted in this license are reserved.
 https://github.com/H7gamer/d-island - https://ibuildrigs.com

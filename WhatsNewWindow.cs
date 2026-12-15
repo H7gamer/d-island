@@ -24,6 +24,13 @@ public static class WhatsNew
 
     public static readonly IReadOnlyList<Release> Releases = new[]
     {
+        new Release(new Version(1, 3, 1), new[]
+        {
+            new Item("\uEA8F", "#FF30D158", "Notifications on Windows 10",
+                "Setting up notifications now works on Windows 10. Run it again from Settings > Pages."),
+            new Item("\uE9E9", "#FF0A84FF", "Controls page fits",
+                "The page no longer cuts off its bottom row when the brightness slider appears."),
+        }),
         new Release(new Version(1, 3, 0), new[]
         {
             new Item("", "#FF30D158", "A better music card",

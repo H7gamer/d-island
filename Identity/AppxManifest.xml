@@ -23,6 +23,9 @@
   </Dependencies>
   <Capabilities>
     <rescap:Capability Name="runFullTrust" />
+    <!-- Goes with RuntimeBehavior win32App (no virtualization): Windows 10 refuses the package without it
+         (0x80080204, issue #1); Windows 11 accepts it either way. -->
+    <rescap:Capability Name="unvirtualizedResources" />
     <uap3:Capability Name="userNotificationListener" />
     <uap:Capability Name="appointments" />
   </Capabilities>

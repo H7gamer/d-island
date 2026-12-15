@@ -484,8 +484,10 @@ dotnet run -c Release              # everyday use
 - writes `artifacts\D-Island-Setup-<v>.exe.sha256`.
 
 **Releasing** (GitHub Actions, `.github/workflows/release.yml`):
-1. Bump `<Version>` in `DIsland.csproj`. Add the version's `WhatsNew.Releases` entry, and update
-   the "What's new" part of `.github/release-notes.md` and `PRIVACY.txt` if anything changed.
+1. Bump `<Version>` in `DIsland.csproj`. Add the version's `WhatsNew.Releases` entry, update the
+   "Included with D-Island <x.y.z>" line at the top of `LICENSE.txt` (the license's own version, 1.0,
+   changes only when its terms do), and update the "What's new" part of `.github/release-notes.md`
+   and `PRIVACY.txt` if anything changed.
 2. Commit and push `main`, then push the tag `v<x.y.z>`, which must match `<Version>`.
 3. The workflow builds on a Windows runner and publishes the release with **both** the `.exe` and
    the `.sha256`. Without the checksum asset, the updater ignores the release.

@@ -1,6 +1,10 @@
 **D-Island {VERSION}**, a Dynamic Island for Windows 10 and 11.
 
-### What's new in 1.3
+### What's new in 1.3.1
+- **Notifications on Windows 10:** setting up notifications (the one-time package identity setup) failed on Windows 10 with error 0x80080204. It now works: run it again from Settings > Pages > Notifications & Windows calendar.
+- **Controls page fits:** the page no longer cuts off its bottom row when the brightness slider appears.
+
+### New in 1.3
 - **A better music card:** the playing app's icon on the artwork, the artist in the app's colour, drag the progress bar to scrub (with the time in a bubble), volume and mute right on the card, and a button to open the app. Choose a Line, Thick or Wave progress bar in Settings > Music & Activities.
 - **Controls page:** volume and brightness sliders, plus tiles for mic mute, Do Not Disturb, Snip, Lock, Wi-Fi and Bluetooth.
 - **Buttons on alerts:** a finished timer offers +1 min or Done, an alarm Snooze or Stop, and a calendar reminder Snooze or Join.

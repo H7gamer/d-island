@@ -75,7 +75,7 @@ dotnet run -c Release              # everyday use
     are further apart than 40 ms; allow about a minute.
   - **Video footage:** `DISLAND_RECORD=<folder>` with `DISLAND_RECORD_SCRIPT="name:action:ms;…"`
     (actions: expand, collapse, page=<Page>, alert=<kind>, split, merge, scrub=<0–1>, noscrub,
-    progress=<style>, idle) records the island as fast as it renders, saved per step as
+    progress=<style>, size=<collapsed>,<expanded> (e.g. `0.75,1.5`, in memory only), idle) records the island as fast as it renders, saved per step as
     `<name>\<ms>.png`. `DISLAND_SNAPSHOT_SCALE=<px per unit>` (e.g. 2.5) sharpens snapshots;
     `DISLAND_MEDIA=<app id>|<art>|<player name>|<accent>` names the fake player; `DISLAND_WIFI=<name>`
     replaces the Wi-Fi name on the Controls page.
@@ -146,10 +146,29 @@ dotnet run -c Release              # everyday use
 - **Window:** a layered WPF window (`AllowsTransparency`) with `WS_EX_TOOLWINDOW` and
   `WS_EX_NOACTIVATE`; `WM_MOUSEACTIVATE` is answered with `MA_NOACTIVATE`. Fully transparent pixels
   pass clicks through, so the island's background alpha is never below 2/255.
-- **Coordinates:** layout is in design units, 460 wide. The `Root` is scaled by the Size setting.
-  The window is 90 units tall when collapsed. Expanded, it's at least 300 and grows (never shrinks)
-  in 20-unit steps to fit a page (`UpdateWindowHeight`), because resizing rebuilds the GPU blur's
-  layers.
+- **Coordinates:** layout is in design units, 460 wide.
+- **Two sizes** (`IslandScale` collapsed, `ExpandedScale` expanded; Settings > Appearance > Style):
+  - `Root` has a `LayoutTransform` of the larger one (`_layoutScale`), which sets the window's width.
+    The current state's size is a zoom of at most 1 on top (`Root.RenderTransform`, `ApplyZoom`),
+    driven by a fifth spring, `_zoom` (% of the layout scale, critically damped: past 100% the island
+    would outgrow the window). `AnimateTo` aims it at the expanded or collapsed size, so the size
+    morphs with the shape, and a change mid-animation just retargets it.
+  - **WPF applies the `RenderTransform` after the `LayoutTransform`,** so the zoom's centre is
+    `BaseWidth / 2 × _layoutScale` (with 230 the island sat off-centre).
+  - The layout scale grows at once but shrinks only once the island has settled; a change rescales the
+    zoom (`Spring.Rescale`) so the on-screen size doesn't jump.
+  - Design units → window pixels: `f = dpi × _layoutScale × Zoom`, about the centre line `BaseWidth / 2
+    × dpi × _layoutScale` (`UpdateGpuShape`, `CaptureGlass`). Mouse code uses `Root.PointFromScreen`,
+    which undoes both transforms. Icons on expanded pages are drawn for `ExpandedScale`.
+  - `Root` sits in a `Canvas`, so it isn't layout-clipped to the window: that clip would be in Root's
+    unzoomed units, and zoomed with it.
+  - `Load()` sets `ExpandedScale` to `IslandScale` when the file has no `ExpandedScale` (one Size
+    setting used to scale both). The Settings preview draws the collapsed pill, at `IslandScale`.
+- **Window height:** 90 layout units when collapsed. Expanded, it holds the zoomed island: it starts at
+  300 units at the expanded size and grows (never shrinks) in 20-unit steps to fit a page
+  (`UpdateWindowHeight`), because resizing rebuilds the GPU blur's layers. `Root.Height` grows the same
+  way in design units, so a page is laid out at full size before it's zoomed. A size change starts the
+  window height again (when settled).
 - **Shape:** `PillShape` is rebuilt every frame from three springs (width, height, radius); notch
   mode adds concave shoulders. `ContentLayer`, `GlassLayer` and `GlassSheen` share the clip.
 - **Views and pages:**
@@ -516,7 +535,7 @@ What the installer contains and does:
   `DISLAND_SNAPSHOT`s, which use the software ps_2_0 path; the capture engine hides the island from
   screenshots, so only a person can check it); Refractive's pointer highlight and shape morph on
   either engine (the GPU lens itself was seen in screenshots, collapsed, island and notch);
-  Size ≠ 100% with the GPU engine;
+  Size ≠ 100% with the GPU engine, beyond the two-sizes checks below;
   multiple monitors (the island is primary-monitor only); dragging windows behind the island.
 - **Not exercised with real hardware or events:** device plug-in events (only `DISLAND_DEVICE`),
   brightness keys, the volume-flyout hook, battery plug/unplug, alarms ringing, status alerts,
@@ -556,6 +575,16 @@ What the installer contains and does:
   two looks through a temporary settings file: Frosted in notch mode with a custom accent, Outlined
   Translucent in Mono; their presets were highlighted) and on screen with real clicks (a category) and
   typing (a search). Not yet: clicking a preset or a swatch on screen, and narrow window widths.
+- **Two sizes (issue #3), checked** at 75% / 150% and 150% / 75% (Dynamic Island, GPU engine, Liquid
+  Glass): `DISLAND_SNAPSHOT`s collapsed and expanded (also notch), real screen grabs with the glass clip
+  following the pill and the card, `WindowFromPoint` beside the collapsed pill reaching the app below
+  (and the pill taking it up to its edge), `DISLAND_RECORD` frames of expand and collapse plus a size
+  change mid-expand (`size=` action: no jump, centred throughout), and the migration from a file with
+  only `IslandScale`. Not yet: dragging the sliders on screen while the island animates, the second
+  activity bubble and privacy dot at mixed sizes, the capture engine at mixed sizes (its conversions
+  were changed the same way as the GPU engine's), and Size ≠ 100% with display scaling other than 125%.
+  Collapsing from a small expanded card to a large pill briefly swells a little (the zoom grows while
+  the width spring is still shrinking).
 - **Stage 8 (gooey bubble), seen only in `DISLAND_ANIM_FRAMES` frames** (split and merge with a timer and
   stopwatch running): the neck shows while they're close and is gone once settled. Not yet: watched live
   at full frame rate, in notch mode, with music art in the bubble, and while expanding (it merges into

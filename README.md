@@ -269,7 +269,7 @@ applies at once.
 | Group | Setting | Default |
 |---|---|---|
 | Style | Shape | Dynamic Island (or Notch) |
-| | Size | 100% (75–150%) |
+| | Collapsed size / Expanded size | 100% / 100% (each 75–150%) |
 | | Corner roundness | 100% |
 | | Outline width / opacity | off / 25% |
 | | Shadow | off |

@@ -124,7 +124,10 @@
     </Window.Resources>
 
     <!-- Root has no background: only the pill and its content are hit-testable, the rest clicks through. -->
-    <!-- Fixed design size; the "Size" setting scales it with a LayoutTransform and resizes the window. -->
+    <!-- Fixed design size. The larger of the two Size settings scales it with a LayoutTransform and sizes the
+         window; a zoom RenderTransform (ApplyGeometry) shrinks it to the current state's size. The Canvas
+         never clips Root to the window's layout size, which would clip in Root's unzoomed units. -->
+    <Canvas>
     <Grid x:Name="Root" Width="460" Height="300" HorizontalAlignment="Left" VerticalAlignment="Top">
         <!-- Liquid Glass: a live, blurred copy of the screen behind the island, clipped to its shape. -->
         <Canvas x:Name="GlassLayer" IsHitTestVisible="False" Visibility="Collapsed">
@@ -920,4 +923,5 @@
         <Ellipse x:Name="PrivacyDot" Width="7" Height="7" HorizontalAlignment="Left" VerticalAlignment="Top"
                  IsHitTestVisible="False" Visibility="Collapsed" />
     </Grid>
+    </Canvas>
 </Window>

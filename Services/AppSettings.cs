@@ -153,7 +153,11 @@ public sealed class AppSettings
     /// <summary>Soft shadow behind text and icons so they stay readable over see-through materials.</summary>
     public bool TextShadow { get; set; } = true;
 
+    /// <summary>Size of the collapsed island (the pill that's always there), 1 = 100%.</summary>
     public double IslandScale { get; set; } = 1.0;
+
+    /// <summary>Size of the expanded island (the card that opens on hover), 1 = 100%.</summary>
+    public double ExpandedScale { get; set; } = 1.0;
 
     /// <summary>Multiplier on corner radius; 1 = fully rounded pill.</summary>
     public double CornerRoundness { get; set; } = 1.0;
@@ -384,6 +388,7 @@ public sealed class AppSettings
         GlassShine = d.GlassShine;
         TextShadow = d.TextShadow;
         IslandScale = d.IslandScale;
+        ExpandedScale = d.ExpandedScale;
         CornerRoundness = d.CornerRoundness;
         OutlineWidth = d.OutlineWidth;
         OutlineOpacity = d.OutlineOpacity;
@@ -442,6 +447,9 @@ public sealed class AppSettings
                     && (Math.Abs(settings.AnimationSpeed - defaults.AnimationSpeed) > 0.001
                         || Math.Abs(settings.Bounciness - defaults.Bounciness) > 0.001))
                     settings.MotionPreset = MotionPreset.Custom;
+
+                // One Size setting used to scale both; the expanded island keeps it until changed.
+                if (!json.Contains("\"ExpandedScale\"")) settings.ExpandedScale = settings.IslandScale;
 
                 if (settings.ThemeFromWallpaper == false && !json.Contains("\"AccentSource\""))
                     settings.AccentSource = AccentSource.MediaApp;

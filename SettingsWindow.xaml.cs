@@ -89,7 +89,9 @@ public partial class SettingsWindow : Window
         var style = Section("STYLE");
         Choice(style, "Shape", new[] { (IslandMode.DynamicIsland, "Dynamic Island"), (IslandMode.Notch, "Notch") },
             () => s.Mode, v => s.Mode = v);
-        Slider(style, "Size", 0.75, 1.5, 0.05, () => s.IslandScale, v => s.IslandScale = v, v => $"{v * 100:0}%");
+        Slider(style, "Collapsed size", 0.75, 1.5, 0.05, () => s.IslandScale, v => s.IslandScale = v, v => $"{v * 100:0}%");
+        Slider(style, "Expanded size", 0.75, 1.5, 0.05, () => s.ExpandedScale, v => s.ExpandedScale = v, v => $"{v * 100:0}%");
+        Note(style, "Collapsed is the island you always see; expanded is the card that opens when you hover over it.");
         Slider(style, "Corner roundness", 0.2, 1, 0.05, () => s.CornerRoundness, v => s.CornerRoundness = v, v => $"{v * 100:0}%");
         Slider(style, "Outline width", 0, 3, 0.25, () => s.OutlineWidth, v => s.OutlineWidth = v, v => v == 0 ? "Off" : $"{v:0.##} px");
         Slider(style, "Outline opacity", 0, 1, 0.05, () => s.OutlineOpacity, v => s.OutlineOpacity = v, v => $"{v * 100:0}%");

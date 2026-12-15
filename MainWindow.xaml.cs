@@ -23,8 +23,8 @@ namespace DIsland;
 
 public partial class MainWindow : Window
 {
-    // Design-space width of the root; the window is this times the Size setting. The root's height
-    // starts at 300 (XAML) and grows if the expanded content needs more (UpdateWindowHeight).
+    // Design-space width of the root; the window is this times the larger Size setting (_layoutScale).
+    // The root's height starts at 300 (XAML) and grows if the expanded content needs more (UpdateWindowHeight).
     private const double BaseWidth = 460;
 
     private const double IslandTopMargin = 8;
@@ -85,6 +85,12 @@ public partial class MainWindow : Window
     private readonly Spring _radius = new(17);
     // 0 = Dynamic Island, 1 = notch: switching shape morphs between the two instead of jumping.
     private readonly Spring _notch = new(0);
+    // Collapsed and expanded sizes: Root is laid out at the larger of the two (_layoutScale, which sizes
+    // the window) and zoomed down about its top centre to the current state's size, in % of the layout
+    // scale. A spring, so the size morphs with the shape and a change mid-animation just retargets it.
+    private readonly Spring _zoom = new(100);
+    private double _layoutScale = 1;
+    private double _appliedZoom = 1;
     private readonly Stopwatch _frameClock = Stopwatch.StartNew();
     private double _lastFrameTime;
     private double _lastAppliedFrame;
@@ -367,7 +373,13 @@ public partial class MainWindow : Window
     private static double MorphSquare(double t) => Math.Clamp((t - 0.4) / 0.3, 0, 1);
     private static double MorphFlare(double t) => Math.Clamp((t - 0.7) / 0.3, 0, 1);
     private double SpeedFactor => Math.Clamp(Motion.Speed, 0.25, 4);
-    private double Scale => Math.Clamp(_settings.IslandScale, 0.5, 2);
+    private double CollapsedScale => Math.Clamp(_settings.IslandScale, 0.5, 2);
+    private double ExpandedScale => Math.Clamp(_settings.ExpandedScale, 0.5, 2);
+    /// <summary>Root's zoom on top of the layout scale, at most 1.</summary>
+    private double Zoom => Math.Clamp(_zoom.Value / 100, 0.05, 1);
+    /// <summary>The zoom the island is heading for, or is at, whichever is larger (room to reserve).</summary>
+    private double MaxZoom => Math.Clamp(Math.Max(_zoom.Value, _zoom.Target) / 100, 0.05, 1);
+    private double ZoomTarget => (_state.IsExpanded ? ExpandedScale : CollapsedScale) / _layoutScale * 100;
     private double Roundness => Math.Clamp(_settings.CornerRoundness, 0, 1);
 
     // ---------------------------------------------------------------- settings
@@ -383,17 +395,22 @@ public partial class MainWindow : Window
             spring.Stiffness = stiffness;
             spring.Damping = damping;
         }
-        // The shape morph never bounces (critically damped): past either end it would just clamp.
-        _notch.Stiffness = stiffness;
-        _notch.Damping = 2 * Math.Sqrt(stiffness);
+        // The shape morph never bounces (critically damped): past either end it would just clamp. Nor
+        // does the zoom: past 100% the island would outgrow the window.
+        foreach (var spring in new[] { _notch, _zoom })
+        {
+            spring.Stiffness = stiffness;
+            spring.Damping = 2 * Math.Sqrt(stiffness);
+        }
         _notch.Target = IsNotch ? 1 : 0;
         if (!IsLoaded || IslandHidden) _notch.Snap(); // nothing on screen to morph
+        UpdateLayoutScale();
+        _zoom.Target = ZoomTarget;
+        if (!IsLoaded || IslandHidden) _zoom.Snap();
 
         _hoverTimer.Interval = TimeSpan.FromMilliseconds(Math.Max(1, _settings.HoverDelayMs));
         _volumeKeys.Enabled = _settings.HideVolumeFlyout;
 
-        Root.LayoutTransform = Math.Abs(Scale - 1) < 0.001 ? Transform.Identity : new ScaleTransform(Scale, Scale);
-        Width = BaseWidth * Scale;
         UpdateWindowHeight();
         FontFamily = new FontFamily($"{_settings.FontFamily}, Segoe UI");
 
@@ -439,6 +456,27 @@ public partial class MainWindow : Window
         Reposition();
         if (IsLoaded) Render();
         ApplyGeometry();
+    }
+
+    /// <summary>
+    /// Lays Root out at the larger of the two sizes, which sets the window's width; the current state's
+    /// size is a zoom of at most 1 on top (ApplyGeometry). It grows at once but shrinks only once the
+    /// island has settled, so the zoom never has to pass 1 mid-morph. A change keeps the on-screen size:
+    /// the zoom is rescaled to match, and springs on from there.
+    /// </summary>
+    private void UpdateLayoutScale()
+    {
+        var scale = Math.Max(CollapsedScale, ExpandedScale);
+        if (_animating) scale = Math.Max(scale, _layoutScale);
+        if (Math.Abs(scale - _layoutScale) < 0.0001) return;
+        _zoom.Rescale(_layoutScale / scale);
+        _layoutScale = scale;
+        Root.LayoutTransform = Math.Abs(scale - 1) < 0.001 ? Transform.Identity : new ScaleTransform(scale, scale);
+        Width = BaseWidth * scale;
+        _appliedZoom = double.NaN; // the zoom's centre moved
+        ApplyZoom();
+        UpdateWindowHeight();
+        Reposition();
     }
 
     // ---------------------------------------------------------------- window setup
@@ -817,7 +855,7 @@ public partial class MainWindow : Window
     {
         var dpi = VisualTreeHelper.GetDpi(this);
         var scale = double.TryParse(Environment.GetEnvironmentVariable("DISLAND_SNAPSHOT_SCALE"), NumberStyles.Float,
-            CultureInfo.InvariantCulture, out var s) && s > 0 ? s / Scale : dpi.DpiScaleX;
+            CultureInfo.InvariantCulture, out var s) && s > 0 ? s / _layoutScale : dpi.DpiScaleX;
         var bitmap = new RenderTargetBitmap((int)Math.Ceiling(Width * scale), (int)Math.Ceiling(Height * scale),
             96 * scale, 96 * scale, PixelFormats.Pbgra32);
         bitmap.Render(Root);
@@ -854,7 +892,8 @@ public partial class MainWindow : Window
     /// "name:action:ms" steps separated by ';', and records the island as fast as it can render
     /// during each step (frames kept in memory, then saved as &lt;folder&gt;\&lt;name&gt;\&lt;ms&gt;.png, named by
     /// the time since the step began). Actions: expand, collapse, page=&lt;Page&gt;, alert=&lt;kind&gt;, split,
-    /// merge, scrub=&lt;0–1&gt;, noscrub, progress=&lt;style&gt;, idle. Nothing is saved to settings.
+    /// merge, scrub=&lt;0–1&gt;, noscrub, progress=&lt;style&gt;, size=&lt;collapsed&gt;,&lt;expanded&gt; (e.g. 0.75,1.5),
+    /// idle. Nothing is saved to settings.
     /// </summary>
     private async Task RecordScriptAsync(string folder, string script)
     {
@@ -880,6 +919,12 @@ public partial class MainWindow : Window
                     UpdateProgressHover();
                     break;
                 case "noscrub": _scrubbing = false; UpdateProgressHover(); UpdateProgress(); break;
+                case "size":
+                    var sizes = argument.Split(',');
+                    _settings.IslandScale = double.Parse(sizes[0], CultureInfo.InvariantCulture);
+                    _settings.ExpandedScale = double.Parse(sizes[1], CultureInfo.InvariantCulture);
+                    ApplySettings();
+                    break;
                 case "progress" when Enum.TryParse<ProgressStyle>(argument, true, out var style):
                     _settings.ProgressStyle = style;
                     UpdateProgressHover();
@@ -1380,6 +1425,11 @@ public partial class MainWindow : Window
     // (and the GPU blur area, which follows the window) by about 3×.
     private const double CompactWindowHeight = 90;
 
+    // The tall window's height in layout units (the zoom applied): grows like Root.Height, and starts
+    // again from the expanded size's 300 units when a size setting changes.
+    private double _tallHeight;
+    private double _tallBase;
+
     /// <summary>Grows the window before the pill grows; shrinks it only once the pill has settled small.</summary>
     private void UpdateWindowHeight()
     {
@@ -1387,10 +1437,16 @@ public partial class MainWindow : Window
 
         // Expanded content can outgrow the base height (quick apps + wallpaper controls). The root
         // only ever grows, in 20-unit steps: resizing the window rebuilds the GPU blur's layers, so
-        // it must not follow the spring frame by frame.
+        // it must not follow the spring frame by frame. Root holds the content at its design size.
         if (needed > Root.Height) Root.Height = Math.Ceiling(needed / 20) * 20;
 
-        var height = (needed > CompactWindowHeight ? Root.Height : CompactWindowHeight) * Scale;
+        // The window holds it as zoomed on screen, in layout units, also growing in 20-unit steps.
+        var tallBase = Math.Ceiling(300 * ExpandedScale / _layoutScale / 20) * 20;
+        if (Math.Abs(tallBase - _tallBase) > 0.5 && !_animating) _tallBase = _tallHeight = tallBase;
+        var shown = needed * MaxZoom;
+        if (shown > _tallHeight) _tallHeight = Math.Ceiling(shown / 20) * 20;
+
+        var height = (shown > CompactWindowHeight ? _tallHeight : CompactWindowHeight) * _layoutScale;
         if (Math.Abs(Height - height) > 0.5) Height = height;
     }
 
@@ -1399,6 +1455,7 @@ public partial class MainWindow : Window
         _width.Target = width;
         _height.Target = height;
         _radius.Target = radius;
+        _zoom.Target = ZoomTarget;
         UpdateWindowHeight();
         if (_animating) return;
 
@@ -1419,8 +1476,10 @@ public partial class MainWindow : Window
         _height.Step(dt);
         _radius.Step(dt);
         _notch.Step(dt);
+        _zoom.Step(dt);
 
-        var settled = _width.IsSettled && _height.IsSettled && _radius.IsSettled && _notch.IsSettled;
+        var settled = _width.IsSettled && _height.IsSettled && _radius.IsSettled && _notch.IsSettled
+            && _zoom.IsSettled;
         // Cap shape updates at 60 fps (30 under Energy Saver): on 120/144 Hz displays this halves the
         // window redraws while the motion looks the same at this size. (Physics still steps every tick.)
         if (!settled && now - _lastAppliedFrame < 1.0 / FrameRateCap - 0.002) return;
@@ -1432,8 +1491,10 @@ public partial class MainWindow : Window
             _height.Snap();
             _radius.Snap();
             _notch.Snap();
+            _zoom.Snap();
             CompositionTarget.Rendering -= OnRendering;
             _animating = false;
+            UpdateLayoutScale(); // a smaller size setting that had to wait for the island to settle
             UpdateWindowHeight();
             if (_shadowRestore?.IsEnabled != true) RestoreTextShadow();
         }
@@ -1460,6 +1521,7 @@ public partial class MainWindow : Window
         var r = Math.Clamp(_radius.Value, 0, Math.Min(w, h) / 2);
 
         UpdateViewMargins();
+        ApplyZoom();
         var t = NotchAmount;
         var shape = t <= 0 ? BuildPill(w, h, r) : BuildNotch(w, h, r, t);
         PillShape.Data = shape;
@@ -1491,6 +1553,19 @@ public partial class MainWindow : Window
         else if (ActivityBridge.Data is not null) ActivityBridge.Data = null;
         if (PrivacyDot.Visibility == Visibility.Visible)
             PrivacyDot.Margin = new Thickness(right + 7, PillTop + h / 2 - PrivacyDot.Height / 2, 0, 0);
+    }
+
+    /// <summary>Zooms Root about its top centre, so the pill stays centred under the screen's top edge.</summary>
+    private void ApplyZoom()
+    {
+        var zoom = Zoom;
+        if (Math.Abs(zoom - _appliedZoom) < 0.0001) return;
+        _appliedZoom = zoom;
+        // A new transform each time, not an animated one: Root also has a LayoutTransform, and WPF
+        // combines the two only when the element is arranged. The render transform applies after the
+        // layout transform, so its centre is in layout-scaled units.
+        Root.RenderTransform = zoom > 0.9999 ? Transform.Identity
+            : new ScaleTransform(zoom, zoom, BaseWidth / 2 * _layoutScale, 0);
     }
 
     // ---------------------------------------------------------------- mic / camera in use
@@ -1961,14 +2036,15 @@ public partial class MainWindow : Window
     {
         if (!_gpuActive || _gpuBlur is null) return;
         var dpi = VisualTreeHelper.GetDpi(this);
-        var f = dpi.DpiScaleX * Scale;
+        var f = dpi.DpiScaleX * _layoutScale * Zoom; // design units → window pixels, about the centre line
+        var centre = BaseWidth / 2 * dpi.DpiScaleX * _layoutScale;
         var w = Math.Max(0, _width.Value);
         var h = Math.Max(0, _height.Value);
         var r = Math.Clamp(_radius.Value, 0, Math.Min(w, h) / 2);
         // Square top corners in notch mode: the clip extends above the window's top edge, where its
         // rounded corners are cut off. Mid-morph this only happens once the shape touches the edge.
         var extra = r * MorphSquare(NotchAmount);
-        var x = (BaseWidth - w) / 2 * f;
+        var x = centre - w / 2 * f;
         var y = (PillTop - extra) * f;
         var width = w * f;
         var height = (h + extra) * f;
@@ -2006,7 +2082,8 @@ public partial class MainWindow : Window
         if (hwnd == IntPtr.Zero || !NativeMethods.GetWindowRect(hwnd, out var window)) return;
 
         var dpi = VisualTreeHelper.GetDpi(this);
-        var f = dpi.DpiScaleX * Scale; // design units → screen pixels
+        var f = dpi.DpiScaleX * _layoutScale * Zoom; // design units → window pixels, about the centre line
+        var centre = BaseWidth / 2 * dpi.DpiScaleX * _layoutScale;
         var pad = ((BlurEffect)GlassImage.Effect).Radius + 4;
         // The lens samples outward from the edges: keep those samples inside the copy, clear of the blur's faded rim.
         if (_lensActive) pad += LensRefractionDistance;
@@ -2018,9 +2095,9 @@ public partial class MainWindow : Window
         var right = Math.Min(BaseWidth, (BaseWidth + w) / 2 + pad);
         var bottom = Math.Min(Root.Height, PillTop + h + pad);
 
-        var px = (int)Math.Floor(left * f);
+        var px = (int)Math.Floor(centre + (left - BaseWidth / 2) * f);
         var py = (int)Math.Floor(top * f);
-        var pw = (int)Math.Ceiling(right * f) - px;
+        var pw = (int)Math.Ceiling(centre + (right - BaseWidth / 2) * f) - px;
         var ph = (int)Math.Ceiling(bottom * f) - py;
         // Full rate only while the island is animating; half rate is plenty for what's behind it.
         _glassTimer.Interval = TimeSpan.FromMilliseconds(_animating ? 33 : 66);
@@ -2038,7 +2115,7 @@ public partial class MainWindow : Window
             _glassBitmap!.WritePixels(new Int32Rect(0, 0, pw, ph), _capture.Bits, _capture.BufferSize, _capture.Stride);
 
         // The lens box is the captured rectangle; the image fills it.
-        _lensBox = new Rect(px / f, py / f, pw / f, ph / f);
+        _lensBox = new Rect(BaseWidth / 2 + (px - centre) / f, py / f, pw / f, ph / f);
         Canvas.SetLeft(GlassLens, _lensBox.X);
         Canvas.SetTop(GlassLens, _lensBox.Y);
         GlassLens.Width = GlassLensClip.Width = GlassImage.Width = _lensBox.Width;
@@ -3515,7 +3592,7 @@ public partial class MainWindow : Window
     /// <summary>Rebuilds the shelf tiles; thumbnails load afterwards at background priority.</summary>
     private void BuildShelf()
     {
-        var f = Scale * VisualTreeHelper.GetDpi(this).DpiScaleX;
+        var f = ExpandedScale * VisualTreeHelper.GetDpi(this).DpiScaleX;
         var key = $"{f}\n{string.Join('\n', _shelf.Items)}";
         if (key == _shelfKey) return;
         _shelfKey = key;
@@ -3814,7 +3891,7 @@ public partial class MainWindow : Window
     {
         var apps = _settings.QuickApps.Take(AppSettings.MaxQuickApps).ToList();
         var dipSize = Math.Clamp(_settings.QuickAppIconSize, 16, 48);
-        var f = Scale * VisualTreeHelper.GetDpi(this).DpiScaleX; // design units → screen pixels
+        var f = ExpandedScale * VisualTreeHelper.GetDpi(this).DpiScaleX; // design units → screen pixels
         var key = $"{dipSize}|{f}\n{string.Join('\n', apps)}"; // icons are rendered for the size
         if (key == _quickAppsKey) return;
         _quickAppsKey = key;
@@ -4689,7 +4766,7 @@ public partial class MainWindow : Window
     /// </summary>
     private void UpdateMediaAppBadge(string appId)
     {
-        var f = Scale * VisualTreeHelper.GetDpi(this).DpiScaleX;
+        var f = ExpandedScale * VisualTreeHelper.GetDpi(this).DpiScaleX;
         var pixels = QuickAppsService.SnapSize(18 * f);
         var key = $"{pixels}|{appId}";
         if (key == _appBadgeKey) return;

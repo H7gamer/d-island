@@ -41,6 +41,14 @@ public sealed class Spring
         Velocity = 0;
     }
 
+    /// <summary>Changes units mid-motion: value, velocity and target all multiplied by <paramref name="factor"/>.</summary>
+    public void Rescale(double factor)
+    {
+        Value *= factor;
+        Velocity *= factor;
+        Target *= factor;
+    }
+
     /// <summary>Jumps to <paramref name="value"/> at rest (target included).</summary>
     public void Reset(double value)
     {

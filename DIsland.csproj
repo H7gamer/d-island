@@ -8,6 +8,7 @@
     <UseWindowsForms>true</UseWindowsForms>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <AssemblyName>DIsland</AssemblyName>
     <RootNamespace>DIsland</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>

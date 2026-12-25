@@ -221,7 +221,16 @@ public partial class MainWindow : Window
             if (_state.IsExpanded && NativeMethods.GetCursorPos(out var pt)) _lastClickInside = new Point(pt.X, pt.Y);
         };
         Root.MouseMove += OnLensMouseMove;
-        Root.MouseLeave += (_, _) => SetLensLight(DefaultLensLight);
+        Root.MouseLeave += (_, _) =>
+        {
+            SetLensLight(DefaultLensLight);
+            if (_gpuLens) _gpuBlur?.Light(l => l.Hover(null));
+        };
+        Root.PreviewMouseLeftButtonDown += (_, e) =>
+        {
+            if (_gpuLens) _gpuBlur?.Light(l => l.Press(ToGlass(e.GetPosition(Root))));
+            StartFlex();
+        };
         Root.PreviewMouseWheel += OnRootPreviewMouseWheel;
         WheelScrolling.Attach(AppsPage, pixelsPerNotch: 36);
         WheelScrolling.Attach(ShelfScroller, pixelsPerNotch: 36);
@@ -1477,9 +1486,10 @@ public partial class MainWindow : Window
         _radius.Step(dt);
         _notch.Step(dt);
         _zoom.Step(dt);
+        StepFlex(dt);
 
         var settled = _width.IsSettled && _height.IsSettled && _radius.IsSettled && _notch.IsSettled
-            && _zoom.IsSettled;
+            && _zoom.IsSettled && FlexSettled;
         // Cap shape updates at 60 fps (30 under Energy Saver): on 120/144 Hz displays this halves the
         // window redraws while the motion looks the same at this size. (Physics still steps every tick.)
         if (!settled && now - _lastAppliedFrame < 1.0 / FrameRateCap - 0.002) return;
@@ -1492,6 +1502,9 @@ public partial class MainWindow : Window
             _radius.Snap();
             _notch.Snap();
             _zoom.Snap();
+            _swell.Snap();
+            _stretchX.Snap();
+            _stretchY.Snap();
             CompositionTarget.Rendering -= OnRendering;
             _animating = false;
             UpdateLayoutScale(); // a smaller size setting that had to wait for the island to settle
@@ -1517,28 +1530,26 @@ public partial class MainWindow : Window
 
     private void ApplyGeometry()
     {
-        var w = Math.Max(0, _width.Value);
-        var h = Math.Max(0, _height.Value);
+        var (w, h, shift) = Flexed();
         var r = Math.Clamp(_radius.Value, 0, Math.Min(w, h) / 2);
 
         UpdateViewMargins();
         ApplyZoom();
         var t = NotchAmount;
-        var shape = t <= 0 ? BuildPill(w, h, r) : BuildNotch(w, h, r, t);
+        var shape = t <= 0 ? BuildPill(w, h, r, shift) : BuildNotch(w, h, r, t, shift);
         PillShape.Data = shape;
         GlassSheen.Data = shape;
         GlassLayer.Clip = shape;
         ContentLayer.Clip = shape;
-        UpdateGpuShape();
-        UpdateLensShape();
 
         // The second-activity bubble sits just right of the pill, as tall as it; the privacy dot after it.
         // While it splits off (or merges back) it slides out of the pill's end, growing, joined to the
         // pill by a gooey neck until it's nearly clear.
-        var right = (BaseWidth + w) / 2;
+        var right = (BaseWidth + w) / 2 + shift;
+        _glassBubble = null;
         if (ActivityBubble.Visibility == Visibility.Visible)
         {
-            var size = Math.Max(26, h);
+            var size = Math.Max(26, Math.Max(0, _height.Value)); // the flex is the pill's alone
             var bubbleRadius = size / 2;
             var p = BubbleSplit;
             var cy = PillTop + h / 2;
@@ -1549,12 +1560,74 @@ public partial class MainWindow : Window
             var scale = (ScaleTransform)ActivityBubble.RenderTransform;
             scale.ScaleX = scale.ScaleY = grow;
             UpdateActivityBridge(shape, right, cy, Math.Min(h / 2, Math.Max(r, h / 4)), cx, bubbleRadius * grow);
+            _glassBubble = new System.Windows.Media.Media3D.Point3D(cx, cy, bubbleRadius * grow);
             right = Math.Max(right, cx + bubbleRadius * grow);
         }
         else if (ActivityBridge.Data is not null) ActivityBridge.Data = null;
         if (PrivacyDot.Visibility == Visibility.Visible)
             PrivacyDot.Margin = new Thickness(right + 7, PillTop + h / 2 - PrivacyDot.Height / 2, 0, 0);
+
+        UpdateGpuShape();
+        UpdateLensShape();
     }
+
+    // ---- Gel flex: pressed glass swells a little and stretches after the pointer, then wobbles back.
+
+    private const double MaxStretch = 13;
+    private readonly Spring _swell = new(0, 420, 17);
+    private readonly Spring _stretchX = new(0, 420, 17);
+    private readonly Spring _stretchY = new(0, 420, 17);
+    private Point? _pressedAt; // screen pixels
+
+    private bool FlexSettled => _pressedAt is null && _swell.IsSettled && _stretchX.IsSettled && _stretchY.IsSettled;
+
+    /// <summary>The shape with the flex applied: width, height, and how far its centre moves sideways.</summary>
+    private (double Width, double Height, double Shift) Flexed()
+    {
+        double w = Math.Max(0, _width.Value), h = Math.Max(0, _height.Value);
+        if (w < 1 || h < 1) return (w, h, 0);
+        double x = _stretchX.Value, y = _stretchY.Value, swell = _swell.Value;
+        // Stretched one way, it gets thinner the other, like gel.
+        return (Math.Max(1, w + 2 * swell + Math.Abs(x) - 0.4 * Math.Abs(y)),
+            Math.Max(1, h + swell + (y > 0 ? y : 0.35 * y) - 0.12 * Math.Abs(x)), x / 2);
+    }
+
+    private void StartFlex()
+    {
+        if (!IsGlass || IslandHidden || LowPowerMotion || Motion.Bounce <= 0
+            || !SystemParameters.ClientAreaAnimation && _settings.FollowWindowsEffects
+            || !NativeMethods.GetCursorPos(out var at)) return;
+        _hoverTimer.Stop(); // a press isn't a hover: the click on release opens the island
+        _pressedAt = new Point(at.X, at.Y);
+        AnimateTo(_width.Target, _height.Target, _radius.Target);
+    }
+
+    private void StepFlex(double dt)
+    {
+        if (_pressedAt is { } start)
+        {
+            // Read directly: once the pointer leaves the island, its mouse events go elsewhere.
+            var down = (NativeMethods.GetAsyncKeyState(NativeMethods.PrimaryButton) & 0x8000) != 0;
+            if (!down || IslandHidden) _pressedAt = null;
+            else if (NativeMethods.GetCursorPos(out var now))
+            {
+                var stretch = Mouse.Captured is null; // not while dragging a slider
+                _swell.Target = 2.5;
+                _stretchX.Target = stretch ? Rubber(now.X - start.X) : 0;
+                _stretchY.Target = stretch ? Rubber(now.Y - start.Y) : 0;
+            }
+        }
+        if (_pressedAt is null) _swell.Target = _stretchX.Target = _stretchY.Target = 0;
+        _swell.Step(dt);
+        _stretchX.Step(dt);
+        _stretchY.Step(dt);
+
+        // Gives less and less the further it's pulled.
+        static double Rubber(double distance) => MaxStretch * Math.Tanh(distance / 110);
+    }
+
+    private System.Windows.Media.Media3D.Point3D? _glassBubble; // the second activity's bubble: centre x, y and radius, in design units
+    private (Point[] Top, double Opacity)? _glassNeck; // the neck's upper edge, from the pill to the bubble
 
     /// <summary>Zooms Root about its top centre, so the pill stays centred under the screen's top edge.</summary>
     private void ApplyZoom()
@@ -1614,9 +1687,9 @@ public partial class MainWindow : Window
         ApplyGeometry();
     }
 
-    private static Geometry BuildPill(double w, double h, double r)
+    private static Geometry BuildPill(double w, double h, double r, double shift)
     {
-        var geometry = new RectangleGeometry(new Rect((BaseWidth - w) / 2, IslandTopMargin, w, h), r, r);
+        var geometry = new RectangleGeometry(new Rect((BaseWidth - w) / 2 + shift, IslandTopMargin, w, h), r, r);
         geometry.Freeze();
         return geometry;
     }
@@ -1626,9 +1699,9 @@ public partial class MainWindow : Window
     /// that flare into the screen edge so it reads as part of the bezel.
     /// <para><paramref name="t"/> below 1 is mid-morph from the island (see <see cref="MorphLower"/>).</para>
     /// </summary>
-    private Geometry BuildNotch(double w, double h, double r, double t)
+    private Geometry BuildNotch(double w, double h, double r, double t, double shift)
     {
-        var x = (BaseWidth - w) / 2;
+        var x = (BaseWidth - w) / 2 + shift;
         var top = IslandTopMargin * MorphLower(t);
         var bottom = top + h;
         var topRadius = r * (1 - MorphSquare(t));
@@ -1693,16 +1766,20 @@ public partial class MainWindow : Window
         // (UpdateUnmirrorableBehind; WinUI 3 under Auto only).
         var gpu = wantBlur && _settings.GlassEngine != GlassEngine.ScreenCapture
                   && !(_settings.GlassEngine == GlassEngine.Auto && _winUiBehind) && !_ownWindowBehind
-                  && GpuBlurVerified() && EnsureGpuBlur();
+                  && GpuBlurVerified(refractive) && EnsureGpuBlur(refractive);
         if (gpu != _gpuActive)
         {
+            ClearGlassShapes();
             _gpuBlur?.SetVisible(gpu);
             if (gpu) KeepOnTop(force: true);
         }
         _gpuActive = gpu;
-        // Refractive on the GPU engine: live lens bands (GpuBlurBackdrop.SetLensBands), no capture lag.
-        _gpuLens = gpu && refractive;
-        if (gpu) _gpuBlur!.SetLensBands(_gpuLens ? LensBands : 0);
+        // Refractive on the GPU engine: a live lens drawn by the compositor (LiquidGlassMesh), no capture lag.
+        if (_gpuLens != (gpu && refractive))
+        {
+            _gpuLens = gpu && refractive;
+            ApplyLensLook(); // engines also switch without a theme change
+        }
         if (gpu) UpdateGpuShape();
 
         var capture = wantBlur && !gpu && (_settings.GlassEngine != GlassEngine.Gpu || _ownWindowBehind)
@@ -1759,15 +1836,16 @@ public partial class MainWindow : Window
     {
         var revision = Registry.GetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows NT\CurrentVersion", "UBR", 0);
         var v = Environment.OSVersion.Version;
-        return $"v4|{v.Major}.{v.Minor}.{v.Build}.{revision}"; // bump when the engine's API usage changes
+        return $"v6|{v.Major}.{v.Minor}.{v.Build}.{revision}"; // bump when the engine's API usage changes
     }
 
     /// <summary>True when the probe passed on this build; starts the probe (in a child process) if never run.</summary>
-    private bool GpuBlurVerified()
+    private bool GpuBlurVerified(bool refractive)
     {
         if (_gpuFailed) return false;
         var key = WindowsBuildKey();
         if (_settings.GpuBlurProbe == $"{key}:ok") return true;
+        if (_settings.GpuBlurProbe == $"{key}:nolens") return !refractive; // the capture engine draws the lens
         if (_settings.GpuBlurProbe == $"{key}:fail") return false;
         if (!_gpuProbeRunning) RunGpuProbe(key);
         return false;
@@ -1776,7 +1854,7 @@ public partial class MainWindow : Window
     private async void RunGpuProbe(string key)
     {
         _gpuProbeRunning = true;
-        var ok = await Task.Run(() =>
+        var result = await Task.Run(() =>
         {
             try
             {
@@ -1785,21 +1863,21 @@ public partial class MainWindow : Window
                     UseShellExecute = false,
                     CreateNoWindow = true,
                 });
-                if (probe is null) return false;
+                if (probe is null) return "fail";
                 if (!probe.WaitForExit(15000))
                 {
                     probe.Kill();
-                    return false;
+                    return "fail";
                 }
-                return probe.ExitCode == 0;
+                return probe.ExitCode switch { 0 => "ok", 3 => "nolens", _ => "fail" };
             }
             catch (Exception)
             {
-                return false;
+                return "fail";
             }
         });
         _gpuProbeRunning = false;
-        _settings.GpuBlurProbe = $"{key}:{(ok ? "ok" : "fail")}";
+        _settings.GpuBlurProbe = $"{key}:{result}";
         _settings.Save();
         UpdateGlass();
     }
@@ -1966,12 +2044,19 @@ public partial class MainWindow : Window
         UpdateGlass();
     }
 
-    private bool EnsureGpuBlur()
+    private bool EnsureGpuBlur(bool refractive)
     {
-        if (_gpuBlur is not null) return true;
+        if (_gpuBlur is not null)
+        {
+            if (_gpuBlur.Refractive == refractive) return true;
+            ClearGlassShapes();
+            _gpuBlur.Dispose(); // the two styles use different compositors
+            _gpuBlur = null;
+            _gpuActive = false;
+        }
         try
         {
-            _gpuBlur = new GpuBlurBackdrop();
+            _gpuBlur = new GpuBlurBackdrop(refractive);
             var hwnd = new WindowInteropHelper(this).Handle;
             _gpuBlur.Exclude(hwnd);
             _windows.Ignore(_gpuBlur.Handle);
@@ -2039,41 +2124,99 @@ public partial class MainWindow : Window
         var dpi = VisualTreeHelper.GetDpi(this);
         var f = dpi.DpiScaleX * _layoutScale * Zoom; // design units → window pixels, about the centre line
         var centre = BaseWidth / 2 * dpi.DpiScaleX * _layoutScale;
-        var w = Math.Max(0, _width.Value);
-        var h = Math.Max(0, _height.Value);
+        var (w, h, shift) = Flexed();
         var r = Math.Clamp(_radius.Value, 0, Math.Min(w, h) / 2);
         // Square top corners in notch mode: the clip extends above the window's top edge, where its
         // rounded corners are cut off. Mid-morph this only happens once the shape touches the edge.
         var extra = r * MorphSquare(NotchAmount);
-        var x = centre - w / 2 * f;
+        var x = centre + (shift - w / 2) * f;
         var y = (PillTop - extra) * f;
         var width = w * f;
         var height = (h + extra) * f;
 
-        // Only the settled shape's rectangle takes the mouse, so clicks beside the island reach the
-        // windows below (see GpuBlurBackdrop.SetHitArea). While the shape moves, the whole window does:
-        // Windows clips a window to its region, and an area that lagged a frame would cut the blur off.
-        if (_animating) _gpuBlur.SetHitArea(null); // before the shape grows past the old area
         var blur = GlassBlurAmount * MaxGlassBlur * f;
         GpuBlurBackdrop.LensShape? lens = null;
         if (_gpuLens)
         {
-            lens = new GpuBlurBackdrop.LensShape((float)(PillTop * f), (float)(h * f),
-                (float)(LensBezel(w, h) * f), (float)(LensRefractionDistance * f), MorphSquare(NotchAmount) > 0.5);
-            blur = Math.Max(blur, LensMinBlur * f); // softens the steps between the bands
+            lens = new GpuBlurBackdrop.LensShape((float)(LensBezel(w, h) * f), (float)(LensDepth(w, h) * f),
+                (float)(LensMinBlur * f), (float)Math.Clamp(_settings.GlassShine, 0, 1),
+                (float)(Math.Max(1.1, Math.Clamp(_settings.OutlineWidth, 0, 4)) * f), (float)Math.Clamp(_settings.ShadowStrength, 0, 1),
+                MorphSquare(NotchAmount) > 0.5, GlassBubble(centre, f));
+            blur = Math.Max(blur, LensMinBlur * f); // smooths the lens' fine rings
         }
-        _gpuBlur.SetShape((float)x, (float)y, (float)width, (float)height, (float)(r * f),
-            (float)blur, (float)_glassStrength, lens);
-        if (!_animating)
+        var moving = _animating || _glassBubble is not null && BubbleSplit is not (0 or 1);
+        var shape = new GlassShape((float)x, (float)y, (float)width, (float)height, (float)(r * f),
+            (float)blur, (float)_glassStrength, lens, Settled: !moving, _frameClock.Elapsed.TotalSeconds);
+        if (!moving && _glassShapes.Count == 0)
         {
-            _gpuBlur.SetHitArea(new NativeMethods.RECT
-            {
-                Left = (int)Math.Floor(x) - 1,
-                Top = (int)Math.Floor(y) - 1,
-                Right = (int)Math.Ceiling(x + width) + 1,
-                Bottom = (int)Math.Ceiling(y + height) + 1,
-            });
+            ApplyGlassShape(shape);
+            return;
         }
+        if (_glassShapes.Count == 0) CompositionTarget.Rendering += OnGlassFrame;
+        _glassShapes.Enqueue(shape);
+    }
+
+    private LiquidGlassMesh.Bubble? GlassBubble(double centre, double f)
+    {
+        if (_glassBubble is not { } b) return null;
+        float X(double x) => (float)(centre + (x - BaseWidth / 2) * f);
+        LiquidGlassMesh.Neck? neck = null;
+        if (_glassNeck is { } n)
+        {
+            double left = n.Top[0].X, right = n.Top[^1].X;
+            var heights = new float[17];
+            for (int i = 0, k = 0; i < heights.Length; i++)
+            {
+                var x = left + (right - left) * i / (heights.Length - 1);
+                while (k < n.Top.Length - 2 && n.Top[k + 1].X < x) k++;
+                Point a = n.Top[k], c = n.Top[k + 1];
+                var at = Math.Clamp((x - a.X) / Math.Max(c.X - a.X, 0.001), 0, 1);
+                heights[i] = (float)((b.Y - (a.Y + (c.Y - a.Y) * at)) * f);
+            }
+            if (right > left) neck = new LiquidGlassMesh.Neck(X(left), X(right), heights, (float)n.Opacity);
+        }
+        return new LiquidGlassMesh.Bubble(X(b.X), (float)(b.Y * f), (float)(b.Z * f), neck);
+    }
+
+    private readonly record struct GlassShape(float X, float Y, float Width, float Height, float Radius, float Blur,
+        float Opacity, GpuBlurBackdrop.LensShape? Lens, bool Settled, double Time);
+
+    // DWM shows the glass as soon as it's committed, but the island only after WPF has rendered it and read it
+    // back, so while the shape moves the glass would run ahead of the outline. It waits this long (seconds) instead.
+    private const double GlassDelay = 0.05;
+    private readonly Queue<GlassShape> _glassShapes = new();
+
+    private void OnGlassFrame(object? sender, EventArgs e)
+    {
+        var due = _frameClock.Elapsed.TotalSeconds - GlassDelay;
+        GlassShape? latest = null;
+        while (_glassShapes.TryPeek(out var next) && next.Time <= due) latest = _glassShapes.Dequeue();
+        if (latest is { } shape) ApplyGlassShape(shape);
+        if (_glassShapes.Count == 0) CompositionTarget.Rendering -= OnGlassFrame;
+    }
+
+    private void ClearGlassShapes()
+    {
+        if (_glassShapes.Count > 0) CompositionTarget.Rendering -= OnGlassFrame;
+        _glassShapes.Clear();
+    }
+
+    private void ApplyGlassShape(GlassShape s)
+    {
+        if (!_gpuActive || _gpuBlur is null) return;
+        // Only the settled shape's rectangle takes the mouse, so clicks beside the island reach the
+        // windows below (see GpuBlurBackdrop.SetHitArea). While the shape moves, the whole window does:
+        // Windows clips a window to its region, and an area that lagged a frame would cut the blur off.
+        if (!s.Settled) _gpuBlur.SetHitArea(null); // before the shape grows past the old area
+        _gpuBlur.SetShape(s.X, s.Y, s.Width, s.Height, s.Radius, s.Blur, s.Opacity, s.Lens);
+        if (!s.Settled) return;
+        _gpuBlur.SetHitArea(new NativeMethods.RECT
+        {
+            Left = (int)Math.Floor(s.X) - 1,
+            Top = (int)Math.Floor(s.Y) - 1,
+            Right = (int)Math.Ceiling(s.X + s.Width) + 1,
+            Bottom = (int)Math.Ceiling(s.Y + s.Height) + 1,
+        });
     }
 
     /// <summary>Copies the screen behind the pill (plus room for the blur to spread) into the glass image.</summary>
@@ -2087,7 +2230,6 @@ public partial class MainWindow : Window
         var centre = BaseWidth / 2 * dpi.DpiScaleX * _layoutScale;
         var pad = ((BlurEffect)GlassImage.Effect).Radius + 4;
         // The lens samples outward from the edges: keep those samples inside the copy, clear of the blur's faded rim.
-        if (_lensActive) pad += LensRefractionDistance;
         var w = Math.Max(0, _width.Value);
         var h = Math.Max(0, _height.Value);
 
@@ -2124,7 +2266,7 @@ public partial class MainWindow : Window
         UpdateLensShape();
     }
 
-    // ---- Refractive lens (capture engine only)
+    // ---- Refractive lens
 
     private GlassLensEffect? _lens;
     private bool _lensActive;
@@ -2132,20 +2274,20 @@ public partial class MainWindow : Window
     private static readonly Vector DefaultLensLight = Normalized(new Vector(-0.5, -0.85)); // from the top left
     private Vector _lensLight = DefaultLensLight;
 
-    private double LensRefractionDistance => 16 * Math.Clamp(_settings.GlassRefraction, 0, 1);
+    /// <summary>How far the background shifts at the very edge: relative to the bezel, so both sizes bend alike.</summary>
+    private double LensDepth(double w, double h) => LensBezel(w, h) * 1.6 * Math.Clamp(_settings.GlassRefraction, 0, 1);
 
     // A wide band, so the whole rounded end reads as a lens (liquidglassdesign.com's straight lines
     // bending behind the panel).
     private static double LensBezel(double w, double h) => Math.Clamp(Math.Min(w, h) * 0.45, 6, 28);
 
-    // GPU lens: 4 bands plus the 1:1 middle; the outer 2 bands split into red, green and blue copies for
-    // the colour fringe, so 9 copies of each window behind the island (DWM draws them; no CPU). A little
-    // blur, at least, hides the steps between bands.
-    private const int LensBands = 4;
-    private const double LensMinBlur = 3;
+    // The GPU lens is made of rings about a pixel wide (LiquidGlassMesh); a touch of blur smooths them.
+    private const double LensMinBlur = 1.5;
     private bool _gpuLens;
 
-    /// <summary>Refractive's rim highlight (either engine), as the pill's outline: brightest towards the light.</summary>
+    private bool _gpuRim;
+
+    /// <summary>Refractive's rim highlight on the capture engine, as the pill's outline: brightest towards the light.</summary>
     private LinearGradientBrush? _lensRim;
 
     private bool LensOn => _gpuLens || _lensActive;
@@ -2155,7 +2297,19 @@ public partial class MainWindow : Window
         if (!LensOn)
         {
             if (_lensRim is not null && PillShape.Stroke == _lensRim) _themeKey = null; // ApplyTheme restores the Classic rim
+            if (_gpuRim) _themeKey = null;
+            _gpuRim = false;
             _lensRim = null;
+            return;
+        }
+        _gpuRim = _gpuLens;
+        if (_gpuRim)
+        {
+            // The compositor draws the rim with the glass (GlassLights), so moving the light doesn't redraw this window.
+            _lensRim = null;
+            PillShape.Stroke = null;
+            PillShape.StrokeThickness = 0;
+            _gpuBlur?.Light(l => l.LightFrom(new System.Numerics.Vector2((float)_lensLight.X, (float)_lensLight.Y)));
             return;
         }
         if (_lensRim is null)
@@ -2227,7 +2381,7 @@ public partial class MainWindow : Window
         _lens.Shape = new Point4D(BaseWidth / 2 - _lensBox.X, PillTop + h / 2 - _lensBox.Y, w / 2, h / 2);
         _lens.Box = new Point4D(_lensBox.Width, _lensBox.Height, r * (1 - square), r);
         // Notch mode: the top edge sits on the screen bezel, so it neither bends nor glows (factor 0).
-        _lens.Lens = new Point4D(1 / bezel, LensRefractionDistance, 1 - square, 0.18);
+        _lens.Lens = new Point4D(1 / bezel, LensDepth(w, h), 1 - square, 0.18);
         _lens.Light = new Point4D(_lensLight.X, _lensLight.Y, 0.35 + 0.9 * Math.Clamp(_settings.GlassShine, 0, 1), 1 / 1.6);
         _lens.InverseBox = new Point4D(1 / _lensBox.Width, 1 / _lensBox.Height, 0, 0);
     }
@@ -2239,6 +2393,14 @@ public partial class MainWindow : Window
         var centre = new Point(BaseWidth / 2, PillTop + Math.Max(0, _height.Value) / 2);
         var direction = e.GetPosition(Root) - centre;
         if (direction.Length > 0.5) SetLensLight(Normalized(direction));
+        if (_gpuLens) _gpuBlur?.Light(l => l.Hover(ToGlass(e.GetPosition(Root))));
+    }
+
+    /// <summary>Design units → the glass window's pixels (as UpdateGpuShape).</summary>
+    private System.Numerics.Vector2 ToGlass(Point p)
+    {
+        var dpi = VisualTreeHelper.GetDpi(this).DpiScaleX * _layoutScale;
+        return new System.Numerics.Vector2((float)((BaseWidth / 2 + (p.X - BaseWidth / 2) * Zoom) * dpi), (float)(p.Y * Zoom * dpi));
     }
 
     private void SetLensLight(Vector direction)
@@ -2399,6 +2561,13 @@ public partial class MainWindow : Window
         SetTextShadow(_useTextShadow && settled ? _textShadow : null);
     }
 
+    private void ApplyLensLook()
+    {
+        PillShape.Effect = _shadow.Opacity > 0.01 && !_gpuLens ? _shadow : null; // the lens has its own (GlassShadow)
+        // On the lens, the second activity is glass too, tinted like the pill.
+        ActivityBubbleBack.Fill = _gpuLens ? _pillBrush : SolidBubble;
+    }
+
     private void ApplyTheme()
     {
         var accent = ResolveAccent();
@@ -2493,7 +2662,7 @@ public partial class MainWindow : Window
         // Shadow
         var shadow = hc ? 0 : Math.Clamp(_settings.ShadowStrength, 0, 1) * strength;
         _shadow.Opacity = shadow;
-        PillShape.Effect = shadow > 0.01 ? _shadow : null;
+        ApplyLensLook();
 
         // Accents (High contrast: the theme's highlight colour)
         if (hc) accent = SystemColors.HighlightColor;
@@ -2612,6 +2781,9 @@ public partial class MainWindow : Window
             BuildCalendar();
         }
         _state.IsExpanded = expanded;
+        // Light runs round the glass as it opens or closes, unless animations are toned down.
+        if (changed && _gpuLens && !LowPowerMotion && (SystemParameters.ClientAreaAnimation || !_settings.FollowWindowsEffects))
+            _gpuBlur?.Light(l => l.Sweep());
         if (changed) UpdatePrivacyIndicators(); // the dot hides while expanded (the chip shows instead)
         UpdateWallpaperThumb();
         UpdateMotionPlayback();
@@ -4243,6 +4415,7 @@ public partial class MainWindow : Window
         ApplyGeometry(); // position, and move the privacy dot past it
     }
 
+    private static readonly Brush SolidBubble = FrozenBrush(Color.FromArgb(0xF0, 0x0B, 0x0B, 0x0C));
     private bool _bubbleShown;
     private bool _bubbleAfterSettle;
 
@@ -4265,6 +4438,7 @@ public partial class MainWindow : Window
     /// </summary>
     private void UpdateActivityBridge(Geometry pill, double right, double cy, double endRadius, double cx, double bubbleRadius)
     {
+        _glassNeck = null;
         var c1 = new Point(right - endRadius, cy);
         var c2 = new Point(cx, cy);
         var d = c2.X - c1.X;
@@ -4315,6 +4489,17 @@ public partial class MainWindow : Window
         fill.Freeze();
         ActivityBridge.Fill = fill;
         ActivityBridge.Opacity = Math.Clamp((maxDistance - d) / 4, 0, 1); // fades as it's about to snap
+
+        if (!_gpuLens) return;
+        // The same curve for the glass itself (LiquidGlassMesh's neck).
+        var top = new Point[13];
+        for (var i = 0; i < top.Length; i++)
+        {
+            double t = (double)i / (top.Length - 1), o = 1 - t;
+            top[i] = new Point(o * o * o * p2.X + 3 * o * o * t * h2.X + 3 * o * t * t * h4.X + t * t * t * p4.X,
+                o * o * o * p2.Y + 3 * o * o * t * h2.Y + 3 * o * t * t * h4.Y + t * t * t * p4.Y);
+        }
+        _glassNeck = (top, ActivityBridge.Opacity);
     }
 
     /// <summary>Opens the app that's playing (click on the collapsed music activity, when enabled).</summary>

@@ -37,7 +37,7 @@ public enum GlassStyle
 {
     /// <summary>Frosted blur with tint, rim and sheen (either blur engine).</summary>
     Classic,
-    /// <summary>Lens refraction at the edges, colour fringing and a pointer-following highlight (screen capture only).</summary>
+    /// <summary>Lens refraction at the edges, colour fringing and a pointer-following highlight (either engine).</summary>
     Refractive,
 }
 

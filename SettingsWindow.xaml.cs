@@ -395,8 +395,9 @@ public partial class SettingsWindow : Window
                 Slider(_materialOptions, "Tint", 0, 0.9, 0.02, () => s.GlassTint, v => s.GlassTint = v, v => v == 0 ? "None" : $"{v * 100:0}%");
                 if (s.GlassStyle == GlassStyle.Refractive)
                     Note(_materialOptions,
-                        "Refractive bends the background like a real lens near the edges, with slight colour " +
-                        "fringing and a highlight that follows the pointer. On the GPU engine it's live and costs " +
+                        "Refractive bends the background like a real lens near the edges: a crisp rim with slight colour " +
+                        "fringing around a centre as frosted as Blur says, and light that follows the pointer. " +
+                        "It dims itself where the background is bright, so text stays readable. On the GPU engine it's live and costs " +
                         "almost no CPU. With screen capture (chosen, or while a WinUI 3 app such as Apple Music is " +
                         "behind the island under Auto) it trails the background by a few frames, uses more CPU " +
                         "and hides the island from screenshots.");

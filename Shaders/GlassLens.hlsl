@@ -35,8 +35,8 @@ float4 main(float2 uv : TEXCOORD) : COLOR
     float t = saturate(dist * lens.x);
     float bend = lens.y * (1 - t) * (1 - t) * inside;
 
-    // Sample outward, so the rim shows what's just outside the edge; red bends a little more, blue less.
-    float2 off = n * bend * inv.xy;
+    // A convex edge bends light inward, so the rim mirrors what's just inside it; red bends a little more, blue less.
+    float2 off = -n * bend * inv.xy;
     float4 g = tex2D(input, uv + off);
     float red = tex2D(input, uv + off * (1 + lens.w)).r;
     float blue = tex2D(input, uv + off * (1 - lens.w)).b;

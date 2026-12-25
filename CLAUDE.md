@@ -108,6 +108,10 @@ dotnet run -c Release              # everyday use
 | `Spring.cs` | Damped spring with 240 Hz sub-steps. |
 | `TrayIcon.cs` | WinForms `NotifyIcon` (the only WinForms/Drawing user; those implicit usings are removed in the csproj). |
 | `GpuBlurBackdrop.cs` | GPU Liquid Glass engine: DWM thumbnail visuals with a DirectComposition blur and clip. |
+| `LiquidGlassMesh.cs` | The Refractive lens on the GPU engine: a mesh of thin rings drawn by DWM (see Decisions). |
+| `GlassLights.cs` | Light on that lens: the rim highlight, the glow under the pointer and the click light, animated by the compositor. |
+| `GlassShadow.cs` | The lens's shadow, which deepens over busy content. |
+| `CompositionInterop.cs`, `NativeEffect.cs` | The undocumented "interop" compositor (also a DirectComposition device); D2D effect descriptions as hand-built COM objects, so Win2D isn't needed. |
 | `GlassLensEffect.cs`, `Shaders/GlassLens.hlsl` | Refractive Liquid Glass: a `ShaderEffect` whose HLSL (an embedded resource) is compiled at runtime with `D3DCompile`. |
 | `WeatherIcons.cs`, `WheelScrolling.cs` | Vector weather icons; proportional wheel scrolling for every `ScrollViewer`. |
 | `Interop/` | P/Invoke and Core Audio COM declarations, with vtable order matching the SDK headers. |
@@ -249,7 +253,8 @@ dotnet run -c Release              # everyday use
     saves a driver instance.
   - **Source:** ADeltaX, "DWM Thumbnails. But with IDCompositionVisual".
   - **Probe:** the engine is tested in a child process first, and the result cached as
-    `GpuBlurProbe = "v4|<build>.<UBR>:ok|fail"`. Bump `v4` when the API usage changes.
+    `GpuBlurProbe = "v6|<build>.<UBR>:ok|nolens|fail"` (`nolens`: Classic works, the lens
+    doesn't, so Refractive uses the capture engine). Bump `v6` when the API usage changes.
   - **Pitfalls:**
     - Thumbnail rectangles must lie inside the host window (else `E_INVALIDARG`).
     - `DwmUpdateThumbnailProperties` doesn't affect these visuals, so a moved window gets a new
@@ -286,27 +291,59 @@ dotnet run -c Release              # everyday use
   highlight that faces the pointer (`OnLensMouseMove`, `UpdateLensRim`; top left when the pointer
   leaves). Look modelled on liquidglassdesign.com, which gives no numbers: clear rather than
   frosted, straight lines visibly bending behind the edge, a crisp rim. It runs on either engine:
-  - **GPU engine (the default under Auto): lens bands.** DirectComposition has no displacement map,
-    so `GpuBlurBackdrop.SetLensBands(4)` stacks 5 full copies of the backdrop (one thumbnail visual
-    per window per copy). Each band copy is shrunk about the pill (`ShapeLens`) and clipped to a
-    ring just inside the edge, so the rim shows what lies just outside it, most at the edge
-    ((1 - i/n)² of the reach); the top copy is 1:1. A minimum blur (`LensMinBlur`) hides the steps.
-    **Colour fringe:** the outer 2 bands are three copies each (9 copies per window in all): a colour
-    matrix keeps one channel per copy, and red reaches 18% further, blue 18% less. Red draws opaque;
-    green and blue get alpha 0 in `ColorMatrixAlphaMode.Straight`, which leaves them premultiplied
-    as they are, so normal blending *adds* them. `CompositeMode.MinBlend` was tried first and is
-    ignored here (everything is under the blur's offscreen surface). `DISLAND_LENS_CHANNELS=<bits>`
-    (Debug; 1 red, 2 green, 4 blue) shows only some channel copies.
-    The shrink never pulls a copy's own edge (the window's) inside the pill. In notch mode the copies
-    shrink towards the top edge, which stays still. Classic is a single copy with no clip or
-    transform: on screen it matched the pre-change build (0.01% of pixels off by more than 30).
+  - **GPU engine (the default under Auto): a lens mesh** (`LiquidGlassMesh`), composed by DWM from the live
+    thumbnails, so it doesn't lag and stays in screenshots. Up to 28 rings about a pixel wide, each made of
+    4 edges and 4 corners (two strips each: the next ring covers the rest); every piece is an affine map following Snell's law (index 1.5) through a convex
+    squircle bezel. The bend goes inward, so the rim mirrors what's just inside it. Each ring covers
+    everything inside it and the next is drawn on top, so there are no seams. The outer 40% of the rings are
+    three copies (red bends 10% more, blue 10% less); green and blue have alpha 0 (`Straight`), so normal
+    blending adds them. The rim samples a sharp picture and crossfades to the user's blur towards the middle.
+    `LensDepth` is relative to the bezel. In notch mode the bezel along the top sits above the window.
+    - **Tone** (per pixel, live): each point is dimmed by the brightness around it, `colour − k × colour ×
+      light`, where light is a widely blurred picture of the luminance above 0.3 (k 0.68 in the middle, 0.3 at
+      the rim). White text on the pill over a white page: contrast 1.4:1 before, 4.9:1 now (tint 10%, blur 10%).
+      White text stays readable over white without a fixed tint, and dark areas are left alone. Apple's
+      small elements flip between light and dark as a whole instead (WWDC25 session 219).
+    - **Rim gain:** the outer 18% of the bezel shows the background brighter than it is (`RimGain`), so
+      nearby colours light the edge.
+    - **Lights** (`GlassLights`): the rim highlight swings to the pointer on a spring and runs once round the
+      outline when the island opens or closes (not in Energy Saver / Battery saver, or with Windows'
+      animations off); a glow follows the pointer and spreads on a click. The compositor animates them, so
+      they don't redraw the island's layered window. `DISLAND_SNAPSHOT` doesn't show them.
+    - **Cost** (Intel UHD, prototype over a moving window, no-glass baseline of 3.2% subtracted): pill about
+      9% → 2%, open card about 9% → 7%, from covering only the glass's area (`Cover`, in 64 px steps, as each
+      change allocates surfaces) and from drawing corners as strips. For the pill, neither helps much alone.
+    - **Shadow** (`GlassShadow`, uses Settings' Shadow strength, so none at 0): the glass's outline, blurred,
+      times the detail behind it (background minus its own blur, spread out): dark over text, faint over plain
+      areas, deeper on large glass. It replaces the WPF shadow on this engine. Costs about 1–3 points of DWM
+      GPU over a moving window; working out the detail at half size saved nothing measurable.
+    - **Second activity:** the bubble is its own lens (`Lens`, 14 rings) and the neck is 28 columns of frosted
+      glass along the same curve as the WPF one. Icon and glass moved together in screen grabs of a split;
+      right after launch the glass runs ahead, because WPF is still slow then.
+    - **Clicks:** this window is `WS_EX_LAYERED | WS_EX_TRANSPARENT`, so it lets every click through and needs
+      no region (which would cut off the shadow). Classic still uses `SetHitArea`.
+    - **No displacement map:** `wuceffects.dll` (build 26300) contains `D2DDISPLACEMENTMAP.HLSL`, but
+      `CreateEffectFactory` refuses the effect ("Unsupported effect type"): its GUID isn't in the table.
+    - **The bend must be in the effect graph** (`AffineTransform2D` on a source parameter). DWM renders a
+      `CompositionVisualSurface` again for every distinct brush, and for every distinct transform of a brush
+      or visual that shows it: the same mesh built either of those ways ran the *whole desktop* at 1–3 fps.
+      So all pieces share one brush per picture. Then: 60 fps, about 1 ms per update while morphing
+      (measured before the sharp/frosted crossfade).
+    - **Interop compositor:** its DirectComposition visuals (thumbnails too) are also composition visuals,
+      but not the other way round, so the mirrored windows sit in a DirectComposition visual.
+    - **Replaced** the 4 coarse bands (9 copies of every window). Expanding and collapsing nonstop over a
+      moving window, 2 runs each: DWM GPU 20.5% → 11.5% (Intel UHD); the island's CPU was within noise.
+    - **The glass waits 50 ms while the shape animates** (`GlassDelay`, both styles): DWM shows a commit at
+      once, but the layered window only after WPF's render and readback, so the glass ran ahead of the
+      outline. Tuned on screen grabs: 33 ms still led by about a frame. The hit area waits with it.
+    - Refractive and Classic use different compositors, so a style change recreates the backdrop.
   - **Why not just the capture engine:** it was tried first and trailed the background visibly
     (reported on screen even at one copy per frame): GDI returns the last composed frame, WPF then
     renders and reads back the layered window, and DWM shows it a frame later. The DWM thumbnails
     are composed in the same frame as their windows, so the GPU lens doesn't trail (checked by
     screenshots over a moving striped window: stripes inside the pill continue the ones outside).
   - **Capture engine (Screen capture chosen, or a WinUI 3 window behind under Auto):** the lens
-    shader below, which also boosts saturation slightly. It hides the island from
+    shader below, which bends the same way and also boosts saturation slightly, but blurs evenly (no sharp rim). It hides the island from
     screenshots, costs more CPU and trails by a few frames (the setting's note says so).
   - **Settings:** separate `GlassStyle` / `GlassRefraction` properties, not a new `IslandMaterial`
     value, so older builds reading the same settings.json just ignore them.
@@ -318,8 +355,7 @@ dotnet run -c Release              # everyday use
     compiler as `fxc /T ps_2_0 /E main /O3`). Anything added must fit.
   - **Lens box:** `GlassLens` (the effect) → `GlassLensClip` (cuts off the `BlurEffect`'s spill) →
     `GlassImage`, all the size of the captured rectangle, so the shader's input is exactly the box.
-    The capture padding grows by the refraction distance, so outward samples stay clear of the
-    blur's faded rim. `UpdateLensShape` runs every frame (from `ApplyGeometry`) and per capture.
+    `UpdateLensShape` runs every frame (from `ApplyGeometry`) and per capture.
   - **Capture rate:** Classic's timer (66 ms idle, 33 ms animating) hides staleness behind the
     frost, but behind Refractive's clear, bent lines it visibly lagged. So the capture lens
     copies once per rendered frame (`CompositionTarget.Rendering`, capped at 60 fps, 30
@@ -451,6 +487,11 @@ dotnet run -c Release              # everyday use
   (`LastRunVersion` < current), automatic or manual update alike, never on a fresh install; also
   from Settings > Updates. **Every release needs an entry in `WhatsNew.Releases`** (and the "What's
   new" part of `.github/release-notes.md`). Without one, the window falls back to the latest entry.
+- **Gel flex** (`Flexed`, `StartFlex`, `StepFlex`; Liquid Glass, both styles): pressed, the island swells 2.5
+  units and stretches up to 13 after the pointer (`tanh`, so it gives less and less), thins the other way,
+  then springs back past its rest shape. Only the shape flexes, not the content. Off in Battery saver / Energy
+  Saver, with a bounce of 0, and with Windows' animations off; it doesn't stretch while a slider is dragged.
+  A press also stops hover-to-open, which used to open the island mid-press.
 - **Shape morph and hide/show:** a fourth spring, `_notch` (0 island … 1 notch, critically damped),
   drives `PillTop` and `BuildNotch(…, t)` in three phases: slide up to the edge, square the top
   corners, flare the shoulders. The GPU blur's clip is one rounded rectangle, so its top corners
@@ -550,10 +591,16 @@ What the installer contains and does:
   - Other always-on-top islands (e.g. Windhawk's) fight for z-order.
   - Spotify Canvas is unsupported.
   - Calls and airplane mode aren't implemented: airplane mode needs the `radios` capability.
-- **Not yet measured:** Refractive's CPU cost on either engine. The runs so far were taken while
-  another process used most of a core and RAM was nearly full, and swung 16–55% run to run. Run
-  `tools\bench.ps1` (3 runs each, Classic vs Refractive) on a quiet machine. The GPU lens adds only
-  5 clips and transforms per animation frame on the CPU; DWM draws 5 copies per window on the GPU.
+- **Lens mesh, checked** (build 26300, 125%, over a test pattern): collapsed, expanded, notch expanded,
+  frames of the morph, Classic unchanged, ten live style switches through Settings (no leak or error), and
+  the capture shader in a snapshot. Idle CPU 0–1% once settled
+  (a first burst of up to 50% for 2 s after launch is startup work, as before);
+  clicks beside the pill reach the app below. Not yet: display scaling other than 125%, Size ≠ 100%, other GPUs and
+  Windows builds, the `nolens` fallback, the lights in
+  notch mode, how the sweep and the spring feel by eye, and a click light on a real button.
+- **Shadow, refractive bubble and flex, checked** (build 26300, 125%, over test patterns, real pointer): all
+  three in screen grabs, clicks beside the pill, no errors. Not yet: how the flex feels by hand, the flex on
+  the expanded card, music art in the refractive bubble, mixed sizes.
 - **Music card, not yet driven with a real mouse on screen** (the PC was locked during that stage):
   scrubbing, the inline volume slider and mute, the open-app button, and the hover-thickened bar. Seen
   only in `DISLAND_SNAPSHOT`s with `DISLAND_MEDIA` / `DISLAND_SCRUB`.

@@ -1,10 +1,76 @@
-# D-Island
+<div align="center">
 
-A Dynamic Island–style overlay for Windows 10/11 (WPF, .NET 8): music, timers, quick controls,
-notifications, calendar, weather, a to-do list, notes, a file shelf and system alerts in a pill at the
-top of your screen.
+# D-Island: Dynamic Island for Windows 11 and 10
 
-Built by h7 · [ibuildrigs.com](https://ibuildrigs.com) · Licensed under the [D-Island License](LICENSE.txt)
+**A free Dynamic Island for your Windows PC: music, timers, notifications, calendar, weather and quick
+controls in a pill at the top of your screen.**
+
+[![Latest version](https://img.shields.io/github/v/release/H7gamer/d-island?label=version&color=0A84FF)](https://github.com/H7gamer/d-island/releases/latest)
+[![Windows 10 and 11](https://img.shields.io/badge/Windows-10%20%7C%2011-0A84FF)](#install)
+[![License: source-available](https://img.shields.io/badge/license-source--available-7A4DFF)](LICENSE.txt)
+[![No telemetry](https://img.shields.io/badge/telemetry-none-30D158)](PRIVACY.txt)
+
+### [⬇ Download D-Island for Windows](https://github.com/H7gamer/d-island/releases/latest)
+
+[Features](#features) · [Install](#install) · [Pages](#pages) · [Settings](#settings) · [FAQ](#faq) · [What's new](#whats-new-in-14)
+
+<img src="docs/images/dynamic-island-for-windows.png" alt="D-Island, a Dynamic Island for Windows 11 and 10, showing a running timer and the expanded music player" width="100%">
+
+</div>
+
+D-Island brings the iPhone's Dynamic Island idea to the Windows desktop. A small pill sits at the top of
+your screen and shows what's happening now: the song that's playing, a running timer, a new
+notification, a volume change. Hover over it and it opens into a card with music controls, your calendar,
+the weather, a to-do list and more. Prefer a MacBook-style notch? Switch the shape in Settings.
+
+## Features
+
+<table>
+<tr>
+<td width="50%"><img src="docs/images/music-player.png" alt="Dynamic Island music player on Windows with artwork, progress bar and playback controls"><br><b>Music player</b><br>Works with Spotify, Apple Music, browsers and any app that uses Windows' media controls. Drag to scrub, change the volume, skip tracks.</td>
+<td width="50%"><img src="docs/images/live-activities-and-alerts.png" alt="Dynamic Island live activities on Windows: music, a timer with a second bubble, a finished timer and a meeting reminder"><br><b>Live activities and alerts</b><br>Timers, stopwatch, alarms and meeting reminders with buttons. Two activities at once split into a pill and a bubble.</td>
+</tr>
+<tr>
+<td><img src="docs/images/quick-controls.png" alt="Quick controls on Windows: volume, brightness, microphone, Do Not Disturb, Wi-Fi and Bluetooth"><br><b>Quick controls</b><br>Volume and brightness sliders, mic mute, Do Not Disturb, Snip, Lock, Wi-Fi and Bluetooth.</td>
+<td><img src="docs/images/to-do-list.png" alt="To-do list inside the Dynamic Island on Windows"><br><b>To-do list and notes</b><br>Jot something down without leaving what you're doing. Everything is saved on your PC.</td>
+</tr>
+<tr>
+<td><img src="docs/images/calendar.png" alt="Calendar widget in the Dynamic Island with a month view and upcoming events"><br><b>Calendar</b><br>Month view, your next 7 days, and a Join button for Teams, Zoom, Meet and Webex. Works with Google, Outlook and iCloud links.</td>
+<td><img src="docs/images/weather.png" alt="Weather widget in the Dynamic Island with hourly and five-day forecast"><br><b>Weather</b><br>Now, the next 12 hours and 5 days. No account needed.</td>
+</tr>
+</table>
+
+**Also included:**
+
+- **Notifications** from your other apps, in the island ([one-time setup](#notifications-and-the-windows-calendar-one-time-setup)).
+- **File shelf:** drag files onto the island, and drag them out again somewhere else.
+- **System alerts:** volume, brightness, battery, Bluetooth devices, Caps Lock, copy and paste, Wi-Fi and VPN.
+- **Privacy dot** when an app is using your microphone or camera.
+- **Liquid Glass:** a live blur of whatever is behind the island, clear, frosted, tinted or refractive.
+- **Dynamic Island or notch shape,** with adjustable size, colors, fonts and motion.
+- **Wallpaper Engine** controls and matching colors.
+- **Light when idle:** about 0.2–0.9% of one CPU core ([measurements](#performance)).
+- **Private:** no account, no ads, no telemetry.
+
+## Install
+
+1. **[Download the latest release](https://github.com/H7gamer/d-island/releases/latest)**
+   (`D-Island-Setup-<version>.exe`).
+2. Run it. No admin rights are needed, and .NET is included.
+3. Hover over the pill at the top of your screen. Right-click the tray icon for **Settings…**
+
+**Requirements:** 64-bit Windows 11, or Windows 10 version 2004 (build 19041) or later.
+
+The setup installs for the current user (no admin rights needed) into
+`%LocalAppData%\Programs\D-Island`, includes .NET, and shows a short "How to use D-Island" guide
+before installing (also in the Start menu afterwards). Options: start with Windows, a desktop
+shortcut, and the one-time notifications / Windows calendar setup. Uninstall from Settings > Apps;
+it also removes the identity package and asks whether to delete your settings.
+
+**"Windows protected your PC"?** The installer isn't code-signed yet, so Microsoft Defender SmartScreen
+doesn't recognise it. Check its SHA-256 against the one on the release page, then click **More info** >
+**Run anyway**. This only happens on the first install: D-Island's own updater installs new versions
+without it. After an update, a What's New window lists the changes.
 
 > [!IMPORTANT]
 > **Official downloads are only published here, on
@@ -28,7 +94,8 @@ Thanks to everyone who reported problems and ideas on GitHub:
 (scrubbing and clicks beside the island, [#2](https://github.com/H7gamer/d-island/issues/2)) and
 [@V1i2c](https://github.com/V1i2c) (separate sizes, [#3](https://github.com/H7gamer/d-island/issues/3)).
 
-## New in 1.3
+<details>
+<summary><b>New in 1.3</b></summary>
 
 - **A better music card:** the playing app's icon on the artwork, the artist in the app's colour,
   press and drag the progress bar to scrub (the time shows in a bubble; suggested by
@@ -48,66 +115,70 @@ Thanks to everyone who reported problems and ideas on GitHub:
 - **Fixes:** the stopwatch's restart button keeps it running, the hidden island no longer blocks
   clicks where it lives, and Liquid Glass shows D-Island's own Settings window behind the island.
 
-## License and privacy
+</details>
 
-From version 1.1.0, D-Island is **source-available** under the [D-Island License](LICENSE.txt).
-You may use it (including commercially), study it, modify it and redistribute it, as long as you:
+## Using the island
 
-- **Credit the author visibly.** Show *"Based on D-Island by h7 (ibuildrigs) -
-  https://github.com/H7gamer/d-island"* in your software's About, credits or settings screen, and
-  keep the license files and the copyright notices in the source.
-- **Keep users informed and in control.** Ship an accurate privacy statement, and ask for consent
-  before collecting anything the official version doesn't.
-- **Never use it to harm or deceive.** No malware, spyware or stalkerware, no monitoring people
-  without their consent, no bypassing privacy protections, no impersonation.
-- **Don't present a modified version as official.** Use a different name and icon.
-
-Breaking these terms ends your rights under the license. Versions before 1.1.0 were released under
-the Apache License 2.0, and copies of those versions stay under it. Because of these conditions,
-the D-Island License is not an OSI-approved open-source license.
-
-[PRIVACY.txt](PRIVACY.txt) lists everything the island reads, what it sends over the internet
-(weather, your calendar links, optional Apple artwork) and what it stores. There's no telemetry.
-Open-source components keep their own licenses: [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt).
-
-D-Island is an independent project, not affiliated with Apple or Microsoft.
-
-## Contributors
-
-- **h7** ([@H7gamer](https://github.com/H7gamer)): creator and maintainer
-- **Claude** (Anthropic): AI pair programmer, who helped design and write much of the code
-
-Contributions are welcome under the [Contributor License Agreement](CLA.md); see
-[CONTRIBUTING.md](CONTRIBUTING.md). Report security problems
-privately as described in [SECURITY.md](SECURITY.md).
-
-## Install
-
-Download `D-Island-Setup-<version>.exe` from
-[Releases](https://github.com/H7gamer/d-island/releases) and run it. It installs for the current user (no admin rights needed) into
-`%LocalAppData%\Programs\D-Island`, includes .NET, and shows a short "How to use D-Island" guide
-before installing (also in the Start menu afterwards). Options: start with Windows, a desktop
-shortcut, and the one-time notifications / Windows calendar setup. Uninstall from Settings > Apps;
-it also removes the identity package and asks whether to delete your settings.
-
-**"Windows protected your PC"?** The installer isn't code-signed yet, so Microsoft Defender SmartScreen
-doesn't recognise it. Check its SHA-256 against the one on the release page, then click **More info** >
-**Run anyway**. This only happens on the first install: D-Island's own updater installs new versions
-without it. After an update, a What's New window lists the changes.
-
-To build the installer: `.\tools\build-installer.ps1` (needs Inno Setup 6:
-`winget install JRSoftware.InnoSetup --scope user`). Output: `artifacts\D-Island-Setup-<version>.exe`.
-
-## Build and run
-
-```
-dotnet build
-dotnet run
-```
+Hovering or clicking expands the island. Moving the pointer away or clicking again collapses it.
+Both delays can be changed in settings. Clicking or hovering while an alert is showing opens that
+alert's page. Alerts with buttons are the exception: hovering doesn't expand them (the pointer is on
+its way to a button), and a click elsewhere dismisses them, except a calendar reminder, which opens
+the Calendar page.
 
 Double-click the tray icon, or right-click it and choose **Settings…**, to open the settings window. Changes apply live.
 The tray menu also has **Hide island**, **Hide Windows volume flyout**, **Start with Windows** and **Exit**.
 **Ctrl+Alt+I** hides and shows the island from anywhere (change it in Settings > System). If another app already registered the same shortcut, D-Island still recognises it from raw keyboard input and says so in Settings.
+
+## Pages
+
+The expanded island has pages. Switch with the tabs (icons, or page dots; see Settings), or with the
+mouse wheel / touchpad over the island. A scroll that reaches the end of a list stops there; scroll
+again in the same direction to move to the next page.
+
+| Page | Shows |
+|---|---|
+| Home | Now playing (artwork, progress, controls) or a large clock; timer presets / the running timer |
+| Controls | Volume and brightness sliders; tiles for mic mute, Do Not Disturb, Snip, Lock, Wi-Fi and Bluetooth |
+| Notifications | Other apps' notifications, newest first. Click one to open its app, ✕ to dismiss it, or Clear all |
+| Calendar | This month's dates (today highlighted, dots on busy days; click a day to list it) and the next 7 days, with "in 12 min", "Now" and **Join** for Teams / Zoom / Meet / Webex |
+| To-Do | Quick tasks: type and press Enter to add, tick to finish, Clear completed. Saved on this PC |
+| Notes | A scratch pad that saves as you type (Copy, Clear). Click to type; Esc or a click elsewhere gives the keyboard back |
+| Shelf | Files dragged onto the island, kept until you drag them out somewhere else. The shelf stores links, not copies |
+| Weather | Now, the next 12 hours and 5 days, from Open-Meteo (free, no account), for Windows' location or a chosen city |
+| Apps | Up to 16 quick-launch apps picked from the Start menu |
+| Wallpaper | Wallpaper Engine controls (when it is running) |
+
+## What it shows
+
+Bluetooth devices that report it show their battery in the connect alert (`Connected · 80%`), and
+the music bars follow the actual sound.
+
+The idle clock can show the weather next to it: `10:58 PM | ☁ 26°`.
+
+<details>
+<summary><b>Every state and alert, and what triggers it</b></summary>
+
+| State | Kind | Trigger |
+|---|---|---|
+| Clock | persistent (lowest) | idle |
+| Media | persistent | a GSMTC session is playing |
+| Timer | persistent (highest) | a countdown is running or paused |
+| Volume / brightness OSD | transient (2 s by default) | Core Audio endpoint callback / `WmiMonitorBrightnessEvent` |
+| Charging / on battery | transient (3 s by default) | AC line status change |
+| Low (20%) / critical (10%) battery | transient (3 s by default) | crossing the threshold while discharging |
+| Timer finished | transient, 8 s, with **+1 min** and **Done** | countdown reached zero |
+| Notification | transient (5 s by default) | another app's notification (needs the one-time setup below); held back during Do Not Disturb |
+| Calendar reminder | transient, with **Snooze** and **Join** (when there's a meeting link) | 5 minutes (configurable) before a timed event |
+| Device connected / disconnected | transient | USB, Bluetooth or monitor (a `DeviceWatcher` over device containers) |
+| Mic / camera in use | transient, plus an orange (mic) or green (camera) dot beside the pill while in use | Core Audio capture sessions / Media Foundation sensor activity |
+| Caps Lock / Num Lock, Do Not Disturb | transient | Raw Input; Windows' quiet-hours state |
+| Copied / pasted | transient | clipboard listener; Ctrl+V or Shift+Insert (password managers' private copies are never shown) |
+| Stopwatch | persistent (between timer and media) | started from Home |
+| Alarm | transient, rings until stopped (max 1 min), with **Snooze** (9 min) and **Stop** | an alarm from Settings > Alarms |
+| Microphone muted, Energy Saver, Wi-Fi / VPN | transient | endpoint mute callback, PowerManager, NetworkInformation |
+| Second activity | a bubble beside the pill that splits off and merges back like a drop | two activities at once (e.g. music while a timer runs), like the iPhone's split island |
+
+</details>
 
 ## Shape and material
 
@@ -125,19 +196,6 @@ The tray menu also has **Hide island**, **Hide Windows volume flyout**, **Start 
       readable over anything.
     - **Style:** Classic is the blur; Refractive bends the background near the edges like a lens,
       with a slight colour fringe and a rim highlight that follows the pointer.
-    There are two blur engines (Settings → Material → Blur engine):
-    - **GPU** (used by Auto when available): for each window behind the island, wallpaper included,
-      Windows' window manager provides a live thumbnail as a DirectComposition visual. The island
-      stacks them in screen order, blurs them with a DirectComposition Gaussian blur and clips them
-      to its shape in a window just beneath it. Nothing is copied to the CPU, and the island's own
-      windows are never added, so it stays visible in screenshots and recordings. This relies on an
-      undocumented Windows function (`DwmpCreateSharedThumbnailVisual`, dwmapi ordinal 147), so the
-      first time it runs on each Windows build it is tested in a separate child process
-      (`DIsland.exe --probe-gpu-blur`). A failure can only crash that child process, never the
-      island. The result is cached per build, revision included, so Windows updates are re-tested.
-    - **Screen capture** (fallback): copies the screen just behind the island at 15–30 fps and blurs
-      it. This works everywhere, but it uses more CPU and hides the island from screenshots while
-      blurring.
 - **Adaptive background** (on by default): when only the desktop or wallpaper is behind the island,
   the material fades to the "opacity over desktop" level (15% by default). When any app window sits
   behind it, the chosen material is used in full. Text and icons always stay fully opaque. While
@@ -146,6 +204,25 @@ The tray menu also has **Hide island**, **Hide Windows volume flyout**, **Start 
 - **Windows' settings:** with Transparency effects off in Windows, the island turns opaque; with
   Animation effects off, it moves without bouncing (both can be ignored in Settings). High contrast is
   always followed: an opaque island with a border and accents in the theme's highlight colour.
+
+<details>
+<summary><b>How the Liquid Glass blur works</b></summary>
+
+There are two blur engines (Settings → Material → Blur engine):
+- **GPU** (used by Auto when available): for each window behind the island, wallpaper included,
+  Windows' window manager provides a live thumbnail as a DirectComposition visual. The island
+  stacks them in screen order, blurs them with a DirectComposition Gaussian blur and clips them
+  to its shape in a window just beneath it. Nothing is copied to the CPU, and the island's own
+  windows are never added, so it stays visible in screenshots and recordings. This relies on an
+  undocumented Windows function (`DwmpCreateSharedThumbnailVisual`, dwmapi ordinal 147), so the
+  first time it runs on each Windows build it is tested in a separate child process
+  (`DIsland.exe --probe-gpu-blur`). A failure can only crash that child process, never the
+  island. The result is cached per build, revision included, so Windows updates are re-tested.
+- **Screen capture** (fallback): copies the screen just behind the island at 15–30 fps and blurs
+  it. This works everywhere, but it uses more CPU and hides the island from screenshots while
+  blurring.
+
+</details>
 
 ## Media apps
 
@@ -168,6 +245,9 @@ This is opt-in, under Settings → Media → "Animated album art from Apple Musi
 Windows doesn't expose motion artwork, and Apple's official Music API doesn't give it to third-party
 apps, so this uses the same unofficial route as open-source downloaders:
 
+<details>
+<summary><b>How it works, step by step</b></summary>
+
 1. **Find the album:** the playing artist and album (or title) are looked up with Apple's public
    iTunes Search API. This works from any player, including Spotify, if the album is on Apple Music.
 2. **Get a token:** the anonymous token embedded in the music.apple.com web player (JWT `kid`
@@ -183,62 +263,12 @@ apps, so this uses the same unofficial route as open-source downloaders:
 6. **Play:** the loop plays muted in the banner and the large artwork square, only while the island is
    expanded.
 
+</details>
+
 Every result is cached in `%LocalAppData%\DIsland\MotionArt`, up to 200 MB. "No motion artwork" is
 remembered for 7 days. A typical fetch takes about 6 s and a cached album opens instantly. Only some
 albums have motion artwork. Because this relies on Apple's private web-player endpoints, it can stop
 working whenever Apple changes them. Spotify Canvas videos are not supported.
-
-## What it shows
-
-| State | Kind | Trigger |
-|---|---|---|
-| Clock | persistent (lowest) | idle |
-| Media | persistent | a GSMTC session is playing |
-| Timer | persistent (highest) | a countdown is running or paused |
-| Volume / brightness OSD | transient (2 s by default) | Core Audio endpoint callback / `WmiMonitorBrightnessEvent` |
-| Charging / on battery | transient (3 s by default) | AC line status change |
-| Low (20%) / critical (10%) battery | transient (3 s by default) | crossing the threshold while discharging |
-| Timer finished | transient, 8 s, with **+1 min** and **Done** | countdown reached zero |
-| Notification | transient (5 s by default) | another app's notification (needs the one-time setup below); held back during Do Not Disturb |
-| Calendar reminder | transient, with **Snooze** and **Join** (when there's a meeting link) | 5 minutes (configurable) before a timed event |
-| Device connected / disconnected | transient | USB, Bluetooth or monitor (a `DeviceWatcher` over device containers) |
-| Mic / camera in use | transient, plus an orange (mic) or green (camera) dot beside the pill while in use | Core Audio capture sessions / Media Foundation sensor activity |
-| Caps Lock / Num Lock, Do Not Disturb | transient | Raw Input; Windows' quiet-hours state |
-| Copied / pasted | transient | clipboard listener; Ctrl+V or Shift+Insert (password managers' private copies are never shown) |
-| Stopwatch | persistent (between timer and media) | started from Home |
-| Alarm | transient, rings until stopped (max 1 min), with **Snooze** (9 min) and **Stop** | an alarm from Settings > Alarms |
-| Microphone muted, Energy Saver, Wi-Fi / VPN | transient | endpoint mute callback, PowerManager, NetworkInformation |
-| Second activity | a bubble beside the pill that splits off and merges back like a drop | two activities at once (e.g. music while a timer runs), like the iPhone's split island |
-
-Bluetooth devices that report it show their battery in the connect alert (`Connected · 80%`), and
-the music bars follow the actual sound.
-
-The idle clock can show the weather next to it: `10:58 PM | ☁ 26°`.
-
-Hovering or clicking expands the island. Moving the pointer away or clicking again collapses it.
-Both delays can be changed in settings. Clicking or hovering while an alert is showing opens that
-alert's page. Alerts with buttons are the exception: hovering doesn't expand them (the pointer is on
-its way to a button), and a click elsewhere dismisses them, except a calendar reminder, which opens
-the Calendar page.
-
-## Pages
-
-The expanded island has pages. Switch with the tabs (icons, or page dots; see Settings), or with the
-mouse wheel / touchpad over the island. A scroll that reaches the end of a list stops there; scroll
-again in the same direction to move to the next page.
-
-| Page | Shows |
-|---|---|
-| Home | Now playing (artwork, progress, controls) or a large clock; timer presets / the running timer |
-| Controls | Volume and brightness sliders; tiles for mic mute, Do Not Disturb, Snip, Lock, Wi-Fi and Bluetooth |
-| Notifications | Other apps' notifications, newest first. Click one to open its app, ✕ to dismiss it, or Clear all |
-| Calendar | This month's dates (today highlighted, dots on busy days; click a day to list it) and the next 7 days, with "in 12 min", "Now" and **Join** for Teams / Zoom / Meet / Webex |
-| To-Do | Quick tasks: type and press Enter to add, tick to finish, Clear completed. Saved on this PC |
-| Notes | A scratch pad that saves as you type (Copy, Clear). Click to type; Esc or a click elsewhere gives the keyboard back |
-| Shelf | Files dragged onto the island, kept until you drag them out somewhere else. The shelf stores links, not copies |
-| Weather | Now, the next 12 hours and 5 days, from Open-Meteo (free, no account), for Windows' location or a chosen city |
-| Apps | Up to 16 quick-launch apps picked from the Start menu |
-| Wallpaper | Wallpaper Engine controls (when it is running) |
 
 ## Notifications and the Windows calendar (one-time setup)
 
@@ -280,6 +310,11 @@ Settings are stored in `%AppData%\DIsland\settings.json` and can be edited in th
 It has six pages (Appearance, Motion & Interaction, Music & Activities, Pages, Alerts, System), a
 search box that finds any setting (Ctrl+F), and a live preview of the island at the top. Every change
 applies at once.
+
+<img src="docs/images/settings.png" alt="D-Island settings window with a live preview, theme presets, shape and size options" width="560">
+
+<details>
+<summary><b>All settings and their defaults</b></summary>
 
 | Group | Setting | Default |
 |---|---|---|
@@ -332,10 +367,28 @@ applies at once.
 | | Hide Windows volume flyout | off (a keyboard hook takes over the volume keys) |
 | | Start with Windows | off |
 
+</details>
+
 **Reset to defaults** restores the look-and-feel settings. It leaves the volume flyout, wallpaper
 muting and startup settings alone.
 
 ## Performance
+
+Measured on the development machine (Windows 11 26200, Intel UHD, 60 Hz, Debug build, Liquid Glass
+on the GPU engine). Animating means the island expanding and collapsing nonstop; each figure is the
+average of 3 runs:
+
+| | Before optimising | After | With all features (2026-10-19) |
+|---|---|---|---|
+| Idle CPU | ~0.3–0.8% of one core | ~0.2–0.5% | ~0.2–0.9% |
+| Animating CPU | ~31.5% | ~25.5% | ~25.8% |
+| Private memory | ~150 MB | ~118 MB | ~120 MB |
+
+The .NET heap is only about 2.5 MB live. Most of the memory is graphics-driver and WPF rendering
+state.
+
+<details>
+<summary><b>How it stays light</b></summary>
 
 The island does almost no work while nothing on screen changes:
 
@@ -379,20 +432,58 @@ The island does almost no work while nothing on screen changes:
   - Artwork is decoded no larger than it is shown: 480 px for album art, 128 px for wallpaper
     previews. Animated GIF frames are composited at that size and capped at 32 MB in total.
 
-Measured on the development machine (Windows 11 26200, Intel UHD, 60 Hz, Debug build, Liquid Glass
-on the GPU engine). Animating means the island expanding and collapsing nonstop; each figure is the
-average of 3 runs:
+</details>
 
-| | Before optimising | After | With all features (2026-10-19) |
-|---|---|---|---|
-| Idle CPU | ~0.3–0.8% of one core | ~0.2–0.5% | ~0.2–0.9% |
-| Animating CPU | ~31.5% | ~25.5% | ~25.8% |
-| Private memory | ~150 MB | ~118 MB | ~120 MB |
+## FAQ
 
-The .NET heap is only about 2.5 MB live. Most of the memory is graphics-driver and WPF rendering
-state.
+### Can you get the Dynamic Island on Windows 11?
 
-## Layout
+Yes. Windows doesn't have one built in, but D-Island adds a Dynamic Island to the top of the screen on
+Windows 11 and Windows 10. [Install it](#install) and it appears right away.
+
+### Is D-Island free?
+
+Yes, it's free to download and use, including at work. The source code is public under the
+[D-Island License](LICENSE.txt), which is source-available rather than OSI-approved open source.
+
+### Does it work with Spotify and Apple Music?
+
+Yes, and with browsers, Media Player and any other app that uses Windows' media controls. See
+[Media apps](#media-apps).
+
+### Can I have a notch instead of an island?
+
+Yes. Choose **Notch** in Settings > Appearance > Style, and the island attaches to the top edge like a
+laptop notch.
+
+### Does it slow down my PC or drain the battery?
+
+It does almost nothing while the screen is still: about 0.2–0.9% of one CPU core on the development
+laptop. The **Battery saver** motion preset lowers the cost of animations too. See
+[Performance](#performance).
+
+### Why does Windows say "Windows protected your PC"?
+
+The installer isn't code-signed yet. See [Install](#install) for how to check the download and continue.
+
+### How do I hide or remove it?
+
+Press **Ctrl+Alt+I** to hide or show it. To remove it, uninstall D-Island from Windows' Settings > Apps.
+
+## Build and run
+
+D-Island is written in C# with WPF and .NET 8. You need the .NET 8 SDK.
+
+```
+dotnet build
+dotnet run
+```
+
+To build the installer: `.\tools\build-installer.ps1` (needs Inno Setup 6:
+`winget install JRSoftware.InnoSetup --scope user`). Output: `artifacts\D-Island-Setup-<version>.exe`.
+
+<details>
+<summary><b>Source code layout</b></summary>
 
 - `MainWindow.xaml(.cs)`: window styles, spring-animated pill and notch geometry, view switching, hover/click handling.
 - `SettingsWindow.xaml(.cs)`: the live settings editor: category pages, search, theme presets and the island preview; sections are generated in code.
@@ -412,3 +503,42 @@ state.
 - `Services/Hotkey.cs`, `WheelScrolling.cs`: the hide/show shortcut; proportional wheel scrolling.
 - `Services/`: also media, volume, brightness, battery, timer, the volume-key hook, settings and startup registration.
 - `Interop/`: P/Invoke and Core Audio COM definitions.
+
+</details>
+
+## License and privacy
+
+From version 1.1.0, D-Island is **source-available** under the [D-Island License](LICENSE.txt).
+You may use it (including commercially), study it, modify it and redistribute it, as long as you:
+
+- **Credit the author visibly.** Show *"Based on D-Island by h7 (ibuildrigs) -
+  https://github.com/H7gamer/d-island"* in your software's About, credits or settings screen, and
+  keep the license files and the copyright notices in the source.
+- **Keep users informed and in control.** Ship an accurate privacy statement, and ask for consent
+  before collecting anything the official version doesn't.
+- **Never use it to harm or deceive.** No malware, spyware or stalkerware, no monitoring people
+  without their consent, no bypassing privacy protections, no impersonation.
+- **Don't present a modified version as official.** Use a different name and icon.
+
+Breaking these terms ends your rights under the license. Versions before 1.1.0 were released under
+the Apache License 2.0, and copies of those versions stay under it. Because of these conditions,
+the D-Island License is not an OSI-approved open-source license.
+
+[PRIVACY.txt](PRIVACY.txt) lists everything the island reads, what it sends over the internet
+(weather, your calendar links, optional Apple artwork) and what it stores. There's no telemetry.
+Open-source components keep their own licenses: [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt).
+
+D-Island is an independent project, not affiliated with Apple or Microsoft.
+
+## Contributors
+
+- **h7** ([@H7gamer](https://github.com/H7gamer)): creator and maintainer
+- **Claude** (Anthropic): AI pair programmer, who helped design and write much of the code
+
+Contributions are welcome under the [Contributor License Agreement](CLA.md); see
+[CONTRIBUTING.md](CONTRIBUTING.md). Report security problems
+privately as described in [SECURITY.md](SECURITY.md).
+
+---
+
+Built by h7 · [ibuildrigs.com](https://ibuildrigs.com) · Licensed under the [D-Island License](LICENSE.txt)

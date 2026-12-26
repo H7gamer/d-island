@@ -23,7 +23,8 @@ dotnet run -c Release              # everyday use
 - **Files:**
   - Errors: `%AppData%\DIsland\error.log`. Settings: `%AppData%\DIsland\settings.json`. Shelf:
     `%LocalAppData%\DIsland\shelf.json`. To-do list and notes: `%LocalAppData%\DIsland\notes.json`. Motion artwork:
-    `%LocalAppData%\DIsland\MotionArt\`. Identity setup: `%LocalAppData%\DIsland\Identity\`.
+    `%LocalAppData%\DIsland\MotionArt\`. Identity setup: `%LocalAppData%\DIsland\Identity\`. Added fonts:
+    `%LocalAppData%\DIsland\Fonts\`.
   - Don't overwrite a user's settings in tests without a backup.
 - **Debug-only hooks.** These are compiled with `#if DEBUG`. Set one as an environment variable
   before starting the exe:
@@ -41,6 +42,7 @@ dotnet run -c Release              # everyday use
     - `DISLAND_ICS=<url>` uses that iCal link for the run, in memory only.
     - `DISLAND_ENERGYSAVER=1` forces the island's Energy Saver mode.
     - `DISLAND_WINFX=notransparency,noanimation,highcontrast` fakes those Windows settings.
+    - `DISLAND_TILES_ON=1` shows the Mic and Do Not Disturb tiles as on.
     - `DISLAND_ALERT=timer|alarm|calendar|join` shows that alert after 2 s (the alarm silently; `join`
       is a reminder with a meeting link, which opens example.com if clicked).
     - `DISLAND_MEDIA=<app id>|<art png>` fakes a track playing in that app (`Spotify.exe`, or an
@@ -111,6 +113,7 @@ dotnet run -c Release              # everyday use
 | `LiquidGlassMesh.cs` | The Refractive lens on the GPU engine: a mesh of thin rings drawn by DWM (see Decisions). |
 | `GlassLights.cs` | Light on that lens: the rim highlight, the glow under the pointer and the click light, animated by the compositor. |
 | `GlassShadow.cs` | The lens's shadow, which deepens over busy content. |
+| `ButtonLooks.cs` | Fill and rim of the button styles, shared by the island and the Settings preview. |
 | `CompositionInterop.cs`, `NativeEffect.cs` | The undocumented "interop" compositor (also a DirectComposition device); D2D effect descriptions as hand-built COM objects, so Win2D isn't needed. |
 | `GlassLensEffect.cs`, `Shaders/GlassLens.hlsl` | Refractive Liquid Glass: a `ShaderEffect` whose HLSL (an embedded resource) is compiled at runtime with `D3DCompile`. |
 | `WeatherIcons.cs`, `WheelScrolling.cs` | Vector weather icons; proportional wheel scrolling for every `ScrollViewer`. |
@@ -118,6 +121,10 @@ dotnet run -c Release              # everyday use
 | `Services/AppSettings.cs` | All settings, enums, `ResetToDefaults` and the migrations in `Load()`. |
 | `Services/MediaService.cs` | GSMTC: picks the playing session, splits Apple Music's "Artist — Album", timeline, seeking and accents. |
 | `Services/MotionArtworkService.cs` | Apple Music motion artwork (opt-in, unofficial): lookup, token, HLS download, transcode and cache. |
+| `Services/MotionPlayer.cs` | Plays motion artwork from a file of JPEG frames, converted once from the MP4 (see Decisions). |
+| `Services/SafeFile.cs` | Saves a file whole or not at all (flushed to disk, then swapped in). Use it for anything of the user's: killed mid-save, plain `WriteAllText` emptied the settings in 25 of 73 tries, this in none. |
+| `Services/MemorySaver.cs` | Software drawing and handing unused memory back (see "Memory under 80 MB"). |
+| `Services/FontLibrary.cs` | Font files the user added for D-Island alone, and `Get(name)` for any font. |
 | `Services/Artwork.cs`, `ColorTools.cs` | Image/GIF decoding at capped sizes; accent color extraction. |
 | `Services/WallpaperEngineService.cs` | Wallpaper Engine detection, `-control` commands, theme, and exit/file watching. |
 | `Services/WindowEventWatcher.cs` | Debounced (30 ms) WinEvent hooks. They drive the GPU blur sync, background detection, the capture fallback for windows the GPU engine can't mirror and keeping the island on top; this process's own windows are hooked separately. |
@@ -136,6 +143,7 @@ dotnet run -c Release              # everyday use
 | `Services/NotificationService.cs` | Other apps' notifications (`UserNotificationListener`); needs identity. |
 | `Services/CalendarService.cs` | iCal links (Ical.Net) and the Windows `AppointmentStore`, plus reminders. |
 | `Services/PackageIdentity.cs`, `Identity/` | Identity check, the sparse package manifest and its setup script. |
+| `Services/CopilotKey.cs` | The Copilot key opens the Apps page (keyboard hook on its own thread; see Decisions). |
 | `Services/Hotkey.cs` | `RegisterHotKey` wrapper (default Ctrl+Alt+I hides/shows the island). |
 | Other services | Volume (plus the static `MicMuted`), Brightness (WMI; static `Read` / `Set`), Battery, VolumeKeyHook, StartupManager (HKCU Run value `DIsland`). |
 | `Services/NotesService.cs` | To-do list and notes (`notes.json`); the pages and typing are in `MainWindow`. |
@@ -201,9 +209,9 @@ dotnet run -c Release              # everyday use
   opens the Calendar page. Snoozes live in memory only, so the updater waits while one is pending.
 - **Controls page** (`ControlsPage`, after Home; `ControlsEnabled`, on by default): volume and
   brightness sliders (`AttachDragSlider`), then tiles for Mic, Do Not Disturb, Snip, Lock, Wi-Fi and
-  Bluetooth. **Tiles are solid** (`Tile` / `TileButton` styles, `TileBrush` #EB1F1F21), never glass on
-  glass; the To-Do input and Notes field use the same style. An active tile fills with its colour
-  (`SetTileActive`). Brightness shows only when WMI can read it; sets go through one worker that
+  Bluetooth. **Tiles are solid by default** (`TileButton` / `ControlTile` styles; see Button styles
+  under Decisions); the To-Do input and Notes field are always solid (`Tile`, #EB1F1F21). An active tile fills with its colour,
+  or is glass in it (`SetTileActive`). Brightness shows only when WMI can read it; sets go through one worker that
   always applies the latest pending level (WMI calls take ~100 ms), and the brightness OSD stays quiet
   while dragging and for 1.5 s after a set. The Mic tile mutes the default communications microphone
   (opened per click). Do Not Disturb is read-only (WNF), so its tile opens Windows' notification
@@ -304,6 +312,11 @@ dotnet run -c Release              # everyday use
       the rim). White text on the pill over a white page: contrast 1.4:1 before, 4.9:1 now (tint 10%, blur 10%).
       White text stays readable over white without a fixed tint, and dark areas are left alone. Apple's
       small elements flip between light and dark as a whole instead (WWDC25 session 219).
+      **That picture is blurred by at least 36 px** (`ToneSpread`): at 8 px, big bright shapes (a headline, a
+      logo) each got a dark, sooty patch in the middle, while the glass around them stayed bright. Wider, a
+      shape keeps its colour. On the card over a white page of text, white text has 5.5:1 on average (6.1:1
+      before) and 4.3:1 over the brightest 5% (4.5:1); on the pill, 4.3:1 along the text line (4.6:1) and 3.7:1
+      just below it (5.1:1). DWM GPU over a moving window is no higher.
     - **Rim gain:** the outer 18% of the bezel shows the background brighter than it is (`RimGain`), so
       nearby colours light the edge.
     - **Lights** (`GlassLights`): the rim highlight swings to the pointer on a spring and runs once round the
@@ -363,7 +376,19 @@ dotnet run -c Release              # everyday use
     doesn't redraw the window each frame. That still leaves a few frames of lag (see above).
   - **Notch:** the top-edge factor squashes the upper half towards the centre line, so the edge on
     the screen bezel neither bends nor glows; the `dist >= 0` mask keeps the shoulders plain.
-- **Keep WPF on the GPU:** software rendering saved ~38 MB but used ~58% more CPU while animating.
+- **Memory under 80 MB** (`MemorySaver`, `LowMemory`, on by default; Settings > System > Use less memory). WPF's
+  Direct3D session makes Intel's driver reserve ~100 MB in this process, so the CPU draws the island's own content;
+  DWM draws the glass on the GPU either way. This replaces the earlier "keep WPF on the GPU".
+  - **Set it before the first window:** once loaded, the driver's memory stays until the app exits.
+  - **Cost** (AC): opening and closing nonstop 29% → 49% of a core, page flips 32% → 64%, at the same ~31 fps and frame gaps.
+  - **Handing memory back** (`SaveMemorySoon`): 3 s after the island has settled, open or closed, at most every 20 s.
+    It frees ~20 MB after start-up and takes 30–60 ms (93 at worst), so only at rest.
+  - **The capture engine still uses the GPU:** its WPF blur and lens took 89% of a core in software, 32% on the GPU. So
+    a WinUI 3 window behind the island under Auto, or Screen capture, loads the driver, and it stays until a restart.
+    Over our own windows, which are nearly still, it stays in software (6.6% of a core), and an unchanged copy isn't drawn again.
+  - **Shadows per element** (`SetTextShadow`, `_shadowed`): one shadow on a whole view is blurred again whenever a bar or
+    the progress moves (open with music: 24% of a core in software); shadowing its children separately avoids that.
+  - **Measure private bytes,** not only Task Manager's private working set, which Windows trims when RAM is short.
 - **Tiered PGO is off** (csproj). It re-JITs for ~0.6 s of CPU after each launch and made animation
   no faster (35.4% vs 30.9%). Turning tiered compilation off entirely saves more CPU but delays the
   first frame by ~200 ms. ReadyToRun didn't help.
@@ -455,8 +480,14 @@ dotnet run -c Release              # everyday use
   - **Lookup:** iTunes Search API. **Token:** music.apple.com `/us/browse` → `/assets/index*.js` →
     a JWT (`kid=WebPlayKid`).
   - **Catalog:** `amp-api.music.apple.com/v1/catalog/{cc}/albums/{id}?extend=editorialVideo`.
-  - **Download:** the smallest H.264 variant ≥480 px. It's fragmented MP4, which `MediaElement`
-    won't play, so it's transcoded once to MP4 at 15 fps (15 fps ≈17% CPU expanded, 24 fps ≈27%).
+  - **Download:** the smallest H.264 variant ≥480 px, transcoded once from fragmented MP4 to MP4 at 15 fps.
+  - **Playback** (`MotionPlayer`): `MediaElement` cost ~100 MB (Windows Media Player and the driver), and Windows' H.264
+    decoder alone holds 21 MB, whatever the output format or thread count. So the first time, the video is converted to
+    `<id>.mp4.frames` next to it: per frame, the banner's strip and a 160 px square as JPEGs (4.9 MB for a 2.3 MB
+    video). Meanwhile the still cover shows. Playing it: 77–80 MB, 21–28% of a core.
+    The banner's fade and opacity are applied to the pixels, so keep `BannerFade` in step with `ArtBanner` in the XAML.
+  - **Pitfall:** after its first frame the decoder switches to a padded layout (486×486 → 496×512), announced only by a
+    `ReadSample` flag; with the old stride the picture comes out sheared.
   - **May break whenever Apple changes the web player.**
 - **License:** from 1.1.0, the custom, source-available D-Island License 1.0 (not OSI-approved).
   - **Terms:** visible credit ("Based on D-Island by h7 (ibuildrigs) - https://github.com/H7gamer/d-island"),
@@ -487,6 +518,25 @@ dotnet run -c Release              # everyday use
   (`LastRunVersion` < current), automatic or manual update alike, never on a fresh install; also
   from Settings > Updates. **Every release needs an entry in `WhatsNew.Releases`** (and the "What's
   new" part of `.github/release-notes.md`). Without one, the window falls back to the latest entry.
+- **Button styles** (`ButtonStyle`, `ButtonRoundness`, `StyleIconButtons`; Settings > Appearance > Buttons):
+  Solid (default), Liquid Glass, Accent, Outline, Minimal. `ApplyButtonLook` puts the brushes and corners into the
+  window's resources, which the templates read with `DynamicResource`. The island has its own `ChipButton`;
+  the one in `App.xaml` is for Settings. High contrast always uses Solid, with a white rim. Presets don't touch them.
+  - **Real lenses** under the glass buttons only with the Refractive GPU lens (`LiquidGlassMesh.SetButtons`, 8 rings
+    each, at most 16). `UpdateButtonGlass` places them 80 ms after the last layout change, and only while nothing
+    moves; they fade out for page slides and size changes, because DWM would show them ahead of WPF. The
+    drawn fill and rim stay all along. Without lenses the drawn fill is smoked: nothing frosts what's behind it. Buttons in scrolling lists, and ones filled with their own colour, get none.
+  - **Frost:** a button blurs at least `ButtonFrost` (9), whatever the island's blur. With the island's 10%
+    blur alone, text behind the island competed with the labels.
+  - **Tiles that are on** (`GlassActiveTiles`, off by default): filled with their colour, or glass stained with it
+    (`ButtonLook.Stained`), whatever the button style. `_activeTiles` holds them; with a style other than Glass
+    they're the only lenses. White text needs the stain deep, more so without a lens.
+  - **Cost** (Controls page, moving window, 2 runs each): DWM GPU 11.3% solid, 10.5% glass, so within noise; settled CPU
+    the same; memory +12 MB; making the lenses is a one-time cost.
+- **Fonts** (`FontFamily`, `ClockFontFamily`, `TextWeight`): the clock font covers the clock, timers and
+  stopwatch. Always make families with `FontLibrary.Get`. Add font copies files to a new folder per family (WPF
+  remembers a folder's fonts, so adding a weight later moves the family to a fresh one); a folder still in use
+  is marked `.removed` and deleted at the next start, never at once: WPF reads font tables late, and text drawn with a deleted font throws. Titles use `{DynamicResource Strong}` / `StrongWeight`.
 - **Gel flex** (`Flexed`, `StartFlex`, `StepFlex`; Liquid Glass, both styles): pressed, the island swells 2.5
   units and stretches up to 13 after the pointer (`tanh`, so it gives less and less), thins the other way,
   then springs back past its rest shape. Only the shape flexes, not the content. Off in Battery saver / Energy
@@ -509,6 +559,24 @@ dotnet run -c Release              # everyday use
   off. Clicks on these pages are marked handled so they don't collapse the island. Data:
   `NotesService`, `%LocalAppData%\DIsland\notes.json`, written through a temporary file;
   typing is saved after 500 ms.
+- **Copilot key** (`CopilotKey`, `CopilotKeyAction`, Windows' own action by default; Settings > System): opens one chosen app
+  (`CopilotKeyApp`; the Apps page if it's missing), or the Apps page with the keyboard on it (`OnCopilotKey`, `OnAppsKeyDown`: arrows, first letter, Enter, Esc). A hidden island hides again afterwards.
+  - The key sends Win+Shift+F23, which Windows registers for itself (`RegisterHotKey` fails with 1409), so a low-level hook
+    swallows F23. It has its own thread, so the UI can't delay typing.
+  - **Relay:** the hook sends Win+Shift+F24, registered by us. Owning the shortcut is what lets `SetForegroundWindow` succeed.
+  - **Pitfall:** Windows doesn't call a process's low-level hooks while that process is in front *and* reads raw input. So
+    `KeyboardWatcher.Suspended` stops raw input while one of our windows is in front. Caps Lock and paste alerts pause
+    then, also after closing Settings, when Windows leaves this process in front until another app is clicked.
+  - **Focus:** the window is `Focusable="False"`, so `AppsPage` takes the keyboard.
+  - With an elevated app in front, the hook isn't called, and Windows gets the key.
+  - Checked with simulated keys only (build 26300), not yet with a real Copilot key.
+- **New enum settings need `[JsonConverter(typeof(JsonStringEnumConverter))]`,** like the others. One value that can't be read
+  makes `Load()` fall back to defaults for *everything*; it now keeps the old file as `settings.json.unreadable`.
+- **`DispatcherTimer.Interval` throws above about 25 days** (Int32 milliseconds): cap long waits and look again.
+- **`AppSettings.Repair`** fixes values that would keep the island or Settings from opening (nulls, a bad colour): extend it with
+  every new string, list or number that isn't limited where it's used.
+- **Never stress-test several copies at once:** four with the GPU glass, with about 1 GB of RAM free, crashed Windows' compositor
+  (`dwm.exe`, 0x8000ffff in `dwmcore.dll`; its memory went 618 -> 1158 MB). One copy at a time stayed under 370 MB.
 - **Hide shortcut when another app owns it:** `RegisterHotKey` is first come, first served. On
   failure the same combination is matched from raw input (`KeyboardWatcher.Shortcut`). When
   another app has the hotkey, Windows swallows the key-down entirely, and raw input sees only the
@@ -534,8 +602,8 @@ dotnet run -c Release              # everyday use
 | Idle, collapsed | ~0.2–0.9% of one core |
 | Continuous expand/collapse | ~25.5% on AC; ~31% on battery (optimised build: ~31%, ~26% in Energy Saver mode) |
 | Expanded, static | ~3.7% |
-| Expanded with motion artwork | ~17% |
-| Private memory | ~120 MB; the managed heap is ~2.5 MB, and the rest is driver and WPF state |
+| Expanded with motion artwork | 21–28% (drawn by the CPU) |
+| Private memory (Release) | ~70–77 MB at rest, 75–82 open with music, 77–80 with motion artwork, 83 with Settings open; without "Use less memory" 107–190 |
 | Startup CPU (first 8 s, Release) | ~5.1 s, of which ~0.6 s is reading existing notifications |
 
 ## Installer
@@ -601,6 +669,9 @@ What the installer contains and does:
 - **Shadow, refractive bubble and flex, checked** (build 26300, 125%, over test patterns, real pointer): all
   three in screen grabs, clicks beside the pill, no errors. Not yet: how the flex feels by hand, the flex on
   the expanded card, music art in the refractive bubble, mixed sizes.
+- **Button styles and fonts, checked** (build 26300, 125%): all five styles on Controls, glass on Home, an alert and
+  Notifications, page changes, and adding (with a file that isn't a font), choosing and removing a font through the
+  real windows. Not yet: very wide fonts in the fixed-width alerts, `.ttc` files, Size ≠ 100%.
 - **Music card, not yet driven with a real mouse on screen** (the PC was locked during that stage):
   scrubbing, the inline volume slider and mute, the open-app button, and the hover-thickened bar. Seen
   only in `DISLAND_SNAPSHOT`s with `DISLAND_MEDIA` / `DISLAND_SCRUB`.
@@ -652,6 +723,9 @@ What the installer contains and does:
   text-heavy pages). 6. Progress-bar styles. 7. Settings rebuild: category pages, search, a live
   island preview pinned at the top, theme presets, accent swatches. 8. A gooey merge when the
   second-activity bubble splits off.
+- **Low memory mode, checked** (build 26300, 125%, Intel UHD): looks compared in snapshots with it on and off, Settings
+  behind the island, short stress runs. Not yet: other GPUs, Size above 100% (more pixels for the CPU to
+  draw), switching the option while running, motion artwork downloaded by the app itself, by eye.
 - **Possible next steps:**
   - Render the island with DirectComposition instead of a WPF layered window, to remove the
     per-frame readback.

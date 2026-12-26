@@ -80,7 +80,24 @@ without it. After an update, a What's New window lists the changes.
 > D-Island can read notifications and the clipboard, so a tampered copy could be dangerous: if you
 > install one, you do so at your own risk. See [NOTICE.txt](NOTICE.txt).
 
-## What's new in 1.4
+## What's new in 1.5
+
+- **New Liquid Glass engine:** the Refractive style bends what's behind the island like a real lens, live on
+  the GPU, with light that follows the pointer and a soft give when you press.
+- **Button styles and fonts:** Solid, Liquid Glass, Accent, Outline or Minimal buttons, and any font, installed
+  or added from a file.
+- **Copilot key:** let it open the island's Apps page, or one app you choose (Settings > System).
+- **Less memory:** usually under 85 MB, down from 107–190 MB.
+- **Fixes** for the calendar, alarms, shelf and motion artwork, and safer saving of settings and notes.
+
+Thanks to everyone who reported problems and ideas on GitHub:
+[@HogdumerXD](https://github.com/HogdumerXD) (notification setup on Windows 10,
+[#1](https://github.com/H7gamer/d-island/issues/1)), [@Abdul518-web](https://github.com/Abdul518-web)
+(scrubbing and clicks beside the island, [#2](https://github.com/H7gamer/d-island/issues/2)) and
+[@V1i2c](https://github.com/V1i2c) (separate sizes, [#3](https://github.com/H7gamer/d-island/issues/3)).
+
+<details>
+<summary><b>New in 1.4</b></summary>
 
 - **Two sizes:** size the island you always see and the card that opens on hover separately
   (Settings > Appearance > Style > Collapsed size and Expanded size). Your current Size carries over
@@ -88,11 +105,7 @@ without it. After an update, a What's New window lists the changes.
 - **1.4.1:** when the island closes with two activities running, the bubble waits for it instead of
   flashing up large over the card.
 
-Thanks to everyone who reported problems and ideas on GitHub:
-[@HogdumerXD](https://github.com/HogdumerXD) (notification setup on Windows 10,
-[#1](https://github.com/H7gamer/d-island/issues/1)), [@Abdul518-web](https://github.com/Abdul518-web)
-(scrubbing and clicks beside the island, [#2](https://github.com/H7gamer/d-island/issues/2)) and
-[@V1i2c](https://github.com/V1i2c) (separate sizes, [#3](https://github.com/H7gamer/d-island/issues/3)).
+</details>
 
 <details>
 <summary><b>New in 1.3</b></summary>
@@ -364,6 +377,7 @@ applies at once.
 | | Volume/brightness / battery and device durations | 2 s / 3 s |
 | Position | Top offset | 0 px |
 | System | Hide / show shortcut | Ctrl+Alt+I |
+| | Copilot key: Windows decides / Apps page / Open an app | Windows decides |
 | | Hide Windows volume flyout | off (a keyboard hook takes over the volume keys) |
 | | Start with Windows | off |
 
@@ -382,10 +396,14 @@ average of 3 runs:
 |---|---|---|---|
 | Idle CPU | ~0.3–0.8% of one core | ~0.2–0.5% | ~0.2–0.9% |
 | Animating CPU | ~31.5% | ~25.5% | ~25.8% |
-| Private memory | ~150 MB | ~118 MB | ~120 MB |
 
-The .NET heap is only about 2.5 MB live. Most of the memory is graphics-driver and WPF rendering
-state.
+**Use less memory** (new in 1.5, on by default; Settings > System) draws the island's own content without the
+graphics driver, which takes about 100 MB. Release build:
+
+| | On | Off |
+|---|---|---|
+| Private memory | ~70–83 MB | ~107–190 MB |
+| Animating CPU | ~49% of one core | ~29% |
 
 <details>
 <summary><b>How it stays light</b></summary>
@@ -424,8 +442,8 @@ The island does almost no work while nothing on screen changes:
     views animate. Re-blurring it every frame measured about a third of the animation cost.
   - **Frame caps:** island animations are capped at 60 fps (it matters on 120/144 Hz displays) and
     the equalizer runs at 30 fps.
-  - **GPU rendering kept:** software rendering saved about 38 MB of memory but used about 58% more
-    CPU while animating.
+  - **Glass on the GPU:** Windows draws the Liquid Glass on the GPU either way; Use less memory only moves the
+    text and buttons to the CPU.
 - **Memory:**
   - The GPU blur uses DirectComposition without a Direct3D device, which avoids a second
     graphics-driver instance.

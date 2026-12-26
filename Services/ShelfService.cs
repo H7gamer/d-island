@@ -56,10 +56,10 @@ public sealed class ShelfService
         if (_items.RemoveAll(p => string.Equals(p, path, StringComparison.OrdinalIgnoreCase)) > 0) Save();
     }
 
-    /// <summary>Drops items whose file or folder no longer exists (moved out, deleted).</summary>
+    /// <summary>Drops items whose file or folder no longer exists (moved out, deleted), but not those on a drive that's unplugged.</summary>
     public void RemoveMissing()
     {
-        if (_items.RemoveAll(p => !File.Exists(p) && !Directory.Exists(p)) > 0) Save();
+        if (_items.RemoveAll(p => !File.Exists(p) && !Directory.Exists(p) && Directory.Exists(Path.GetPathRoot(p))) > 0) Save();
     }
 
     public void Clear()
@@ -74,7 +74,7 @@ public sealed class ShelfService
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
-            File.WriteAllText(FilePath, JsonSerializer.Serialize(_items));
+            SafeFile.WriteAllText(FilePath, JsonSerializer.Serialize(_items));
         }
         catch (Exception)
         {

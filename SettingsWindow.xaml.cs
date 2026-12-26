@@ -33,7 +33,17 @@ public partial class SettingsWindow : Window
         ("Segoe UI", "Segoe UI"),
         ("Bahnschrift", "Bahnschrift"),
         ("Cascadia Mono", "Cascadia Mono"),
+        ("Georgia", "Georgia"),
     };
+
+    /// <summary>Every installed font that has letters, by name.</summary>
+    private static readonly Lazy<string[]> InstalledFonts = new(() =>
+    {
+        string[] symbols = { "Icons", "MDL2", "Wingdings", "Webdings", "Symbol", "Marlett", "Emoji", "Specialty" };
+        return System.Windows.Media.Fonts.SystemFontFamilies.Select(f => f.Source)
+            .Where(name => !symbols.Any(s => name.Contains(s, StringComparison.OrdinalIgnoreCase)))
+            .Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(name => name, StringComparer.CurrentCultureIgnoreCase).ToArray();
+    });
 
     private readonly AppSettings _settings;
     private readonly DispatcherTimer _saveTimer = new() { Interval = TimeSpan.FromMilliseconds(400) };
@@ -135,8 +145,35 @@ public partial class SettingsWindow : Window
         CustomColorRow(colors);
         Slider(colors, "Background tint", 0, 0.5, 0.02, () => s.BackgroundTint, v => s.BackgroundTint = v, v => v == 0 ? "Off" : $"{v * 100:0}%");
 
+        var buttons = Section("BUTTONS");
+        Choice(buttons, "Style", new[]
+        {
+            (ButtonStyle.Solid, "Solid"),
+            (ButtonStyle.Glass, "Liquid Glass"),
+            (ButtonStyle.Accent, "Accent"),
+            (ButtonStyle.Outline, "Outline"),
+            (ButtonStyle.Minimal, "Minimal"),
+        }, () => s.ButtonStyle, v => s.ButtonStyle = v);
+        Slider(buttons, "Corners", 0, 1.5, 0.05, () => s.ButtonRoundness, v => s.ButtonRoundness = v,
+            v => v == 0 ? "Square" : $"{v * 100:0}%");
+        Check(buttons, "Also style the media, timer and wallpaper buttons", () => s.StyleIconButtons, v => s.StyleIconButtons = v);
+        Check(buttons, "Liquid Glass for tiles that are switched on", () => s.GlassActiveTiles, v => s.GlassActiveTiles = v);
+        Note(buttons, "Liquid Glass buttons are real lenses that light up under the pointer when the island itself is " +
+                      "Liquid Glass in the Refractive style on the GPU engine; otherwise the glass is drawn. Tiles that are " +
+                      "on (a muted mic, Do Not Disturb) can be glass in their own colour with any button style. Solid is the easiest to read. High contrast always uses solid buttons.");
+
         var text = Section("TEXT & CLOCK");
-        Choice(text, "Font", Fonts.Select(f => (f.Family, f.Label)).ToArray(), () => s.FontFamily, v => s.FontFamily = v);
+        FontRow(text, "Font", null, () => s.FontFamily, v => s.FontFamily = v);
+        FontRow(text, "Clock and timers", "Same as text", () => s.ClockFontFamily, v => s.ClockFontFamily = v);
+        Choice(text, "Weight", new[]
+        {
+            (TextWeight.Regular, "Regular"),
+            (TextWeight.Medium, "Medium"),
+            (TextWeight.SemiBold, "Semibold"),
+            (TextWeight.Bold, "Bold"),
+        }, () => s.TextWeight, v => s.TextWeight = v);
+        Note(text, "Add font copies a font file into D-Island's own folder; it isn't installed in Windows. Choose a " +
+                   "family's regular and bold files together to get its real bold.");
         Choice(text, "Clock", new[]
         {
             (ClockFormat.System, "System"),
@@ -277,6 +314,15 @@ public partial class SettingsWindow : Window
         Category("System", "");
         var system = Section("SYSTEM");
         HotkeyRow(system);
+        Choice(system, "Copilot key", new[]
+        {
+            (CopilotKeyAction.Windows, "Windows decides"),
+            (CopilotKeyAction.AppsPage, "Apps page"),
+            (CopilotKeyAction.App, "Open an app"),
+        }, () => s.CopilotKey, v => s.CopilotKey = v, rebuild: BuildCopilotKey);
+        _copilotPanel = new StackPanel { Margin = new Thickness(150, 0, 0, 4) };
+        system.Children.Add(_copilotPanel);
+        BuildCopilotKey();
         Check(system, "Hide the Windows volume flyout", () => s.HideVolumeFlyout, v => s.HideVolumeFlyout = v);
         var startup = new CheckBox { Content = "Start with Windows", IsChecked = StartupManager.IsEnabled };
         startup.Click += (_, _) =>
@@ -286,6 +332,9 @@ public partial class SettingsWindow : Window
             startup.IsChecked = StartupManager.IsEnabled;
         };
         system.Children.Add(startup);
+        Check(system, "Use less memory", () => s.LowMemory, v => s.LowMemory = v);
+        Note(system, "Draws the island without the graphics driver, which takes about 100 MB. Animations use a little more " +
+            "processor time. Turning it on takes full effect the next time D-Island starts.");
 
         var updates = Section("UPDATES");
         UpdateControls(updates);
@@ -516,6 +565,7 @@ public partial class SettingsWindow : Window
                 var time = new TextBox { Text = alarm.Time, Width = 64, ToolTip = "24-hour time, e.g. 07:30" };
                 time.LostFocus += (_, _) =>
                 {
+                    if (time.Text.Trim() == alarm.Time) return; // just passing through doesn't switch it on
                     if (TimeSpan.TryParse(time.Text.Trim(), out var t) && t >= TimeSpan.Zero && t < TimeSpan.FromDays(1))
                     {
                         alarm.Time = $"{t.Hours:00}:{t.Minutes:00}";
@@ -858,13 +908,64 @@ public partial class SettingsWindow : Window
         {
             add.Visibility = Visibility.Collapsed;
             picker.Visibility = Visibility.Visible;
-            await BuildPickerAsync(picker);
+            await BuildPickerAsync(picker, _settings.QuickApps.Contains, id => EditQuickApps(list => list.Add(id)));
         };
         _quickAppsPanel.Children.Add(add);
         _quickAppsPanel.Children.Add(picker);
     }
 
-    private async Task BuildPickerAsync(StackPanel picker)
+    private StackPanel? _copilotPanel;
+
+    /// <summary>Under the Copilot key's choice: how the Apps page works, or the chosen app and its picker.</summary>
+    private void BuildCopilotKey()
+    {
+        if (_copilotPanel is not { } panel) return;
+        panel.Children.Clear();
+        const string keeps = " While an app running as administrator is in front, Windows keeps the key.";
+        if (_settings.CopilotKey == CopilotKeyAction.Windows) return;
+        if (_settings.CopilotKey == CopilotKeyAction.AppsPage)
+        {
+            Note(panel, "Pick an app with the arrow keys or its first letter, and press Enter to open it. Esc, or the Copilot " +
+                "key again, closes the island." + keeps);
+            return;
+        }
+
+        var name = _settings.CopilotKeyApp is { Length: > 0 } id ? QuickAppsService.GetName(id) : null;
+        var row = new DockPanel { Margin = new Thickness(0, 2, 0, 2) };
+        var change = new Button { Style = (Style)FindResource("ChipButton"), Content = name is null ? "Choose app…" : "Change…" };
+        DockPanel.SetDock(change, Dock.Right);
+        row.Children.Add(change);
+        if (name is not null)
+        {
+            var icon = new Image { Source = QuickAppsService.GetIcon(_settings.CopilotKeyApp!, 32), Width = 20, Height = 20, Margin = new Thickness(0, 0, 10, 0) };
+            DockPanel.SetDock(icon, Dock.Left);
+            row.Children.Add(icon);
+        }
+        row.Children.Add(new TextBlock
+        {
+            Text = name ?? (string.IsNullOrEmpty(_settings.CopilotKeyApp) ? "No app chosen yet" : "The chosen app isn't installed"),
+            VerticalAlignment = VerticalAlignment.Center,
+            TextTrimming = TextTrimming.CharacterEllipsis,
+        });
+        panel.Children.Add(row);
+
+        var picker = new StackPanel { Visibility = Visibility.Collapsed, Margin = new Thickness(0, 6, 0, 0) };
+        change.Click += async (_, _) =>
+        {
+            change.Visibility = Visibility.Collapsed;
+            picker.Visibility = Visibility.Visible;
+            await BuildPickerAsync(picker, app => app == _settings.CopilotKeyApp, app =>
+            {
+                Update(() => _settings.CopilotKeyApp = app);
+                BuildCopilotKey();
+            });
+        };
+        panel.Children.Add(picker);
+        Note(panel, (name is null ? "Until you choose one, the key opens the Apps page." : "The key opens this app from anywhere.") + keeps);
+    }
+
+    /// <summary>A search box over the installed apps, without those <paramref name="skip"/> matches.</summary>
+    private async Task BuildPickerAsync(StackPanel picker, Func<string, bool> skip, Action<string> pick)
     {
         var search = new TextBox { Margin = new Thickness(0, 0, 0, 6) };
         var results = new StackPanel();
@@ -888,7 +989,7 @@ public partial class SettingsWindow : Window
             var query = search.Text.Trim();
             // Icons are extracted per row, so cap the list; typing narrows it.
             var matches = _installedApps
-                .Where(a => !_settings.QuickApps.Contains(a.Id)
+                .Where(a => !skip(a.Id)
                             && (query.Length == 0 || a.Name.Contains(query, StringComparison.CurrentCultureIgnoreCase)))
                 .Take(40)
                 .ToList();
@@ -914,7 +1015,7 @@ public partial class SettingsWindow : Window
                 };
                 item.MouseEnter += (_, _) => item.Background = Hover;
                 item.MouseLeave += (_, _) => item.Background = Brushes.Transparent;
-                item.MouseLeftButtonUp += (_, _) => EditQuickApps(list => list.Add(app.Id));
+                item.MouseLeftButtonUp += (_, _) => pick(app.Id);
                 results.Children.Add(item);
             }
         }
@@ -1250,9 +1351,14 @@ public partial class SettingsWindow : Window
     private readonly Rectangle _previewBlurred = new();
     private readonly Rectangle _previewFill = new();
     private readonly Rectangle _previewSheen = new();
+    private readonly Border _previewCard = new() { CornerRadius = new CornerRadius(18), Padding = new Thickness(7), Margin = new Thickness(8, 0, 0, 0),
+        HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center, IsHitTestVisible = false };
     private readonly Path _previewOutline = new() { IsHitTestVisible = false };
     private readonly Canvas _previewContent = new() { IsHitTestVisible = false };
     private readonly TextBlock _previewClock = new() { Foreground = Brushes.White, FontSize = 14, FontWeight = FontWeights.SemiBold };
+    private readonly Border _previewChip = new() { Padding = new Thickness(8, 4, 8, 4), Child = new TextBlock { Text = "Button", FontSize = 11, Foreground = Brushes.White } };
+    private readonly Border _previewTile = new() { Width = 46, Height = 42, BorderThickness = new Thickness(1), Padding = new Thickness(7, 5, 5, 4),
+        Child = new TextBlock { Text = "Tile", FontSize = 11, Foreground = Brushes.White, VerticalAlignment = VerticalAlignment.Bottom } };
     private readonly StackPanel _previewBars = new() { Orientation = Orientation.Horizontal };
     private readonly System.Windows.Media.Effects.BlurEffect _previewBlur = new() { RenderingBias = System.Windows.Media.Effects.RenderingBias.Performance };
     private readonly System.Windows.Media.Effects.DropShadowEffect _previewShadowEffect = new() { BlurRadius = 18, ShadowDepth = 3, Color = Colors.Black };
@@ -1285,6 +1391,15 @@ public partial class SettingsWindow : Window
             HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom,
             Margin = new Thickness(0, 0, 10, 6), IsHitTestVisible = false,
         });
+        // The buttons sit on an open card, so they're shown on a piece of one.
+        _previewChip.BorderThickness = new Thickness(1);
+        _previewChip.VerticalAlignment = VerticalAlignment.Center;
+        _previewChip.Margin = new Thickness(6, 0, 0, 0);
+        var sample = new StackPanel { Orientation = Orientation.Horizontal };
+        sample.Children.Add(_previewTile);
+        sample.Children.Add(_previewChip);
+        _previewCard.Child = sample;
+        _preview.Children.Add(_previewCard);
         _preview.SizeChanged += (_, _) => UpdatePreview();
         PreviewHost.Child = _preview;
     }
@@ -1383,6 +1498,23 @@ public partial class SettingsWindow : Window
         _previewShadow.Effect = _previewShadowEffect;
         _previewShadow.Visibility = shadow > 0.01 ? Visibility.Visible : Visibility.Collapsed;
 
+        // Buttons
+        _previewCard.Visibility = x >= 146 ? Visibility.Visible : Visibility.Collapsed; // else no room beside the pill
+        _previewCard.Background = Frozen(fill);
+        var look = ButtonLook.For(s.ButtonStyle, accent, s.GlassShine, lens: false);
+        var (chipCorner, tileCorner) = ButtonLook.Corners(s.ButtonRoundness);
+        (_previewChip.Background, _previewTile.Background) = (look.Chip, look.Tile);
+        _previewChip.BorderBrush = _previewTile.BorderBrush = look.Rim ?? Brushes.Transparent;
+        if (s.GlassActiveTiles) (_previewTile.Background, _previewTile.BorderBrush) = ButtonLook.Stained(Color.FromRgb(0xFF, 0x9F, 0x0A), s.GlassShine, lens: false);
+        ((TextBlock)_previewTile.Child).Text = s.GlassActiveTiles ? "On" : "Tile";
+        _previewChip.CornerRadius = new CornerRadius(Math.Min(chipCorner, 13));
+        _previewTile.CornerRadius = new CornerRadius(tileCorner);
+        foreach (var caption in new[] { (TextBlock)_previewChip.Child, (TextBlock)_previewTile.Child })
+        {
+            caption.FontFamily = FontLibrary.Get(s.FontFamily);
+            caption.FontWeight = MainWindow.WeightOf(s.TextWeight);
+        }
+
         _previewOutline.Data = shape;
         if (glass)
         {
@@ -1401,7 +1533,9 @@ public partial class SettingsWindow : Window
         }
 
         // Content: the clock in the chosen font and format, and music bars in the accent.
-        _previewClock.FontFamily = new FontFamily($"{s.FontFamily}, Segoe UI");
+        var clockFont = string.IsNullOrWhiteSpace(s.ClockFontFamily) ? s.FontFamily : s.ClockFontFamily;
+        _previewClock.FontFamily = FontLibrary.Get(clockFont);
+        _previewClock.FontWeight = MainWindow.WeightOf(s.TextWeight);
         _previewClock.FontSize = 14 * scale;
         var time = DateTime.Now;
         var pattern = s.ClockFormat switch
@@ -1420,6 +1554,149 @@ public partial class SettingsWindow : Window
         _previewBars.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
         Canvas.SetLeft(_previewBars, x + pw - Math.Max(radius * 0.6, 12 * scale) - _previewBars.DesiredSize.Width);
         Canvas.SetTop(_previewBars, y + (ph - _previewBars.DesiredSize.Height) / 2);
+    }
+
+    /// <summary>
+    /// A font setting: a few favourites, each in its own typeface, and "All fonts…" for a searchable list of
+    /// every installed one. <paramref name="none"/> names the empty choice, if there is one.
+    /// </summary>
+    private void FontRow(Panel panel, string label, string? none, Func<string> get, Action<string> set)
+    {
+        var row = new Grid { Margin = new Thickness(0, 2, 0, 2) };
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(150) });
+        row.ColumnDefinitions.Add(new ColumnDefinition());
+        row.Children.Add(new TextBlock { Text = label, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 3, 0, 0) });
+        var side = new StackPanel();
+        Grid.SetColumn(side, 1);
+        row.Children.Add(side);
+        panel.Children.Add(row);
+        var choices = new WrapPanel();
+        var list = new StackPanel { Visibility = Visibility.Collapsed, Margin = new Thickness(0, 6, 0, 6) };
+        side.Children.Add(choices);
+        side.Children.Add(list);
+        var group = $"g{_groupId++}";
+        ShowChoices();
+
+        void ShowChoices()
+        {
+            var wasLoading = _loading;
+            _loading = true;
+            choices.Children.Clear();
+            var options = Fonts.Where(f => f.Family == get() || InstalledFonts.Value.Contains(f.Family)).ToList();
+            if (none is not null) options.Insert(0, ("", none));
+            options.AddRange(FontLibrary.Added.Where(f => options.All(o => o.Family != f)).Select(f => (f, f)));
+            if (options.All(o => o.Family != get())) options.Add((get(), get())); // one picked from the list
+            foreach (var (family, text) in options)
+            {
+                var radio = new RadioButton { GroupName = group, Content = text, IsChecked = family == get() };
+                if (family.Length > 0) radio.FontFamily = FontLibrary.Get(family);
+                radio.Checked += (_, _) =>
+                {
+                    if (_loading) return;
+                    Update(() => set(family));
+                    ShowChoices(); // Remove font belongs to the chosen one
+                };
+                choices.Children.Add(radio);
+            }
+            var all = new Button { Style = (Style)FindResource("ChipButton"), Content = "All fonts…", Margin = new Thickness(0) };
+            all.Click += (_, _) => ToggleList();
+            choices.Children.Add(all);
+            var add = new Button { Style = (Style)FindResource("ChipButton"), Content = "Add font…", Margin = new Thickness(6, 0, 0, 0),
+                ToolTip = "Use a font file (.ttf, .otf, .ttc) in the island without installing it" };
+            add.Click += (_, _) => AddFonts(get, set);
+            choices.Children.Add(add);
+            if (FontLibrary.IsAdded(get()))
+            {
+                var remove = new Button { Style = (Style)FindResource("ChipButton"), Content = "Remove font", Margin = new Thickness(6, 0, 0, 0),
+                    ToolTip = $"Remove {get()} from D-Island" };
+                remove.Click += (_, _) => RemoveFont(get());
+                choices.Children.Add(remove);
+            }
+            _loading = wasLoading;
+        }
+
+        void ToggleList()
+        {
+            if (list.Visibility == Visibility.Visible) { list.Visibility = Visibility.Collapsed; return; }
+            list.Visibility = Visibility.Visible;
+            if (list.Children.Count > 0) return;
+
+            var search = new TextBox { ToolTip = "Type part of a font's name", Margin = new Thickness(0, 0, 0, 6) };
+            var item = new Style(typeof(ListBoxItem));
+            item.Setters.Add(new Setter(TemplateProperty, (ControlTemplate)System.Windows.Markup.XamlReader.Parse(
+                "<ControlTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml' TargetType='ListBoxItem'>" +
+                "<Border x:Name='B' Background='Transparent' CornerRadius='6' Padding='8,4'>" +
+                "<TextBlock Text='{Binding Name}' FontFamily='{Binding Family}' FontSize='14' TextTrimming='CharacterEllipsis' /></Border>" +
+                "<ControlTemplate.Triggers><Trigger Property='IsMouseOver' Value='True'><Setter TargetName='B' Property='Background' Value='#26FFFFFF' /></Trigger>" +
+                "<Trigger Property='IsSelected' Value='True'><Setter TargetName='B' Property='Background' Value='#3AFFFFFF' /></Trigger></ControlTemplate.Triggers></ControlTemplate>")));
+            // Virtualized (the default), so only the fonts in view are loaded.
+            var fonts = new ListBox
+            {
+                Height = 190,
+                Background = Brushes.Transparent,
+                Foreground = Brushes.White,
+                BorderThickness = new Thickness(0),
+                ItemContainerStyle = item,
+                ItemsSource = Matching(""),
+                SelectedValuePath = nameof(FontItem.Name),
+                SelectedValue = get(),
+            };
+            ScrollViewer.SetHorizontalScrollBarVisibility(fonts, ScrollBarVisibility.Disabled);
+            var filtering = false;
+            search.TextChanged += (_, _) =>
+            {
+                filtering = true; // changing the list drops the selection, which isn't a pick
+                fonts.ItemsSource = Matching(search.Text.Trim());
+                fonts.SelectedValue = get();
+                filtering = false;
+            };
+            fonts.SelectionChanged += (_, _) =>
+            {
+                if (filtering || fonts.SelectedValue is not string family || family == get()) return;
+                Update(() => set(family));
+                ShowChoices();
+            };
+            list.Children.Add(search);
+            list.Children.Add(fonts);
+            if (fonts.SelectedItem is not null) fonts.ScrollIntoView(fonts.SelectedItem);
+
+            static FontItem[] Matching(string part) => FontLibrary.Added.Union(InstalledFonts.Value, StringComparer.OrdinalIgnoreCase)
+                .Where(f => f.Contains(part, StringComparison.OrdinalIgnoreCase)).Select(f => new FontItem(f)).ToArray();
+        }
+    }
+
+    private sealed record FontItem(string Name)
+    {
+        public FontFamily Family => FontLibrary.Get(Name); // made only for the rows in view
+    }
+
+    private void AddFonts(Func<string> get, Action<string> set)
+    {
+        var dialog = new Microsoft.Win32.OpenFileDialog
+        {
+            Title = "Add fonts to D-Island",
+            Filter = "Fonts (*.ttf;*.otf;*.ttc)|*.ttf;*.otf;*.ttc",
+            Multiselect = true, // a family's regular, bold … together
+        };
+        if (dialog.ShowDialog(this) != true) return;
+        var added = FontLibrary.Add(dialog.FileNames, out var failed);
+        if (added.Count > 0) Update(() => set(added[0]));
+        Build(); // both font rows offer it
+        if (failed.Count > 0)
+            MessageBox.Show(this, "These files couldn't be added as fonts:\n\n" + string.Join("\n", failed), "D-Island",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+    }
+
+    private void RemoveFont(string name)
+    {
+        Update(() =>
+        {
+            var s = _settings;
+            if (string.Equals(s.FontFamily, name, StringComparison.OrdinalIgnoreCase)) s.FontFamily = new AppSettings().FontFamily;
+            if (string.Equals(s.ClockFontFamily, name, StringComparison.OrdinalIgnoreCase)) s.ClockFontFamily = "";
+            FontLibrary.Remove(name);
+        });
+        Build();
     }
 
     private static void Note(Panel panel, string text) =>

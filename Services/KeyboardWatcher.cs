@@ -57,6 +57,12 @@ public sealed class KeyboardWatcher : IDisposable
     public bool PasteEnabled { get; set; }
 
     /// <summary>
+    /// Stops reading raw input. While a window of this process is in front and the process reads raw input,
+    /// Windows doesn't call its low-level keyboard hooks, so <see cref="CopilotKey"/> would miss its key.
+    /// </summary>
+    public bool Suspended { get; set; }
+
+    /// <summary>
     /// A shortcut to recognise here, for when RegisterHotKey can't have it because another app (a
     /// graphics or keyboard utility, another overlay…) registered it first. Raw input still sees the
     /// keys then, so the shortcut keeps working; the other app may react to it too.
@@ -73,7 +79,7 @@ public sealed class KeyboardWatcher : IDisposable
     /// <summary>Registers for keyboard input only while something wants it.</summary>
     public void Update()
     {
-        var want = LockKeysEnabled || PasteEnabled || Shortcut is not null;
+        var want = !Suspended && (LockKeysEnabled || PasteEnabled || Shortcut is not null);
         if (_source is null || want == _registered) return;
         var device = new RAWINPUTDEVICE
         {

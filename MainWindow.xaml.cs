@@ -64,6 +64,7 @@ public partial class MainWindow : Window
     private string? _weatherKey;
     private readonly Hotkey _toggleHotkey = new(1);
     private string? _toggleHotkeyText;
+    private readonly CopilotKey _copilotKey = new();
     private ClipboardEvent? _lastCopy;
     private readonly WindowEventWatcher _windows;
     private readonly BackgroundDetector _background;
@@ -183,6 +184,10 @@ public partial class MainWindow : Window
         _privacy.Changed += OnPrivacyChanged;
         _toggleHotkey.Pressed += () => SetIslandHidden(!IslandHidden);
         _keyboard.ShortcutPressed += () => SetIslandHidden(!IslandHidden); // same shortcut, when another app owns it
+        _copilotKey.Pressed += OnCopilotKey;
+        Application.Current.Activated += (_, _) => SuspendRawInput(true);
+        Application.Current.Deactivated += (_, _) => SuspendRawInput(false);
+        PreviewKeyDown += OnAppsKeyDown;
         _weather.Changed += () =>
         {
             UpdateWeather();
@@ -261,7 +266,6 @@ public partial class MainWindow : Window
         };
 
         _glassTimer.Tick += (_, _) => CaptureGlass();
-        InitMotionArtwork();
         LocationChanged += (_, _) => SyncGpuBounds();
         SizeChanged += (_, _) => SyncGpuBounds();
         DpiChanged += (_, _) => SyncGpuBounds();
@@ -287,6 +291,7 @@ public partial class MainWindow : Window
     public void SetIslandHidden(bool hidden)
     {
         if (hidden == IslandHidden) return;
+        _hideAfterApps = false;
         if (hidden)
         {
             _hoverTimer.Stop();
@@ -421,7 +426,7 @@ public partial class MainWindow : Window
         _volumeKeys.Enabled = _settings.HideVolumeFlyout;
 
         UpdateWindowHeight();
-        FontFamily = new FontFamily($"{_settings.FontFamily}, Segoe UI");
+        ApplyFonts();
 
         UpdateViewMargins();
         UpdateProgressHover(); // the progress bar's style
@@ -443,6 +448,12 @@ public partial class MainWindow : Window
         _pageNavKey = null; // navigation style may have changed
         if (IsLoaded) BuildPageNav();
         UpdateToggleHotkey();
+        if (new WindowInteropHelper(this).Handle != IntPtr.Zero && _copilotKey.Enabled != (_settings.CopilotKey != CopilotKeyAction.Windows))
+        {
+            _copilotKey.Enabled = !_copilotKey.Enabled;
+            // Settings is in front when this changes, so no Activated event brings raw input in line.
+            SuspendRawInput(Application.Current.Windows.OfType<Window>().Any(w => w.IsActive));
+        }
         _keyboard.LockKeysEnabled = _settings.LockKeyAlerts;
         _keyboard.PasteEnabled = _settings.PasteAlerts;
         _keyboard.Update();
@@ -466,6 +477,25 @@ public partial class MainWindow : Window
         if (IsLoaded) Render();
         ApplyGeometry();
     }
+
+    private void ApplyFonts()
+    {
+        FontFamily = FontLibrary.Get(_settings.FontFamily);
+        var clock = string.IsNullOrWhiteSpace(_settings.ClockFontFamily) ? _settings.FontFamily : _settings.ClockFontFamily;
+        Resources["ClockFont"] = FontLibrary.Get(clock);
+        Resources["Strong"] = StrongWeight;
+    }
+
+    /// <summary>Weight of titles and labels.</summary>
+    private FontWeight StrongWeight => WeightOf(_settings.TextWeight);
+
+    internal static FontWeight WeightOf(TextWeight weight) => weight switch
+    {
+        TextWeight.Regular => FontWeights.Normal,
+        TextWeight.Medium => FontWeights.Medium,
+        TextWeight.Bold => FontWeights.Bold,
+        _ => FontWeights.SemiBold,
+    };
 
     /// <summary>
     /// Lays Root out at the larger of the two sizes, which sets the window's width; the current state's
@@ -506,6 +536,8 @@ public partial class MainWindow : Window
             _clipboard.Attach(source);
             _toggleHotkey.Attach(source);
             UpdateToggleHotkey();
+            _copilotKey.Attach(source);
+            _copilotKey.Enabled = _settings.CopilotKey != CopilotKeyAction.Windows;
         }
     }
 
@@ -576,8 +608,7 @@ public partial class MainWindow : Window
             _leavePoll.Tick += (_, _) => _msOutside = 0;
             _debugForceBanner = true;
             SetExpanded(true);
-            MotionBanner.Source = new Uri(motionFile);
-            MotionBanner.Play();
+            PlayMotion(motionFile);
         }
         if (Environment.GetEnvironmentVariable("DISLAND_ACTIVITIES") is { Length: > 0 } activities)
         {
@@ -805,6 +836,7 @@ public partial class MainWindow : Window
         await Next(() => _ = Task.Run(_brightness.Start), "brightness"); // WMI, on a worker thread
         await Task.Delay(3000);
         StartupMark("+3 s (async work settled)");
+        SaveMemorySoon(); // starting up leaves the most behind
     }
 
 #if DEBUG
@@ -982,6 +1014,7 @@ public partial class MainWindow : Window
         _calendar.Dispose();
         _notes.Dispose(); // writes any unsaved typing
         _toggleHotkey.Dispose();
+        _copilotKey.Dispose();
         _volume.Dispose();
         _brightness.Dispose();
         _media.Dispose();
@@ -995,7 +1028,7 @@ public partial class MainWindow : Window
         _gpuBlur?.Dispose();
         _windows.Dispose();
         _motionCancel?.Cancel();
-        MotionBanner.Close();
+        _motionPlayer?.Dispose();
         _motionArt.Dispose();
     }
 
@@ -1064,6 +1097,7 @@ public partial class MainWindow : Window
 #if DEBUG
         if (_debugForceBanner) ArtBanner.Visibility = Visibility.Visible;
 #endif
+        ShowMotionBanner();
         ClockSection.Visibility = media is null ? Visibility.Visible : Visibility.Collapsed;
         ProgressRow.Visibility = media is { Duration.Ticks: > 0 } ? Visibility.Visible : Visibility.Collapsed;
         TimerPresets.Visibility = _timer.IsActive ? Visibility.Collapsed : Visibility.Visible;
@@ -1219,7 +1253,7 @@ public partial class MainWindow : Window
                             {
                                 Text = PageTitle(page),
                                 FontSize = 12,
-                                FontWeight = FontWeights.SemiBold,
+                                FontWeight = StrongWeight,
                                 Margin = new Thickness(6, 0, 0, 0),
                                 VerticalAlignment = VerticalAlignment.Center,
                                 Visibility = selected ? Visibility.Visible : Visibility.Collapsed,
@@ -1239,6 +1273,7 @@ public partial class MainWindow : Window
     {
         if (page == _page) return;
         EndTyping(restoreFocus: true); // the text box being typed in is leaving the screen
+        HideButtonGlass();
         var pages = AvailablePages();
         var direction = pages.IndexOf(page) >= pages.IndexOf(_page) ? 1 : -1;
         var from = PageElement(_page);
@@ -1461,6 +1496,7 @@ public partial class MainWindow : Window
 
     private void AnimateTo(double width, double height, double radius)
     {
+        if (Math.Abs(width - _width.Target) > 0.5 || Math.Abs(height - _height.Target) > 0.5) HideButtonGlass();
         _width.Target = width;
         _height.Target = height;
         _radius.Target = radius;
@@ -1509,8 +1545,10 @@ public partial class MainWindow : Window
             _animating = false;
             UpdateLayoutScale(); // a smaller size setting that had to wait for the island to settle
             UpdateWindowHeight();
+            UpdateUnmirrorableBehind(); // a smaller island may no longer reach the window behind it
             if (_bubbleAfterSettle) UpdateSecondActivity(); // the bubble that waited for the collapse
             if (_shadowRestore?.IsEnabled != true) RestoreTextShadow();
+            SaveMemorySoon();
         }
 
         ApplyGeometry();
@@ -1778,6 +1816,8 @@ public partial class MainWindow : Window
         if (_gpuLens != (gpu && refractive))
         {
             _gpuLens = gpu && refractive;
+            _buttonGlass = Array.Empty<LiquidGlassMesh.Button>(); // a new backdrop has no lenses yet
+            _gpuBlur?.SetButtons(_buttonGlass);
             ApplyLensLook(); // engines also switch without a theme change
         }
         if (gpu) UpdateGpuShape();
@@ -1786,6 +1826,8 @@ public partial class MainWindow : Window
                       && !_captureUnsupported;
         SetExcludedFromCapture(capture);
         capture &= _excludedFromCapture;
+        // Our own windows are nearly still, so the CPU can draw the glass over them.
+        UpdateRenderMode(capture && (!_ownWindowBehind || _settings.GlassEngine == GlassEngine.ScreenCapture));
 
         // Refractive on the capture engine (WinUI 3 window behind, or Screen capture chosen): the lens
         // shader, which also fringes colour. If it can't be compiled here, it looks like Classic.
@@ -1811,6 +1853,60 @@ public partial class MainWindow : Window
             _glassBitmap = null;
             _lensPixels = _lensPixelsBack = null;
         }
+    }
+
+    private DispatcherTimer? _renderModeTimer;
+
+    /// <summary>
+    /// The CPU draws the island (<see cref="MemorySaver"/>), except while the capture engine runs: its blur and
+    /// lens are WPF effects, which took 89% of a core that way and 32% on the GPU. It goes back a while after
+    /// the engine stops, because windows come and go behind the island.
+    /// </summary>
+    private void UpdateRenderMode(bool capturing)
+    {
+        if (capturing || !_settings.LowMemory)
+        {
+            _renderModeTimer?.Stop();
+            MemorySaver.DrawInSoftware(false);
+            return;
+        }
+        if (RenderOptions.ProcessRenderMode == RenderMode.SoftwareOnly || _renderModeTimer?.IsEnabled == true) return;
+        if (_renderModeTimer is null)
+        {
+            _renderModeTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(10) };
+            _renderModeTimer.Tick += (_, _) =>
+            {
+                if (_animating || _state.IsExpanded) return; // switching drops a frame: wait until it's closed
+                _renderModeTimer.Stop();
+                MemorySaver.DrawInSoftware(true);
+                SaveMemorySoon();
+            };
+        }
+        _renderModeTimer.Start();
+    }
+
+    private DispatcherTimer? _memoryTimer;
+    private long _memorySaved = -60_000;
+
+    /// <summary>
+    /// Hands unused memory back once the island has been still for a few seconds, open or closed, at most every
+    /// 20 seconds: opening it leaves about 20 MB behind that nothing else would collect.
+    /// </summary>
+    public void SaveMemorySoon()
+    {
+        if (_memoryTimer is null)
+        {
+            _memoryTimer = new DispatcherTimer(DispatcherPriority.ApplicationIdle) { Interval = TimeSpan.FromSeconds(3) };
+            _memoryTimer.Tick += (_, _) =>
+            {
+                if (_animating || Mouse.LeftButton == MouseButtonState.Pressed || Environment.TickCount64 - _memorySaved < 20_000) return;
+                _memoryTimer.Stop();
+                MemorySaver.ReturnUnused();
+                _memorySaved = Environment.TickCount64;
+            };
+        }
+        _memoryTimer.Stop();
+        _memoryTimer.Start();
     }
 
     private void SetExcludedFromCapture(bool exclude)
@@ -2252,9 +2348,9 @@ public partial class MainWindow : Window
             _glassBitmap = new WriteableBitmap(pw, ph, 96, 96, PixelFormats.Bgr32, null);
             GlassImage.Source = _glassBitmap;
         }
-        // Per-frame copies (Refractive): an unchanged background leaves the bitmap alone, so a still
+        // An unchanged background leaves the bitmap alone, so a still
         // screen doesn't redraw the window every frame.
-        if (newBitmap || !_lensActive || LensPixelsChanged())
+        if (newBitmap || LensPixelsChanged())
             _glassBitmap!.WritePixels(new Int32Rect(0, 0, pw, ph), _capture.Bits, _capture.BufferSize, _capture.Stride);
 
         // The lens box is the captured rectangle; the image fills it.
@@ -2524,14 +2620,25 @@ public partial class MainWindow : Window
     /// <summary>
     /// Puts the shadow on the visible view's text. For the expanded view that is its content panel,
     /// not the whole view: the view also holds the (possibly video) art banner, and an effect over it
-    /// would re-blur on every video frame.
+    /// would re-blur on every video frame. Parts that move while the island rests (music bars, progress) get
+    /// a shadow of their own, or each of their frames would blur the whole view again.
     /// </summary>
     private void SetTextShadow(Effect? effect)
     {
-        if (_currentView is null) return;
-        var target = _currentView == ExpandedView ? ExpandedContent : _currentView;
-        if (target.Effect != effect) target.Effect = effect;
+        var targets = effect is null || _currentView is null ? Enumerable.Empty<UIElement>()
+            : _currentView == MediaView ? MediaView.Children.Cast<UIElement>()
+            : _currentView != ExpandedView ? new UIElement[] { _currentView }
+            : _page != ExpandedPage.Home ? new UIElement[] { ExpandedContent }
+            : MediaSection.Children.Cast<UIElement>().SelectMany(c => c is Grid { Name: "" } g ? g.Children.Cast<UIElement>() : new[] { c }).Concat(HomePage.Children.Cast<UIElement>().Where(c => c != MediaSection))
+                .Append(PageNav);
+        var wanted = targets.ToList();
+        foreach (var old in _shadowed.Except(wanted)) old.Effect = null;
+        foreach (var target in wanted)
+            if (target.Effect != effect) target.Effect = effect;
+        _shadowed = wanted;
     }
+
+    private List<UIElement> _shadowed = new();
 
     private void SuspendTextShadow()
     {
@@ -2566,6 +2673,108 @@ public partial class MainWindow : Window
         PillShape.Effect = _shadow.Opacity > 0.01 && !_gpuLens ? _shadow : null; // the lens has its own (GlassShadow)
         // On the lens, the second activity is glass too, tinted like the pill.
         ActivityBubbleBack.Fill = _gpuLens ? _pillBrush : SolidBubble;
+        ApplyButtonLook();
+    }
+
+    // ---------------------------------------------------------------- button style
+
+    private DispatcherTimer? _buttonGlassTimer;
+    private LiquidGlassMesh.Button[] _buttonGlass = Array.Empty<LiquidGlassMesh.Button>(); // as shown
+
+    /// <summary>High contrast: solid buttons with an outline.</summary>
+    private ButtonStyle EffectiveButtonStyle => _highContrast ? ButtonStyle.Solid : _settings.ButtonStyle;
+
+    private void ApplyButtonLook()
+    {
+        var look = ButtonLook.For(EffectiveButtonStyle, _accent, _settings.GlassShine, _gpuLens);
+        var rim = _highContrast ? Brushes.White : look.Rim ?? Brushes.Transparent;
+        Resources["ChipFill"] = look.Chip;
+        Resources["TileFill"] = look.Tile;
+        Resources["ButtonRim"] = rim;
+        Resources["IconFill"] = _settings.StyleIconButtons ? look.Chip : Brushes.Transparent;
+        Resources["IconRim"] = _settings.StyleIconButtons ? rim : Brushes.Transparent;
+        var (chip, tile) = ButtonLook.Corners(_settings.ButtonRoundness);
+        Resources["ChipCorner"] = new CornerRadius(chip);
+        Resources["TileCorner"] = new CornerRadius(tile);
+
+        if (_buttonGlassTimer is null)
+        {
+            _buttonGlassTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(80) };
+            _buttonGlassTimer.Tick += (_, _) => UpdateButtonGlass();
+            // Buttons come, go and move with layout; the timer waits until they've stopped.
+            Root.LayoutUpdated += (_, _) => QueueButtonGlass();
+        }
+        foreach (var active in _activeTiles.Keys) PaintActiveTile(active);
+        if (!ButtonLenses) HideButtonGlass();
+        QueueButtonGlass();
+    }
+
+    /// <summary>Glass buttons are real lenses where the compositor draws the island's own.</summary>
+    private bool ButtonLenses => _gpuLens && (EffectiveButtonStyle == ButtonStyle.Glass || GlassActiveTiles && _activeTiles.Count > 0);
+
+    private bool GlassActiveTiles => _settings.GlassActiveTiles && !_highContrast;
+
+    private void QueueButtonGlass()
+    {
+        if (ButtonLenses && _buttonGlassTimer is { IsEnabled: false } timer) timer.Start();
+    }
+
+    private void HideButtonGlass()
+    {
+        if (_buttonGlass.Length == 0) return;
+        _buttonGlass = Array.Empty<LiquidGlassMesh.Button>();
+        _gpuBlur?.SetButtons(_buttonGlass);
+    }
+
+    /// <summary>
+    /// Puts a lens under each glass button on show. Only while nothing moves: DWM would show a moving lens
+    /// ahead of the button that WPF draws.
+    /// </summary>
+    private void UpdateButtonGlass()
+    {
+        if (!ButtonLenses || IslandHidden) { _buttonGlassTimer!.Stop(); HideButtonGlass(); return; }
+        FrameworkElement? page = _state.IsExpanded ? PageElement(_page) : ActionAlertShowing ? AlertActions : null;
+        if (page is null) { _buttonGlassTimer!.Stop(); HideButtonGlass(); return; }
+        // Still moving: look again at the next tick.
+        if (_animating || _glassShapes.Count > 0 || _leavingPage is not null || page.Opacity < 0.99
+            || page.RenderTransform is TranslateTransform { X: not 0 }) return;
+        _buttonGlassTimer!.Stop();
+
+        var styles = new[] { FindResource("ChipButton"), FindResource("TileButton"), FindResource("ControlTile"),
+            _settings.StyleIconButtons ? FindResource("ControlButton") : null };
+        var scale = VisualTreeHelper.GetDpi(this).DpiScaleX;
+        var (chip, tile) = ButtonLook.Corners(_settings.ButtonRoundness);
+        var found = new List<LiquidGlassMesh.Button>();
+        Collect(page);
+        if (found.Count == 0) { HideButtonGlass(); return; }
+        if (found.SequenceEqual(_buttonGlass)) return;
+        _buttonGlass = found.ToArray();
+        _gpuBlur?.SetButtons(_buttonGlass);
+
+        void Collect(DependencyObject parent)
+        {
+            const int most = 16; // each lens costs the compositor about 200 pieces
+            for (var i = 0; i < VisualTreeHelper.GetChildrenCount(parent) && found.Count < most; i++)
+            {
+                // Lists scroll, and their rows would leave their lenses behind: they keep the drawn glass.
+                if (VisualTreeHelper.GetChild(parent, i) is not FrameworkElement { IsVisible: true } child || child is ScrollViewer) continue;
+                if (child.Style is null || !styles.Contains(child.Style)) { Collect(child); continue; }
+                if (child is Button button && _activeTiles.ContainsKey(button))
+                {
+                    if (!GlassActiveTiles) continue; // filled with its colour
+                }
+                else if (EffectiveButtonStyle != ButtonStyle.Glass
+                    // Filled with its own colour, like an alert's main button.
+                    || child.ReadLocalValue(child is Border ? Border.BackgroundProperty : BackgroundProperty) != DependencyProperty.UnsetValue) continue;
+                if (child.ActualWidth < 8 || child.ActualHeight < 8) continue;
+                var box = child.TransformToAncestor(this).TransformBounds(new Rect(0, 0, child.ActualWidth, child.ActualHeight));
+                var zoom = box.Height / child.ActualHeight;
+                var isTile = child.Style == styles[1] || child.Style == styles[2];
+                var radius = Math.Min((isTile ? tile : chip) * zoom, Math.Min(box.Width, box.Height) / 2);
+                found.Add(new LiquidGlassMesh.Button((float)(box.X * scale), (float)(box.Y * scale),
+                    (float)(box.Width * scale), (float)(box.Height * scale), (float)(radius * scale)));
+            }
+        }
     }
 
     private void ApplyTheme()
@@ -2586,7 +2795,7 @@ public partial class MainWindow : Window
         var hc = _highContrast;
         var key = string.Join('|', accent, strength, material, s.BackgroundTint, s.BackgroundOpacity, s.GlassTint,
             s.GlassShine, s.OutlineWidth, s.OutlineOpacity, s.ShadowStrength, s.TextShadow, s.AccentSource,
-            _media.Current?.Accent, _osdDimmed, s.GlassLook, hc, hc ? SystemColors.HighlightColor : default, PageDarkening);
+            _media.Current?.Accent, _osdDimmed, s.GlassLook, s.ButtonStyle, s.ButtonRoundness, s.StyleIconButtons, s.GlassActiveTiles, hc, hc ? SystemColors.HighlightColor : default, PageDarkening);
         if (key == _themeKey) return;
         _themeKey = key;
 
@@ -2788,6 +2997,7 @@ public partial class MainWindow : Window
         UpdateWallpaperThumb();
         UpdateMotionPlayback();
         if (changed && (_settings.SolidWhenExpanded && _settings.AdaptiveBackground || _settings.AdaptiveTint)) ApplyTheme();
+        if (changed && !expanded && _hideAfterApps) SetIslandHidden(true);
     }
 
     /// <summary>
@@ -3023,7 +3233,7 @@ public partial class MainWindow : Window
     /// in use, then gives the keyboard back to the app that had it (Esc, collapsing, hiding), or simply
     /// lets go when the user clicks into another app.
     /// </summary>
-    private void BeginTyping(TextBox box)
+    private void BeginTyping(UIElement box)
     {
         var hwnd = new WindowInteropHelper(this).Handle;
         if (hwnd == IntPtr.Zero) return;
@@ -3035,7 +3245,7 @@ public partial class MainWindow : Window
             NativeMethods.SetExStyle(hwnd, NativeMethods.GetExStyle(hwnd) & ~NativeMethods.WS_EX_NOACTIVATE);
             _hoverTimer.Stop();
         }
-        // Allowed: this process just received the mouse click (Windows' foreground rules).
+        // Allowed: this process just received the mouse click or its own shortcut (Windows' foreground rules).
         NativeMethods.SetForegroundWindow(hwnd);
         Activate();
         box.Focus();
@@ -3049,6 +3259,7 @@ public partial class MainWindow : Window
         _notes.Flush();
         var hwnd = new WindowInteropHelper(this).Handle;
         if (hwnd == IntPtr.Zero) return;
+        SelectApp(-1);
         FocusManager.SetFocusedElement(this, null);
         Keyboard.ClearFocus();
         NativeMethods.SetExStyle(hwnd, NativeMethods.GetExStyle(hwnd) | NativeMethods.WS_EX_NOACTIVATE);
@@ -3420,7 +3631,7 @@ public partial class MainWindow : Window
             });
             if (!_settings.NotificationsHideText)
             {
-                text.Children.Add(new TextBlock { Text = n.Title, FontSize = 13, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis });
+                text.Children.Add(new TextBlock { Text = n.Title, FontSize = 13, FontWeight = StrongWeight, TextTrimming = TextTrimming.CharacterEllipsis });
                 if (n.Body.Length > 0)
                     text.Children.Add(new TextBlock
                     {
@@ -3548,7 +3759,7 @@ public partial class MainWindow : Window
                 {
                     Text = culture.ShortestDayNames[((int)firstDay + i) % 7],
                     FontSize = 10,
-                    FontWeight = FontWeights.SemiBold,
+                    FontWeight = StrongWeight,
                     Foreground = secondary,
                     HorizontalAlignment = HorizontalAlignment.Center,
                     Margin = new Thickness(0, 2, 0, 3),
@@ -3655,7 +3866,7 @@ public partial class MainWindow : Window
                 {
                     Text = itemDay == now.Date ? "TODAY" : itemDay == now.Date.AddDays(1) ? "TOMORROW" : itemDay.ToString("dddd d MMM").ToUpperInvariant(),
                     FontSize = 10,
-                    FontWeight = FontWeights.SemiBold,
+                    FontWeight = StrongWeight,
                     Foreground = secondary,
                     Margin = new Thickness(0, CalendarList.Children.Count == 0 ? 0 : 8, 0, 5),
                 });
@@ -3671,7 +3882,7 @@ public partial class MainWindow : Window
             var time = item.AllDay ? "All day" : $"{item.Start:t} – {item.End:t}";
             var text = new StackPanel { Children =
             {
-                new TextBlock { Text = item.Title, FontSize = 13, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis },
+                new TextBlock { Text = item.Title, FontSize = 13, FontWeight = StrongWeight, TextTrimming = TextTrimming.CharacterEllipsis },
                 new TextBlock
                 {
                     Text = item.Location is { } location && item.JoinUrl is null ? $"{time}  ·  {location}" : time,
@@ -3685,7 +3896,7 @@ public partial class MainWindow : Window
 
             var right = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
             if (item.IsNow(now))
-                right.Children.Add(new TextBlock { Text = "Now", FontSize = 11, FontWeight = FontWeights.SemiBold, Foreground = color, VerticalAlignment = VerticalAlignment.Center });
+                right.Children.Add(new TextBlock { Text = "Now", FontSize = 11, FontWeight = StrongWeight, Foreground = color, VerticalAlignment = VerticalAlignment.Center });
             else if (!item.AllDay && item.Start > now && item.Start - now < TimeSpan.FromHours(1))
                 right.Children.Add(new TextBlock { Text = $"in {(int)Math.Ceiling((item.Start - now).TotalMinutes)} min", FontSize = 11, Foreground = color, VerticalAlignment = VerticalAlignment.Center });
             if (item.JoinUrl is { } url && (item.IsNow(now) || (item.Start > now && item.Start - now < TimeSpan.FromHours(12))))
@@ -3992,7 +4203,7 @@ public partial class MainWindow : Window
                 {
                     new TextBlock { Text = hour.Time.ToString(hourFormat), FontSize = 11, Foreground = secondary, HorizontalAlignment = HorizontalAlignment.Center },
                     Centered(WeatherIcons.Create(hour.Kind, hour.IsDay, 22), new Thickness(0, 5, 0, 5)),
-                    new TextBlock { Text = Degrees(hour.Temperature), FontSize = 13, FontWeight = FontWeights.SemiBold, HorizontalAlignment = HorizontalAlignment.Center },
+                    new TextBlock { Text = Degrees(hour.Temperature), FontSize = 13, FontWeight = StrongWeight, HorizontalAlignment = HorizontalAlignment.Center },
                 },
             });
         }
@@ -4085,7 +4296,8 @@ public partial class MainWindow : Window
             var button = AppTile(image, QuickAppsService.GetName(id) ?? "", tileWidth, tileHeight);
             button.Click += (_, _) =>
             {
-                _hoverSuppressed = true; // don't re-open under the cursor as the island shrinks
+                _hoverSuppressed = IsCursorOverPill(); // don't re-open under the cursor as the island shrinks
+                EndTyping(restoreFocus: false); // the app that opens takes the keyboard, not the one before it
                 SetExpanded(false);
                 QuickAppsService.Launch(id);
             };
@@ -4108,7 +4320,112 @@ public partial class MainWindow : Window
         // WrapPanel can't center its rows; give it exactly a whole number of tiles' width instead.
         var perRow = Math.Clamp((int)((ExpandedWidth - 36) / tileWidth), 1, Math.Max(1, QuickAppsRow.Children.Count));
         QuickAppsRow.Width = perRow * tileWidth;
+        _appsPerRow = perRow;
+        SelectApp(-1);
         if (IsLoaded && _state.IsExpanded) Render();
+    }
+
+    // ---- the Copilot key: open the Apps page and pick with the keyboard
+
+    private int _appsPerRow = 1;
+    private int _selectedApp = -1; // -1: the keyboard isn't picking an app
+    private bool _hideAfterApps;   // the island was hidden when the key opened it
+
+    private void OnCopilotKey()
+    {
+        // Without an app, or with one that's been uninstalled, the Apps page opens instead.
+        if (_settings is { CopilotKey: CopilotKeyAction.App, CopilotKeyApp: { Length: > 0 } app } && QuickAppsService.GetName(app) is not null)
+        {
+            _hoverTimer.Stop();
+            if (_state.IsExpanded)
+            {
+                EndTyping(restoreFocus: false); // the app that opens takes the keyboard
+                CloseApps();
+            }
+            QuickAppsService.Launch(app);
+            return;
+        }
+        if (_state.IsExpanded && _page == ExpandedPage.Apps && _selectedApp >= 0)
+        {
+            CloseApps();
+            return;
+        }
+        _hoverTimer.Stop();
+        var wasHidden = IslandHidden;
+        if (wasHidden) SetIslandHidden(false);
+        _hideAfterApps = wasHidden;
+        if (ActionAlertShowing) _state.DismissTransient(); // like a click on it
+        _alertPage = null; // this key always means Apps
+        ShowPage(ExpandedPage.Apps, animate: _state.IsExpanded);
+        SetExpanded(true);
+        SuspendRawInput(true); // before the island is in front, so the hook sees this press through
+        BeginTyping(AppsPage);
+        if (NativeMethods.GetForegroundWindow() == new WindowInteropHelper(this).Handle)
+        {
+            SelectApp(0);
+            return;
+        }
+        // Windows refused the keyboard: stay open for the mouse until it moves.
+        EndTyping(restoreFocus: false);
+        SuspendRawInput(false);
+        if (NativeMethods.GetCursorPos(out var pt)) _lastClickInside = new Point(pt.X, pt.Y);
+    }
+
+    private void SuspendRawInput(bool ownWindowInFront)
+    {
+        _keyboard.Suspended = ownWindowInFront && _copilotKey.Enabled;
+        _keyboard.Update();
+    }
+
+    private void CloseApps()
+    {
+        _hoverSuppressed = IsCursorOverPill();
+        SetExpanded(false);
+    }
+
+    private void SelectApp(int index)
+    {
+        var tiles = QuickAppsRow.Children;
+        if (_selectedApp >= 0 && _selectedApp < tiles.Count) ((Button)tiles[_selectedApp]).ClearValue(BackgroundProperty);
+        _selectedApp = index < 0 || tiles.Count == 0 ? -1 : Math.Min(index, tiles.Count - 1);
+        if (_selectedApp < 0) return;
+        var tile = (Button)tiles[_selectedApp];
+        tile.Background = new SolidColorBrush(Color.FromArgb(0x38, 0xFF, 0xFF, 0xFF));
+        tile.BringIntoView();
+    }
+
+    private void OnAppsKeyDown(object sender, KeyEventArgs e)
+    {
+        if (_selectedApp < 0 || !_typing || _page != ExpandedPage.Apps) return;
+        var tiles = QuickAppsRow.Children;
+        var last = tiles.Count - 1;
+        var back = Keyboard.Modifiers.HasFlag(ModifierKeys.Shift);
+        switch (e.Key)
+        {
+            case Key.Left or Key.Tab when e.Key == Key.Left || back: SelectApp(_selectedApp == 0 ? last : _selectedApp - 1); break;
+            case Key.Right or Key.Tab: SelectApp(_selectedApp == last ? 0 : _selectedApp + 1); break;
+            case Key.Up: if (_selectedApp >= _appsPerRow) SelectApp(_selectedApp - _appsPerRow); break;
+            case Key.Down: if (_selectedApp / _appsPerRow < last / _appsPerRow) SelectApp(_selectedApp + _appsPerRow); break;
+            case Key.Home: SelectApp(0); break;
+            case Key.End: SelectApp(last); break;
+            case Key.Enter or Key.Space when !e.IsRepeat:
+                tiles[_selectedApp].RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+                break;
+            case Key.Escape: CloseApps(); break;
+            case >= Key.A and <= Key.Z or >= Key.D0 and <= Key.D9 when Keyboard.Modifiers is ModifierKeys.None or ModifierKeys.Shift:
+                // The next app, after the selected one, whose name starts with it.
+                var letter = (char)KeyInterop.VirtualKeyFromKey(e.Key);
+                for (var i = 1; i <= tiles.Count; i++)
+                {
+                    var index = (_selectedApp + i) % tiles.Count;
+                    if (((Button)tiles[index]).ToolTip is not string { Length: > 0 } name || char.ToUpperInvariant(name[0]) != letter) continue;
+                    SelectApp(index);
+                    break;
+                }
+                break;
+            default: return;
+        }
+        e.Handled = true;
     }
 
     private Button AppTile(FrameworkElement icon, string name, double width, double height)
@@ -4587,7 +4904,7 @@ public partial class MainWindow : Window
         MicTile.IsEnabled = muted is not null;
         MicTileGlyph.Text = muted == true ? "\uF781" : "\uE720"; // mic off / mic
         MicTileText.Text = muted is null ? "No mic" : muted == true ? "Mic muted" : "Mic on";
-        SetTileActive(MicTile, muted == true, (Brush)FindResource("Orange"));
+        SetTileActive(MicTile, muted == true, ((SolidColorBrush)FindResource("Orange")).Color);
         var wifi = StatusService.CurrentWifi();
 #if DEBUG
         if (Environment.GetEnvironmentVariable("DISLAND_WIFI") is { Length: > 0 } fakeWifi) wifi = fakeWifi; // Debug aid: a network name for screenshots
@@ -4607,18 +4924,46 @@ public partial class MainWindow : Window
         }
     }
 
-    /// <summary>An "on" toggle tile is filled with its colour and draws dark content, like Control Centre.</summary>
-    private static void SetTileActive(Button tile, bool on, Brush color)
+    private readonly Dictionary<Button, Color> _activeTiles = new(); // tiles that are on, with their colour
+
+    /// <summary>
+    /// An "on" toggle tile is filled with its colour and draws dark content, like Control Centre, or is
+    /// Liquid Glass stained with it (<see cref="AppSettings.GlassActiveTiles"/>).
+    /// </summary>
+    private void SetTileActive(Button tile, bool on, Color color)
     {
+#if DEBUG
+        on |= Environment.GetEnvironmentVariable("DISLAND_TILES_ON") == "1";
+#endif
         if (on)
         {
-            tile.Background = color;
-            tile.Foreground = Brushes.Black;
+            _activeTiles[tile] = color;
+            PaintActiveTile(tile);
         }
         else
         {
+            _activeTiles.Remove(tile);
             tile.ClearValue(BackgroundProperty);
             tile.ClearValue(ForegroundProperty);
+            tile.ClearValue(BorderBrushProperty);
+        }
+        if (!ButtonLenses) HideButtonGlass();
+        QueueButtonGlass();
+    }
+
+    private void PaintActiveTile(Button tile)
+    {
+        var color = _activeTiles[tile];
+        if (GlassActiveTiles)
+        {
+            (tile.Background, tile.BorderBrush) = ButtonLook.Stained(color, _settings.GlassShine, _gpuLens);
+            tile.ClearValue(ForegroundProperty);
+        }
+        else
+        {
+            tile.Background = new SolidColorBrush(color);
+            tile.Foreground = Brushes.Black;
+            tile.ClearValue(BorderBrushProperty);
         }
     }
 
@@ -4665,7 +5010,7 @@ public partial class MainWindow : Window
     {
         var on = _focus.IsOn;
         FocusTileText.Text = on ? "Do Not Disturb on" : "Do Not Disturb";
-        SetTileActive(FocusTile, on, new SolidColorBrush(Color.FromRgb(0xBF, 0x5A, 0xF2)));
+        SetTileActive(FocusTile, on, Color.FromRgb(0xBF, 0x5A, 0xF2));
     }
 
     private void OnMicTileClick(object sender, RoutedEventArgs e)
@@ -5131,28 +5476,30 @@ public partial class MainWindow : Window
     private string? _motionKey;
     private bool _motionReady;
 
-    private void InitMotionArtwork()
+    private MotionPlayer? _motionPlayer;
+
+    private void PlayMotion(string file)
     {
-        MotionBanner.MediaOpened += (_, _) =>
+        ClearMotion();
+        var player = _motionPlayer = new MotionPlayer(file, Dispatcher);
+        player.Opened += () =>
         {
+            if (player != _motionPlayer) return;
             _motionReady = true;
-            MotionBanner.Visibility = Visibility.Visible;
-            // The large artwork square mirrors the same video (no second decoder).
-            MediaArtLarge.Background = new VisualBrush(MotionBanner) { Stretch = Stretch.UniformToFill };
+            MotionBanner.Source = player.Banner;
+            ShowMotionBanner();
+            // The large artwork square shows the same picture (no second decoder).
+            MediaArtLarge.Background = new ImageBrush(player.Art) { Stretch = Stretch.UniformToFill };
             MediaArtLargeFallback.Visibility = Visibility.Collapsed;
             if (_state.IsExpanded) Render(); // the banner may have just become visible
             UpdateMotionPlayback();
         };
-        MotionBanner.MediaEnded += (_, _) =>
+        player.Failed += error =>
         {
-            MotionBanner.Position = TimeSpan.Zero; // loop
-            MotionBanner.Play();
+            App.LogError(error);
+            if (player == _motionPlayer) ClearMotion();
         };
-        MotionBanner.MediaFailed += (_, e) =>
-        {
-            App.LogError(e.ErrorException);
-            ClearMotion();
-        };
+        player.Start(); // shows the first frame, then waits for Play
     }
 
     /// <summary>Starts a lookup when the album changes (cached albums resolve immediately).</summary>
@@ -5186,26 +5533,32 @@ public partial class MainWindow : Window
         }
         if (cancel.IsCancellationRequested || key != _motionKey || file is null) return;
 
-        MotionBanner.Source = new Uri(file);
-        MotionBanner.Play(); // opens the file; MediaOpened then pauses it unless the island is expanded
+        PlayMotion(file);
+    }
+
+    /// <summary>The video takes the still banner's place.</summary>
+    private void ShowMotionBanner()
+    {
+        MotionBanner.Visibility = _motionReady ? ArtBanner.Visibility : Visibility.Collapsed;
+        ArtBanner.Opacity = _motionReady ? 0 : 0.55;
     }
 
     /// <summary>Decode video only while it can be seen.</summary>
     private void UpdateMotionPlayback()
     {
         if (!_motionReady) return;
-        if (_state.IsExpanded && ArtBanner.Visibility == Visibility.Visible) MotionBanner.Play();
-        else MotionBanner.Pause();
+        if (_state.IsExpanded && ArtBanner.Visibility == Visibility.Visible) _motionPlayer?.Play();
+        else _motionPlayer?.Pause();
     }
 
     private void ClearMotion()
     {
         var wasShowing = _motionReady;
         _motionReady = false;
-        MotionBanner.Stop();
-        MotionBanner.Close();
+        _motionPlayer?.Dispose();
+        _motionPlayer = null;
         MotionBanner.Source = null;
-        MotionBanner.Visibility = Visibility.Collapsed;
+        ShowMotionBanner();
         if (wasShowing) SetArt(MediaArtLarge, MediaArtLargeFallback, _shownArt);
     }
 

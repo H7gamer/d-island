@@ -291,28 +291,27 @@ public sealed class MotionArtworkService : IDisposable
         if (init is null || segments.Count == 0) return false; // not fMP4 (e.g. MPEG-TS): can't play as one MP4
 
         var fragmented = file + ".fmp4";
-        await using (var output = File.Create(fragmented))
-        {
-            foreach (var part in segments.Prepend(new Uri(mediaUrl, init)))
-            {
-                await using var stream = await _http.GetStreamAsync(part, cancel);
-                await stream.CopyToAsync(output, cancel);
-            }
-        }
-
         try
         {
+            await using (var output = File.Create(fragmented))
+            {
+                foreach (var part in segments.Prepend(new Uri(mediaUrl, init)))
+                {
+                    await using var stream = await _http.GetStreamAsync(part, cancel);
+                    await stream.CopyToAsync(output, cancel);
+                }
+            }
             return await ToRegularMp4Async(fragmented, file, variant.Width, cancel);
         }
         finally
         {
-            File.Delete(fragmented);
+            File.Delete(fragmented); // also when the track was skipped mid-download
+            File.Delete(file + ".part");
         }
     }
 
     /// <summary>
-    /// HLS loops are fragmented MP4, which WPF's MediaElement opens but won't play (no duration,
-    /// position stuck at 0). Windows' built-in, hardware-accelerated transcoder rewrites the loop
+    /// HLS loops are fragmented MP4. Windows' built-in transcoder rewrites the loop
     /// once as a regular MP4 (video only, same size).
     /// </summary>
     private static async Task<bool> ToRegularMp4Async(string source, string destination, int size, CancellationToken cancel)
@@ -333,7 +332,7 @@ public sealed class MotionArtworkService : IDisposable
         profile.Video.FrameRate.Numerator = MotionFrameRate;
         profile.Video.FrameRate.Denominator = 1;
 
-        var transcoder = new Windows.Media.Transcoding.MediaTranscoder { HardwareAccelerationEnabled = true };
+        var transcoder = new Windows.Media.Transcoding.MediaTranscoder { HardwareAccelerationEnabled = false };
         var prepared = await transcoder.PrepareFileTranscodeAsync(input, output, profile);
         if (!prepared.CanTranscode)
         {
@@ -413,7 +412,11 @@ public sealed class MotionArtworkService : IDisposable
     {
         try
         {
-            var files = new DirectoryInfo(CacheDir).GetFiles("*.mp4").OrderByDescending(f => f.LastWriteTimeUtc).ToList();
+            var files = new DirectoryInfo(CacheDir).GetFiles()
+                .Where(f => f.Extension is ".mp4" or MotionPlayer.FramesExtension).OrderByDescending(f => f.LastWriteTimeUtc).ToList();
+            // Left behind when the app was closed or lost power during a download.
+            foreach (var stray in new DirectoryInfo(CacheDir).GetFiles().Where(f => f.Extension is ".fmp4" or ".part"
+                && f.LastWriteTimeUtc < DateTime.UtcNow.AddDays(-1))) stray.Delete();
             long total = 0;
             foreach (var f in files)
             {

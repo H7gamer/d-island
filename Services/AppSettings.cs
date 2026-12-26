@@ -95,6 +95,38 @@ public enum IdleStyle
     Minimal,
 }
 
+/// <summary>How buttons and tiles in the island look.</summary>
+public enum ButtonStyle
+{
+    /// <summary>Dark, nearly opaque tiles and light grey small buttons.</summary>
+    Solid,
+    /// <summary>Liquid Glass: real lenses on the Refractive GPU engine, drawn glass otherwise.</summary>
+    Glass,
+    /// <summary>Filled with the accent colour.</summary>
+    Accent,
+    Outline,
+    /// <summary>No background until the pointer is on it.</summary>
+    Minimal,
+}
+
+/// <summary>Weight of titles and labels.</summary>
+public enum TextWeight
+{
+    Regular,
+    Medium,
+    SemiBold,
+    Bold,
+}
+
+public enum CopilotKeyAction
+{
+    /// <summary>Whatever Windows has it do.</summary>
+    Windows,
+    AppsPage,
+    /// <summary>Opens <see cref="AppSettings.CopilotKeyApp"/>.</summary>
+    App,
+}
+
 public enum PageNavigation
 {
     /// <summary>Labeled tabs across the top of the expanded island.</summary>
@@ -137,6 +169,9 @@ public sealed class AppSettings
     /// bounce, quicker motion). High contrast is always followed.
     /// </summary>
     public bool FollowWindowsEffects { get; set; } = true;
+
+    /// <summary>Draw the island's content without the graphics driver, which reserves about 100 MB (<see cref="MemorySaver"/>).</summary>
+    public bool LowMemory { get; set; } = true;
 
     /// <summary>The Controls page: volume, brightness, mic, Do Not Disturb, Snip, Lock, Wi-Fi, Bluetooth.</summary>
     public bool ControlsEnabled { get; set; } = true;
@@ -189,6 +224,25 @@ public sealed class AppSettings
 
     // ---- text & clock
     public string FontFamily { get; set; } = "Segoe UI Variable Text";
+
+    /// <summary>Font of the clock, timers and stopwatch; empty = the same as the text.</summary>
+    public string ClockFontFamily { get; set; } = "";
+
+    [JsonConverter(typeof(JsonStringEnumConverter))]
+    public TextWeight TextWeight { get; set; } = TextWeight.SemiBold;
+
+    // ---- buttons
+    [JsonConverter(typeof(JsonStringEnumConverter))]
+    public ButtonStyle ButtonStyle { get; set; } = ButtonStyle.Solid;
+
+    /// <summary>Corners of buttons and tiles: 0 = square, 1 = normal, 1.5 = extra round.</summary>
+    public double ButtonRoundness { get; set; } = 1;
+
+    /// <summary>Use the button style for the media, timer, stopwatch and wallpaper buttons too (plain icons otherwise).</summary>
+    public bool StyleIconButtons { get; set; }
+
+    /// <summary>Tiles that are switched on are Liquid Glass in their colour, whatever the button style (filled otherwise).</summary>
+    public bool GlassActiveTiles { get; set; }
 
     [JsonConverter(typeof(JsonStringEnumConverter))]
     public ClockFormat ClockFormat { get; set; } = ClockFormat.System;
@@ -251,6 +305,12 @@ public sealed class AppSettings
     /// <summary>Why <see cref="ToggleHotkey"/> couldn't be registered (runtime only, shown in Settings).</summary>
     [JsonIgnore]
     public string? HotkeyProblem { get; set; }
+
+    [JsonConverter(typeof(JsonStringEnumConverter))]
+    public CopilotKeyAction CopilotKey { get; set; }
+
+    /// <summary>The app for <see cref="CopilotKeyAction.App"/>, a Start menu app id like <see cref="QuickApps"/>; null until one is picked.</summary>
+    public string? CopilotKeyApp { get; set; }
 
     /// <summary>Alert when a USB / Bluetooth device or monitor connects or disconnects.</summary>
     public bool DeviceAlerts { get; set; } = true;
@@ -401,6 +461,12 @@ public sealed class AppSettings
         CustomAccent = d.CustomAccent;
         BackgroundTint = d.BackgroundTint;
         FontFamily = d.FontFamily;
+        ClockFontFamily = d.ClockFontFamily;
+        TextWeight = d.TextWeight;
+        ButtonStyle = d.ButtonStyle;
+        ButtonRoundness = d.ButtonRoundness;
+        StyleIconButtons = d.StyleIconButtons;
+        GlassActiveTiles = d.GlassActiveTiles;
         ClockFormat = d.ClockFormat;
         ShowSeconds = d.ShowSeconds;
         ShowDateWhenIdle = d.ShowDateWhenIdle;
@@ -423,6 +489,32 @@ public sealed class AppSettings
 
     private static string FilePath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "DIsland", "settings.json");
+
+    /// <summary>
+    /// Values that a damaged or hand-edited file can hold and that would keep the island or Settings from opening.
+    /// Other numbers are limited where they're used.
+    /// </summary>
+    private void Repair()
+    {
+        var d = new AppSettings();
+        if (string.IsNullOrWhiteSpace(FontFamily)) FontFamily = d.FontFamily;
+        ClockFontFamily ??= d.ClockFontFamily;
+        ToggleHotkey ??= d.ToggleHotkey;
+        try { _ = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString(CustomAccent); }
+        catch (Exception) { CustomAccent = d.CustomAccent; }
+        QuickApps = QuickApps?.Where(a => !string.IsNullOrWhiteSpace(a)).ToList() ?? d.QuickApps;
+        CalendarIcsUrls = CalendarIcsUrls?.Where(u => !string.IsNullOrWhiteSpace(u)).ToList() ?? d.CalendarIcsUrls;
+        Alarms = Alarms?.Where(a => a is not null).ToList() ?? d.Alarms;
+        foreach (var alarm in Alarms)
+        {
+            alarm.Label ??= "";
+            alarm.Time = $"{alarm.TimeOfDay:hh\\:mm}";
+        }
+        TopOffset = Math.Clamp(TopOffset, 0, 200);
+        OsdSeconds = Math.Clamp(OsdSeconds, 0.5, 60);
+        AlertSeconds = Math.Clamp(AlertSeconds, 0.5, 60);
+        CalendarReminderMinutes = Math.Clamp(CalendarReminderMinutes, 0, 24 * 60);
+    }
 
     public static AppSettings Load()
     {
@@ -455,12 +547,14 @@ public sealed class AppSettings
                     settings.AccentSource = AccentSource.MediaApp;
                 settings.ThemeFromWallpaper = null;
 
+                settings.Repair();
                 return settings;
             }
         }
         catch (Exception)
         {
-            // Corrupt or unreadable settings fall back to defaults.
+            // Corrupt or unreadable settings fall back to defaults. The next save would overwrite them: keep a copy.
+            try { File.Copy(FilePath, FilePath + ".unreadable", overwrite: true); } catch (Exception) { }
         }
         return new AppSettings();
     }
@@ -470,7 +564,7 @@ public sealed class AppSettings
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
-            File.WriteAllText(FilePath, JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));
+            SafeFile.WriteAllText(FilePath, JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));
         }
         catch (Exception)
         {

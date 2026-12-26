@@ -30,10 +30,30 @@
             <Setter Property="CornerRadius" Value="16" />
             <Setter Property="Background" Value="{StaticResource TileBrush}" />
         </Style>
+        <!-- The Buttons setting: ApplyButtonLook (MainWindow.xaml.cs) replaces these values. -->
+        <SolidColorBrush x:Key="ChipFill" Color="#1FFFFFFF" />
+        <SolidColorBrush x:Key="TileFill" Color="#EB1F1F21" />
+        <SolidColorBrush x:Key="ButtonRim" Color="Transparent" />
+        <SolidColorBrush x:Key="IconFill" Color="Transparent" />
+        <SolidColorBrush x:Key="IconRim" Color="Transparent" />
+        <CornerRadius x:Key="ChipCorner">14</CornerRadius>
+        <CornerRadius x:Key="TileCorner">16</CornerRadius>
+        <!-- The text settings (ApplyFonts). -->
+        <FontWeight x:Key="Strong">SemiBold</FontWeight>
+        <FontFamily x:Key="ClockFont">Segoe UI Variable Text, Segoe UI</FontFamily>
+
+        <!-- Slider tiles on the Controls page: they look like the button tiles beside them. -->
+        <Style x:Key="ControlTile" TargetType="Border">
+            <Setter Property="CornerRadius" Value="{DynamicResource TileCorner}" />
+            <Setter Property="Background" Value="{DynamicResource TileFill}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource ButtonRim}" />
+            <Setter Property="BorderThickness" Value="1" />
+        </Style>
         <!-- A tile that is a button (Controls page); toggles get their colour from code when on. -->
         <Style x:Key="TileButton" TargetType="Button">
             <Setter Property="Foreground" Value="White" />
-            <Setter Property="Background" Value="{StaticResource TileBrush}" />
+            <Setter Property="Background" Value="{DynamicResource TileFill}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource ButtonRim}" />
             <Setter Property="Focusable" Value="False" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="Margin" Value="4" />
@@ -41,8 +61,10 @@
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
                         <Grid>
-                            <Border Background="{TemplateBinding Background}" CornerRadius="16" />
-                            <Border x:Name="Hover" Background="#1FFFFFFF" CornerRadius="16" Opacity="0" />
+                            <Border Background="{TemplateBinding Background}" CornerRadius="{DynamicResource TileCorner}" />
+                            <Border x:Name="Hover" Background="#1FFFFFFF" CornerRadius="{DynamicResource TileCorner}" Opacity="0" />
+                            <Border BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1"
+                                    CornerRadius="{DynamicResource TileCorner}" IsHitTestVisible="False" />
                             <ContentPresenter Margin="12,10" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" />
                         </Grid>
                         <ControlTemplate.Triggers>
@@ -60,6 +82,51 @@
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
+        </Style>
+
+        <!-- Small buttons in the island (the same key in App.xaml is for Settings). -->
+        <Style x:Key="ChipButton" TargetType="Button">
+            <Setter Property="Foreground" Value="White" />
+            <Setter Property="Background" Value="{DynamicResource ChipFill}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource ButtonRim}" />
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Padding" Value="10,5" />
+            <Setter Property="Margin" Value="5,0,0,0" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontWeight" Value="{DynamicResource Strong}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Grid>
+                            <Border Background="{TemplateBinding Background}" CornerRadius="{DynamicResource ChipCorner}" />
+                            <Border x:Name="Hover" Background="#1FFFFFFF" CornerRadius="{DynamicResource ChipCorner}" Opacity="0" />
+                            <Border BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1"
+                                    CornerRadius="{DynamicResource ChipCorner}" IsHitTestVisible="False" />
+                            <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Hover" Property="Opacity" Value="1" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Hover" Property="Opacity" Value="1" />
+                                <Setter TargetName="Hover" Property="Background" Value="#38FFFFFF" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.4" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <!-- Media, timer, stopwatch and wallpaper buttons: plain icons unless they follow the button style. -->
+        <Style x:Key="ControlButton" TargetType="Button" BasedOn="{StaticResource ChipButton}">
+            <Setter Property="Background" Value="{DynamicResource IconFill}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource IconRim}" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Margin" Value="0" />
         </Style>
 
         <!-- Text boxes on the To-Do and Notes pages: no chrome, the field behind them draws it. -->
@@ -154,13 +221,13 @@
             <!-- Clock (idle) -->
             <Grid x:Name="ClockView" Style="{StaticResource IslandView}" Width="150" Height="34">
                 <StackPanel x:Name="ClockRow" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
-                    <TextBlock x:Name="ClockText" VerticalAlignment="Center" FontSize="14" FontWeight="SemiBold" />
+                    <TextBlock x:Name="ClockText" FontFamily="{DynamicResource ClockFont}" VerticalAlignment="Center" FontSize="14" FontWeight="{DynamicResource Strong}" />
                     <!-- Optional weather: "| icon 26°" (UpdateClock). -->
                     <StackPanel x:Name="ClockWeather" Orientation="Horizontal" VerticalAlignment="Center" Visibility="Collapsed">
                         <TextBlock Text="|" FontSize="14" Margin="9,0,9,1" VerticalAlignment="Center"
                                    Foreground="{StaticResource Secondary}" />
                         <Border x:Name="ClockWeatherIcon" Width="18" Height="18" VerticalAlignment="Center" />
-                        <TextBlock x:Name="ClockWeatherTemp" FontSize="14" FontWeight="SemiBold" Margin="5,0,0,0"
+                        <TextBlock x:Name="ClockWeatherTemp" FontFamily="{DynamicResource ClockFont}" FontSize="14" FontWeight="{DynamicResource Strong}" Margin="5,0,0,0"
                                    VerticalAlignment="Center" />
                     </StackPanel>
                 </StackPanel>
@@ -179,7 +246,7 @@
                                FontSize="11" Foreground="{StaticResource Secondary}" />
                 </Border>
                 <TextBlock x:Name="MediaTitleSmall" Grid.Column="1" Margin="10,0" VerticalAlignment="Center"
-                           FontSize="13" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                           FontSize="13" FontWeight="{DynamicResource Strong}" TextTrimming="CharacterEllipsis" />
                 <StackPanel x:Name="Equalizer" Grid.Column="2" Orientation="Horizontal"
                             VerticalAlignment="Center" Margin="0,0,14,0">
                     <Rectangle Width="3" Height="14" RadiusX="1.5" RadiusY="1.5" Margin="1,0" Fill="{StaticResource Green}" />
@@ -194,8 +261,8 @@
                 <Grid Margin="16,0">
                     <TextBlock Style="{StaticResource Glyph}" HorizontalAlignment="Left" Text="&#xE916;"
                                FontSize="15" Foreground="{StaticResource Orange}" />
-                    <TextBlock x:Name="TimerTextSmall" HorizontalAlignment="Right" VerticalAlignment="Center"
-                               FontSize="15" FontWeight="SemiBold" Foreground="{StaticResource Orange}"
+                    <TextBlock x:Name="TimerTextSmall" FontFamily="{DynamicResource ClockFont}" HorizontalAlignment="Right" VerticalAlignment="Center"
+                               FontSize="15" FontWeight="{DynamicResource Strong}" Foreground="{StaticResource Orange}"
                                Typography.NumeralAlignment="Tabular" />
                 </Grid>
             </Grid>
@@ -205,8 +272,8 @@
                 <Grid Margin="16,0">
                     <TextBlock Style="{StaticResource Glyph}" HorizontalAlignment="Left" Text="&#xE916;"
                                FontSize="15" Foreground="{StaticResource Cyan}" />
-                    <TextBlock x:Name="StopwatchTextSmall" HorizontalAlignment="Right" VerticalAlignment="Center"
-                               FontSize="15" FontWeight="SemiBold" Foreground="{StaticResource Cyan}"
+                    <TextBlock x:Name="StopwatchTextSmall" FontFamily="{DynamicResource ClockFont}" HorizontalAlignment="Right" VerticalAlignment="Center"
+                               FontSize="15" FontWeight="{DynamicResource Strong}" Foreground="{StaticResource Cyan}"
                                Typography.NumeralAlignment="Tabular" />
                 </Grid>
             </Grid>
@@ -230,7 +297,7 @@
                         </Border>
                     </Border>
                     <TextBlock x:Name="OsdPercent" Grid.Column="2" HorizontalAlignment="Right" VerticalAlignment="Center"
-                               FontSize="13" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular" />
+                               FontSize="13" FontWeight="{DynamicResource Strong}" Typography.NumeralAlignment="Tabular" />
                 </Grid>
             </Grid>
 
@@ -240,10 +307,10 @@
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Center">
                         <TextBlock x:Name="BatteryBolt" Style="{StaticResource Glyph}" Text="&#xE945;" FontSize="14"
                                    Margin="0,0,8,0" Foreground="{StaticResource Green}" />
-                        <TextBlock x:Name="BatteryTitle" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
+                        <TextBlock x:Name="BatteryTitle" FontSize="13" FontWeight="{DynamicResource Strong}" VerticalAlignment="Center" />
                     </StackPanel>
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                        <TextBlock x:Name="BatteryPercent" FontSize="13" FontWeight="SemiBold" Margin="0,0,8,0"
+                        <TextBlock x:Name="BatteryPercent" FontSize="13" FontWeight="{DynamicResource Strong}" Margin="0,0,8,0"
                                    VerticalAlignment="Center" Typography.NumeralAlignment="Tabular" />
                         <Grid Width="30" Height="14" VerticalAlignment="Center">
                             <Border Width="27" HorizontalAlignment="Left" BorderBrush="#80FFFFFF"
@@ -267,7 +334,7 @@
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
                     <TextBlock x:Name="InfoGlyph" Style="{StaticResource Glyph}" Text="&#xE772;" FontSize="16" />
-                    <TextBlock x:Name="InfoTitle" Grid.Column="1" Margin="10,0" FontSize="13" FontWeight="SemiBold"
+                    <TextBlock x:Name="InfoTitle" Grid.Column="1" Margin="10,0" FontSize="13" FontWeight="{DynamicResource Strong}"
                                VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                     <TextBlock x:Name="InfoDetail" Grid.Column="2" FontSize="12" VerticalAlignment="Center"
                                MaxWidth="190" TextTrimming="CharacterEllipsis" />
@@ -285,7 +352,7 @@
                     <Border x:Name="NotifIcon" Width="32" Height="32" CornerRadius="8" VerticalAlignment="Center"
                             Background="{StaticResource ArtPlaceholder}" />
                     <StackPanel Grid.Column="1" Margin="11,0,8,0" VerticalAlignment="Center">
-                        <TextBlock x:Name="NotifTitle" FontSize="13" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                        <TextBlock x:Name="NotifTitle" FontSize="13" FontWeight="{DynamicResource Strong}" TextTrimming="CharacterEllipsis" />
                         <TextBlock x:Name="NotifBody" FontSize="12" Margin="0,1,0,0" TextTrimming="CharacterEllipsis"
                                    Foreground="{StaticResource Secondary}" />
                     </StackPanel>
@@ -305,7 +372,7 @@
                     </Grid.ColumnDefinitions>
                     <TextBlock x:Name="TimerDoneGlyph" Style="{StaticResource Glyph}" Text="&#xE916;" FontSize="15"
                                Foreground="{StaticResource Orange}" />
-                    <TextBlock x:Name="TimerDoneText" Grid.Column="1" Margin="10,0,8,0" FontSize="13" FontWeight="SemiBold"
+                    <TextBlock x:Name="TimerDoneText" Grid.Column="1" Margin="10,0,8,0" FontSize="13" FontWeight="{DynamicResource Strong}"
                                VerticalAlignment="Center" TextTrimming="CharacterEllipsis">
                         <Run x:Name="TimerDoneTitle" Text="Timer finished" /><Run x:Name="TimerDoneDetail"
                              FontWeight="Normal" />
@@ -317,7 +384,7 @@
             <!-- Expanded -->
             <Grid x:Name="ExpandedView" Style="{StaticResource IslandView}" Width="420">
                 <!-- Album art banner behind the media section, fading into the island. Brush set in code.
-                     MotionBanner plays Apple Music motion artwork over it when available. -->
+                     MotionBanner plays Apple Music motion artwork instead when available. -->
                 <Border x:Name="ArtBanner" VerticalAlignment="Top" Height="160" Opacity="0.55"
                         Visibility="Collapsed" IsHitTestVisible="False" ClipToBounds="True">
                     <Border.OpacityMask>
@@ -327,10 +394,10 @@
                             <GradientStop Color="#00000000" Offset="1" />
                         </LinearGradientBrush>
                     </Border.OpacityMask>
-                    <MediaElement x:Name="MotionBanner" Stretch="UniformToFill" IsMuted="True" Volume="0"
-                                  LoadedBehavior="Manual" UnloadedBehavior="Manual" ScrubbingEnabled="False"
-                                  Visibility="Collapsed" />
                 </Border>
+                <!-- Motion artwork in the banner's place; MotionPlayer has already cropped and faded it. -->
+                <Image x:Name="MotionBanner" VerticalAlignment="Top" Height="160" Stretch="Fill" Visibility="Collapsed"
+                       IsHitTestVisible="False" RenderOptions.BitmapScalingMode="LowQuality" />
                 <StackPanel x:Name="ExpandedContent" Margin="18,12,18,14">
 
                     <!-- Page navigation (tabs or dots, built in code); mic/camera chip on the right, left of the gear. -->
@@ -381,12 +448,12 @@
                                     <TextBlock x:Name="MediaAppName" FontSize="11"
                                                Foreground="{StaticResource Secondary}" />
                                 </StackPanel>
-                                <TextBlock x:Name="MediaTitleLarge" FontSize="16" FontWeight="SemiBold"
+                                <TextBlock x:Name="MediaTitleLarge" FontSize="16" FontWeight="{DynamicResource Strong}"
                                            TextTrimming="CharacterEllipsis" />
                                 <!-- Artist in the media accent (ApplyTheme); the album stays secondary. -->
                                 <TextBlock x:Name="MediaArtistLarge" FontSize="13" Margin="0,2,0,0"
                                            TextTrimming="CharacterEllipsis">
-                                    <Run x:Name="MediaArtistRun" FontWeight="SemiBold" /><Run x:Name="MediaAlbumRun"
+                                    <Run x:Name="MediaArtistRun" FontWeight="{DynamicResource Strong}" /><Run x:Name="MediaAlbumRun"
                                          Foreground="{StaticResource Secondary}" />
                                 </TextBlock>
                             </StackPanel>
@@ -428,7 +495,7 @@
                                              Visibility="Collapsed" />
                                     <Border x:Name="ScrubBubble" Canvas.Top="-30" CornerRadius="9" Padding="8,3"
                                             Background="#F2FFFFFF" Visibility="Collapsed">
-                                        <TextBlock x:Name="ScrubTime" FontSize="11" FontWeight="SemiBold"
+                                        <TextBlock x:Name="ScrubTime" FontSize="11" FontWeight="{DynamicResource Strong}"
                                                    Foreground="#FF000000" Typography.NumeralAlignment="Tabular" />
                                     </Border>
                                 </Canvas>
@@ -467,15 +534,15 @@
                                        Foreground="{StaticResource Secondary}" />
                         </Button>
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-                            <Button x:Name="PrevButton" Style="{StaticResource IconButton}" Width="44" Height="40"
+                            <Button x:Name="PrevButton" Style="{StaticResource ControlButton}" Width="44" Height="40"
                                     Click="OnPreviousClick" ToolTip="Previous">
                                 <TextBlock Style="{StaticResource Glyph}" Text="&#xE892;" FontSize="18" />
                             </Button>
-                            <Button x:Name="PlayPauseButton" Style="{StaticResource IconButton}" Width="52" Height="44"
+                            <Button x:Name="PlayPauseButton" Style="{StaticResource ControlButton}" Width="52" Height="44"
                                     Margin="14,0" Click="OnPlayPauseClick">
                                 <TextBlock x:Name="PlayPauseGlyph" Style="{StaticResource Glyph}" Text="&#xE768;" FontSize="24" />
                             </Button>
-                            <Button x:Name="NextButton" Style="{StaticResource IconButton}" Width="44" Height="40"
+                            <Button x:Name="NextButton" Style="{StaticResource ControlButton}" Width="44" Height="40"
                                     Click="OnNextClick" ToolTip="Next">
                                 <TextBlock Style="{StaticResource Glyph}" Text="&#xE893;" FontSize="18" />
                             </Button>
@@ -484,7 +551,7 @@
                     </Grid>
 
                     <StackPanel x:Name="ClockSection">
-                        <TextBlock x:Name="BigTime" FontSize="36" FontWeight="Light" />
+                        <TextBlock x:Name="BigTime" FontFamily="{DynamicResource ClockFont}" FontSize="36" FontWeight="Light" />
                         <TextBlock x:Name="DateText" FontSize="13" Foreground="{StaticResource Secondary}" />
                     </StackPanel>
 
@@ -494,7 +561,7 @@
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Center">
                             <TextBlock Style="{StaticResource Glyph}" Text="&#xE916;" FontSize="14"
                                        Foreground="{StaticResource Orange}" />
-                            <TextBlock Text="Timer" FontSize="13" FontWeight="SemiBold" Margin="8,0,0,0"
+                            <TextBlock Text="Timer" FontSize="13" FontWeight="{DynamicResource Strong}" Margin="8,0,0,0"
                                        VerticalAlignment="Center" />
                         </StackPanel>
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
@@ -516,15 +583,15 @@
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Center">
                             <TextBlock Style="{StaticResource Glyph}" Text="&#xE916;" FontSize="16"
                                        Foreground="{StaticResource Cyan}" />
-                            <TextBlock x:Name="StopwatchTextLarge" FontSize="24" FontWeight="SemiBold" Margin="10,0,0,0"
+                            <TextBlock x:Name="StopwatchTextLarge" FontFamily="{DynamicResource ClockFont}" FontSize="24" FontWeight="{DynamicResource Strong}" Margin="10,0,0,0"
                                        VerticalAlignment="Center" Foreground="{StaticResource Cyan}"
                                        Typography.NumeralAlignment="Tabular" />
                         </StackPanel>
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                            <Button Style="{StaticResource IconButton}" Width="38" Height="34" Click="OnStopwatchPauseClick">
+                            <Button Style="{StaticResource ControlButton}" Width="38" Height="34" Click="OnStopwatchPauseClick">
                                 <TextBlock x:Name="StopwatchPauseGlyph" Style="{StaticResource Glyph}" Text="&#xE769;" FontSize="15" />
                             </Button>
-                            <Button Style="{StaticResource IconButton}" Width="38" Height="34" Margin="2,0,0,0"
+                            <Button Style="{StaticResource ControlButton}" Width="38" Height="34" Margin="2,0,0,0"
                                     Click="OnStopwatchResetClick" x:Name="StopwatchResetButton" ToolTip="Restart from zero">
                                 <TextBlock x:Name="StopwatchResetGlyph" Style="{StaticResource Glyph}" Text="&#xE72C;" FontSize="14" />
                             </Button>
@@ -535,17 +602,17 @@
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Center">
                             <TextBlock Style="{StaticResource Glyph}" Text="&#xE916;" FontSize="16"
                                        Foreground="{StaticResource Orange}" />
-                            <TextBlock x:Name="TimerTextLarge" FontSize="24" FontWeight="SemiBold" Margin="10,0,0,0"
+                            <TextBlock x:Name="TimerTextLarge" FontFamily="{DynamicResource ClockFont}" FontSize="24" FontWeight="{DynamicResource Strong}" Margin="10,0,0,0"
                                        VerticalAlignment="Center" Foreground="{StaticResource Orange}"
                                        Typography.NumeralAlignment="Tabular" />
                         </StackPanel>
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
                             <Button Style="{StaticResource ChipButton}" Content="+1m" Click="OnTimerAddClick" />
-                            <Button Style="{StaticResource IconButton}" Width="38" Height="34" Margin="6,0,0,0"
+                            <Button Style="{StaticResource ControlButton}" Width="38" Height="34" Margin="6,0,0,0"
                                     Click="OnTimerPauseClick">
                                 <TextBlock x:Name="TimerPauseGlyph" Style="{StaticResource Glyph}" Text="&#xE769;" FontSize="15" />
                             </Button>
-                            <Button Style="{StaticResource IconButton}" Width="38" Height="34" Margin="2,0,0,0"
+                            <Button Style="{StaticResource ControlButton}" Width="38" Height="34" Margin="2,0,0,0"
                                     Click="OnTimerCancelClick" ToolTip="Cancel timer">
                                 <TextBlock Style="{StaticResource Glyph}" Text="&#xE711;" FontSize="14" />
                             </Button>
@@ -555,7 +622,7 @@
 
                     <!-- Controls: Control Centre-style solid tiles (UpdateControlsPage). Sliders: press and drag. -->
                     <StackPanel x:Name="ControlsPage" Margin="-4,-4,-4,0">
-                        <Border x:Name="VolumeTile" Style="{StaticResource Tile}" Height="52" Margin="4">
+                        <Border x:Name="VolumeTile" Style="{StaticResource ControlTile}" Height="52" Margin="4">
                             <Grid Margin="6,0,14,0">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="Auto" />
@@ -579,11 +646,11 @@
                                     </Border>
                                 </Grid>
                                 <TextBlock x:Name="ControlVolumeText" Grid.Column="2" HorizontalAlignment="Right"
-                                           VerticalAlignment="Center" FontSize="12" FontWeight="SemiBold"
+                                           VerticalAlignment="Center" FontSize="12" FontWeight="{DynamicResource Strong}"
                                            Foreground="{StaticResource Secondary}" Typography.NumeralAlignment="Tabular" />
                             </Grid>
                         </Border>
-                        <Border x:Name="BrightnessTile" Style="{StaticResource Tile}" Height="52" Margin="4"
+                        <Border x:Name="BrightnessTile" Style="{StaticResource ControlTile}" Height="52" Margin="4"
                                 Visibility="Collapsed">
                             <Grid Margin="6,0,14,0">
                                 <Grid.ColumnDefinitions>
@@ -605,7 +672,7 @@
                                     </Border>
                                 </Grid>
                                 <TextBlock x:Name="ControlBrightnessText" Grid.Column="2" HorizontalAlignment="Right"
-                                           VerticalAlignment="Center" FontSize="12" FontWeight="SemiBold"
+                                           VerticalAlignment="Center" FontSize="12" FontWeight="{DynamicResource Strong}"
                                            Foreground="{StaticResource Secondary}" Typography.NumeralAlignment="Tabular" />
                             </Grid>
                         </Border>
@@ -614,7 +681,7 @@
                                 <Grid>
                                     <TextBlock x:Name="MicTileGlyph" Style="{StaticResource Glyph}" Text="&#xE720;" FontSize="17"
                                                HorizontalAlignment="Left" VerticalAlignment="Top" />
-                                    <TextBlock x:Name="MicTileText" Text="Mic on" FontSize="11" FontWeight="SemiBold"
+                                    <TextBlock x:Name="MicTileText" Text="Mic on" FontSize="11" FontWeight="{DynamicResource Strong}"
                                                VerticalAlignment="Bottom" TextWrapping="Wrap" />
                                 </Grid>
                             </Button>
@@ -623,7 +690,7 @@
                                 <Grid>
                                     <TextBlock x:Name="FocusTileGlyph" Style="{StaticResource Glyph}" Text="&#xE708;" FontSize="17"
                                                HorizontalAlignment="Left" VerticalAlignment="Top" />
-                                    <TextBlock x:Name="FocusTileText" Text="Do Not Disturb" FontSize="11" FontWeight="SemiBold"
+                                    <TextBlock x:Name="FocusTileText" Text="Do Not Disturb" FontSize="11" FontWeight="{DynamicResource Strong}"
                                                VerticalAlignment="Bottom" TextWrapping="Wrap" />
                                 </Grid>
                             </Button>
@@ -631,14 +698,14 @@
                                 <Grid>
                                     <TextBlock Style="{StaticResource Glyph}" Text="&#xE7A8;" FontSize="17"
                                                HorizontalAlignment="Left" VerticalAlignment="Top" />
-                                    <TextBlock Text="Snip" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Bottom" />
+                                    <TextBlock Text="Snip" FontSize="11" FontWeight="{DynamicResource Strong}" VerticalAlignment="Bottom" />
                                 </Grid>
                             </Button>
                             <Button Style="{StaticResource TileButton}" Click="OnLockTileClick" ToolTip="Lock this PC">
                                 <Grid>
                                     <TextBlock Style="{StaticResource Glyph}" Text="&#xE72E;" FontSize="17"
                                                HorizontalAlignment="Left" VerticalAlignment="Top" />
-                                    <TextBlock Text="Lock" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Bottom" />
+                                    <TextBlock Text="Lock" FontSize="11" FontWeight="{DynamicResource Strong}" VerticalAlignment="Bottom" />
                                 </Grid>
                             </Button>
                         </UniformGrid>
@@ -651,7 +718,7 @@
                                     </Grid.ColumnDefinitions>
                                     <TextBlock x:Name="WifiTileGlyph" Style="{StaticResource Glyph}" Text="&#xE701;" FontSize="17" />
                                     <StackPanel Grid.Column="1" Margin="10,0,0,0" VerticalAlignment="Center">
-                                        <TextBlock Text="Wi-Fi" FontSize="12" FontWeight="SemiBold" />
+                                        <TextBlock Text="Wi-Fi" FontSize="12" FontWeight="{DynamicResource Strong}" />
                                         <TextBlock x:Name="WifiTileText" FontSize="11" Foreground="{StaticResource Secondary}"
                                                    TextTrimming="CharacterEllipsis" />
                                     </StackPanel>
@@ -665,7 +732,7 @@
                                     </Grid.ColumnDefinitions>
                                     <TextBlock Style="{StaticResource Glyph}" Text="&#xE702;" FontSize="17" />
                                     <StackPanel Grid.Column="1" Margin="10,0,0,0" VerticalAlignment="Center">
-                                        <TextBlock Text="Bluetooth" FontSize="12" FontWeight="SemiBold" />
+                                        <TextBlock Text="Bluetooth" FontSize="12" FontWeight="{DynamicResource Strong}" />
                                         <TextBlock Text="Devices" FontSize="11" Foreground="{StaticResource Secondary}" />
                                     </StackPanel>
                                 </Grid>
@@ -694,7 +761,7 @@
                     <StackPanel x:Name="CalendarPage">
                         <!-- Month grid: today highlighted, dots on days with events; click a day to list it. -->
                         <Grid Margin="0,0,0,4">
-                            <TextBlock x:Name="CalendarMonthTitle" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
+                            <TextBlock x:Name="CalendarMonthTitle" FontSize="13" FontWeight="{DynamicResource Strong}" VerticalAlignment="Center" />
                             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                                 <Button Style="{StaticResource IconButton}" Width="28" Height="24" Click="OnCalendarPrevMonth" ToolTip="Previous month">
                                     <TextBlock Style="{StaticResource Glyph}" Text="&#xE76B;" FontSize="11" />
@@ -737,7 +804,7 @@
                         <StackPanel x:Name="TodoEmpty" Margin="0,14,0,10">
                             <TextBlock Style="{StaticResource Glyph}" Text="&#xE73E;" FontSize="20"
                                        Foreground="{StaticResource Green}" />
-                            <TextBlock Text="All done" FontSize="13" FontWeight="SemiBold" Margin="0,8,0,0"
+                            <TextBlock Text="All done" FontSize="13" FontWeight="{DynamicResource Strong}" Margin="0,8,0,0"
                                        HorizontalAlignment="Center" />
                             <TextBlock Text="Type a task above and press Enter" FontSize="11" Margin="0,2,0,0"
                                        HorizontalAlignment="Center" Foreground="{StaticResource Secondary}" />
@@ -798,7 +865,7 @@
                                 <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
                                     <TextBlock Style="{StaticResource Glyph}" Text="&#xE896;" FontSize="20"
                                                Foreground="{StaticResource Secondary}" />
-                                    <TextBlock Text="Drop files here" FontSize="13" FontWeight="SemiBold" Margin="0,8,0,0"
+                                    <TextBlock Text="Drop files here" FontSize="13" FontWeight="{DynamicResource Strong}" Margin="0,8,0,0"
                                                HorizontalAlignment="Center" />
                                     <TextBlock Text="Drag files onto the island to keep them handy" FontSize="11"
                                                Margin="0,2,0,0" HorizontalAlignment="Center"
@@ -811,7 +878,7 @@
                             <Rectangle x:Name="ShelfDropRect" RadiusX="14" RadiusY="14" StrokeThickness="2"
                                        StrokeDashArray="4 3" Fill="#B0000000" Stroke="White" />
                             <TextBlock x:Name="ShelfDropText" Text="Drop to add to the shelf" FontSize="13"
-                                       FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                       FontWeight="{DynamicResource Strong}" HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Grid>
                     </Grid>
 
@@ -827,7 +894,7 @@
                             <TextBlock x:Name="WeatherNowTemp" Grid.Column="1" FontSize="40" FontWeight="Light"
                                        Margin="10,0,14,0" VerticalAlignment="Center" Typography.NumeralAlignment="Tabular" />
                             <StackPanel Grid.Column="2" VerticalAlignment="Center">
-                                <TextBlock x:Name="WeatherCondition" FontSize="15" FontWeight="SemiBold"
+                                <TextBlock x:Name="WeatherCondition" FontSize="15" FontWeight="{DynamicResource Strong}"
                                            TextTrimming="CharacterEllipsis" />
                                 <TextBlock x:Name="WeatherDetail" FontSize="12" Margin="0,2,0,0"
                                            Foreground="{StaticResource Secondary}" TextTrimming="CharacterEllipsis" />
@@ -847,7 +914,8 @@
                     </StackPanel>
 
                     <!-- Quick-launch apps; tiles are built in code from the QuickApps setting. -->
-                    <ScrollViewer x:Name="AppsPage" Style="{StaticResource SlimScroll}" MaxHeight="232">
+                    <ScrollViewer x:Name="AppsPage" Style="{StaticResource SlimScroll}" MaxHeight="232"
+                                  Focusable="True" FocusVisualStyle="{x:Null}">
                         <WrapPanel x:Name="QuickAppsRow" HorizontalAlignment="Center" />
                     </ScrollViewer>
 
@@ -865,24 +933,24 @@
                                                Text="&#xE8B9;" FontSize="16" Foreground="{StaticResource Secondary}" />
                                 </Border>
                                 <StackPanel Margin="10,0,0,0" VerticalAlignment="Center">
-                                    <TextBlock Text="WALLPAPER" FontSize="9" FontWeight="SemiBold"
+                                    <TextBlock Text="WALLPAPER" FontSize="9" FontWeight="{DynamicResource Strong}"
                                                Foreground="{StaticResource Secondary}" />
                                     <TextBlock x:Name="WallpaperTitle" Text="Wallpaper Engine" FontSize="13"
-                                               FontWeight="SemiBold" MaxWidth="220" TextTrimming="CharacterEllipsis" />
+                                               FontWeight="{DynamicResource Strong}" MaxWidth="220" TextTrimming="CharacterEllipsis" />
                                 </StackPanel>
                             </StackPanel>
                             <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right">
-                                <Button Style="{StaticResource IconButton}" Width="38" Height="30"
+                                <Button Style="{StaticResource ControlButton}" Width="38" Height="30"
                                         Click="OnWallpaperPauseClick" ToolTip="Pause / resume wallpaper">
                                     <TextBlock x:Name="WallpaperPauseGlyph" Style="{StaticResource Glyph}"
                                                Text="&#xE769;" FontSize="14" />
                                 </Button>
-                                <Button Style="{StaticResource IconButton}" Width="38" Height="30" Margin="2,0,0,0"
+                                <Button Style="{StaticResource ControlButton}" Width="38" Height="30" Margin="2,0,0,0"
                                         Click="OnWallpaperMuteClick" ToolTip="Mute / unmute wallpaper">
                                     <TextBlock x:Name="WallpaperMuteGlyph" Style="{StaticResource Glyph}"
                                                Text="&#xE767;" FontSize="14" />
                                 </Button>
-                                <Button Style="{StaticResource IconButton}" Width="38" Height="30" Margin="2,0,0,0"
+                                <Button Style="{StaticResource ControlButton}" Width="38" Height="30" Margin="2,0,0,0"
                                         Click="OnWallpaperNextClick" ToolTip="Next wallpaper (playlist)">
                                     <TextBlock Style="{StaticResource Glyph}" Text="&#xE893;" FontSize="14" />
                                 </Button>

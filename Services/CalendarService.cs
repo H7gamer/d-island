@@ -31,6 +31,7 @@ public sealed record CalendarItem(
 public sealed class CalendarService : IDisposable
 {
     public const int DaysAhead = 7;
+    private const int MaxEvents = 5000; // per calendar: one that repeats every minute would fill the memory
 
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(20) };
     private static readonly Regex JoinLink = new(
@@ -164,7 +165,7 @@ public sealed class CalendarService : IDisposable
             var calendar = Ical.Net.Calendar.Load(text);
             var color = ParseColor(calendar.Properties["X-APPLE-CALENDAR-COLOR"]?.Value as string);
             var items = new List<CalendarItem>();
-            foreach (var occurrence in calendar.GetOccurrences(new CalDateTime(from.ToUniversalTime()), new CalDateTime(to.ToUniversalTime())))
+            foreach (var occurrence in calendar.GetOccurrences(new CalDateTime(from.ToUniversalTime()), new CalDateTime(to.ToUniversalTime())).Take(MaxEvents))
             {
                 if (occurrence.Source is not Ical.Net.CalendarComponents.CalendarEvent e) continue;
                 if (string.Equals(e.Status, "CANCELLED", StringComparison.OrdinalIgnoreCase)) continue;
@@ -191,6 +192,12 @@ public sealed class CalendarService : IDisposable
         try { return text is { Length: > 0 } && ColorConverter.ConvertFromString(text.Length == 9 ? "#" + text[7..] + text[1..7] : text) is Color c ? c : null; }
         catch (FormatException) { return null; }
     }
+
+    /// <summary>
+    /// Only a web address: whoever sends an invitation writes this, and Join would open a file or program just the same.
+    /// </summary>
+    private static string? WebLink(string? link) =>
+        Uri.TryCreate(link, UriKind.Absolute, out var uri) && (uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == Uri.UriSchemeHttp) ? uri.AbsoluteUri : null;
 
     private static string? FindJoinLink(params string?[] texts) =>
         texts.Select(t => t is null ? null : JoinLink.Match(t)).FirstOrDefault(m => m?.Success == true)?.Value;
@@ -241,7 +248,7 @@ public sealed class CalendarService : IDisposable
                 string.IsNullOrWhiteSpace(a.Subject) ? "(No title)" : a.Subject.Trim(),
                 start, start + a.Duration, a.AllDay,
                 string.IsNullOrWhiteSpace(a.Location) ? null : a.Location.Trim(),
-                a.OnlineMeetingLink is { Length: > 0 } link ? link : FindJoinLink(a.Location, a.Details),
+                WebLink(a.OnlineMeetingLink) ?? FindJoinLink(a.Location, a.Details),
                 color));
         }
         return items;
@@ -277,7 +284,10 @@ public sealed class CalendarService : IDisposable
             .DefaultIfEmpty(DateTime.MaxValue)
             .Min();
         if (next == DateTime.MaxValue) return;
-        _reminderTimer.Interval = next <= now ? TimeSpan.FromMilliseconds(50) : next - now + TimeSpan.FromMilliseconds(200);
+        // An hour at most, then it looks again: a DispatcherTimer throws above about 25 days, which kept the
+        // whole calendar from showing when the month's next event was that far off.
+        var wait = next - now + TimeSpan.FromMilliseconds(200);
+        _reminderTimer.Interval = next <= now ? TimeSpan.FromMilliseconds(50) : wait > TimeSpan.FromHours(1) ? TimeSpan.FromHours(1) : wait;
         _reminderTimer.Start();
     }
 

@@ -240,6 +240,14 @@ internal sealed class GpuBlurBackdrop : IDisposable
         _layers[index] = new Layer(old.Hwnd, thumbnail, visual) { Rect = rect };
     }
 
+    /// <summary>Lenses under the island's glass buttons (Refractive only); an empty list fades them out.</summary>
+    public void SetButtons(IReadOnlyList<LiquidGlassMesh.Button> buttons)
+    {
+        if (_lens is null) return;
+        _lens.SetButtons(buttons);
+        _device.Commit();
+    }
+
     /// <summary>Changes the lights on the Refractive glass (does nothing for Classic).</summary>
     public void Light(Action<GlassLights> change)
     {

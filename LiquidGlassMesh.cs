@@ -20,6 +20,8 @@ internal sealed class LiquidGlassMesh
     private const int PillRings = 28;
     private const int BubbleRings = 14;
     private const int NeckColumns = 28;
+    private const int ButtonRings = 8;
+    private const float ButtonFrost = 9; // least blur (deviation) in a button, so its label reads over text behind the island
     private const int PatchesPerRing = 12;   // four edges, and two for each corner
     private const float FringeShare = 0.4f;  // the outer part of the bezel that splits colours
     private const float Dispersion = 0.10f;  // how much further red bends, and blue less
@@ -27,6 +29,7 @@ internal sealed class LiquidGlassMesh
     private const float FrostTone = 0.68f;   // how far a white background is dimmed, in the middle
     private const float RimTone = 0.3f;      // and at the rim
     private const float ToneFrom = 0.3f;    // brightness where dimming starts
+    private const float ToneSpread = 36;    // least blur (deviation) of that brightness: wider than a letter, or each bright shape gets a sooty patch of its own
     private const float RimGain = 0.55f;     // the very edge gathers light from the background
     private const float GlassIndex = 1.5f;
     private const float Steepness = 0.6f;    // slope of the bezel's profile
@@ -52,9 +55,20 @@ internal sealed class LiquidGlassMesh
     private Lens? _bubble; // the second activity, made when it first shows
     private Piece[] _neck = Array.Empty<Piece>();
     private readonly ContainerVisual _neckBox;
+    private readonly ContainerVisual _buttonBox;
+    private readonly Func<float, Picture> _toned;
+    private Picture? _buttonFrosted; // made with the first button
+    private float _frost;
+    private readonly List<Lens> _buttonLenses = new(); // made as needed, then kept
+    private IReadOnlyList<Button> _buttons = Array.Empty<Button>();
+    private bool _buttonsShown;
+    private float _bezel, _depth, _shine;
     private GlassShadow? _shadow;
     private readonly CompositionEffectFactory _bend;
     private readonly CompositionEffectFactory[] _bendChannel = new CompositionEffectFactory[3];
+
+    /// <summary>A Liquid Glass button on the island, in window pixels.</summary>
+    public readonly record struct Button(float X, float Y, float Width, float Height, float Radius);
 
     /// <summary>The second activity beside the pill, in window pixels, and the neck while they part or merge.</summary>
     public sealed record Bubble(float X, float Y, float Radius, Neck? Neck);
@@ -148,6 +162,7 @@ internal sealed class LiquidGlassMesh
             using var factory = compositor.CreateEffectFactory(toned.Effect, new[] { "Blur.BlurAmount" });
             return new Picture(compositor, factory, raw, _light.Shown);
         }
+        _toned = Toned;
         _sharp = Toned(RimTone);
         _frosted = Toned(FrostTone);
 
@@ -184,6 +199,9 @@ internal sealed class LiquidGlassMesh
         Root.Children.InsertAtTop(_pill.Root);
         _neckBox = compositor.CreateContainerVisual();
         Root.Children.InsertAtTop(_neckBox);
+        _buttonBox = compositor.CreateContainerVisual();
+        _buttonBox.Opacity = 0;
+        Root.Children.InsertAbove(_buttonBox, _pill.Root);
     }
 
     /// <summary>The size of the mirrored area, in pixels.</summary>
@@ -200,6 +218,7 @@ internal sealed class LiquidGlassMesh
         {
             yield return _pill.Lights;
             if (_bubble is not null) yield return _bubble.Lights;
+            foreach (var lens in _buttonLenses) yield return lens.Lights;
         }
     }
 
@@ -222,6 +241,7 @@ internal sealed class LiquidGlassMesh
         _light.Resize(size);
         _sharp.Resize(size);
         _frosted.Resize(size);
+        _buttonFrosted?.Resize(size);
         _shadow?.Resize(size);
     }
 
@@ -237,7 +257,9 @@ internal sealed class LiquidGlassMesh
         Root.IsVisible = true;
         _sharp.Blur(Math.Min(sharpBlur, frost));
         _frosted.Blur(frost);
-        _light.Blur(Math.Max(frost * 2, 8));
+        _light.Blur(Math.Max(frost * 2, ToneSpread));
+        _frost = frost;
+        _buttonFrosted?.Blur(Math.Max(frost, ButtonFrost));
 
         if (shadow > 0 && _shadow is null)
         {
@@ -248,6 +270,7 @@ internal sealed class LiquidGlassMesh
         var right = bubble is null ? x + width : Math.Max(x + width, bubble.X + bubble.Radius);
         var margin = Math.Min(3 * frost, 48) + 2;
         if (shadow > 0) margin = Math.Max(margin, GlassShadow.Reach);
+        var covered = _area;
         Cover(x, y, right, y + height, margin);
         _shadow?.Shape(x, y, width, height, radius, shadow, bubble, new Vector2(_area.X, _area.Y));
 
@@ -268,6 +291,56 @@ internal sealed class LiquidGlassMesh
         }
         ShapeNeck(bubble);
         _pill.Shape(x, y, width, height, radius, bezel, depth, shine, rim, topAnchored);
+
+        var changed = covered != _area || (bezel, depth, shine) != (_bezel, _depth, _shine);
+        (_bezel, _depth, _shine) = (bezel, depth, shine);
+        if (changed && _buttonsShown) ShapeButtons();
+    }
+
+    /// <summary>
+    /// Lenses for the glass buttons on the island. They fade in once the island is still and out again
+    /// when it moves (an empty list); the island draws the buttons' own fill and rim all along.
+    /// </summary>
+    public void SetButtons(IReadOnlyList<Button> buttons)
+    {
+        var show = buttons.Count > 0;
+        if (show)
+        {
+            _buttons = buttons;
+            ShapeButtons();
+        }
+        if (show == _buttonsShown) return;
+        _buttonsShown = show;
+        var fade = _compositor.CreateScalarKeyFrameAnimation();
+        fade.InsertKeyFrame(1, show ? 1 : 0);
+        fade.Duration = TimeSpan.FromMilliseconds(show ? 220 : 60);
+        _buttonBox.StartAnimation(nameof(Visual.Opacity), fade);
+    }
+
+    private void ShapeButtons()
+    {
+        while (_buttonLenses.Count < _buttons.Count)
+        {
+            if (_buttonFrosted is null)
+            {
+                _buttonFrosted = _toned(FrostTone);
+                _buttonFrosted.Resize(new Vector2(Math.Max(1, _area.Z - _area.X), Math.Max(1, _area.W - _area.Y)));
+                _buttonFrosted.Blur(Math.Max(_frost, ButtonFrost));
+            }
+            var lens = new Lens(this, ButtonRings, _buttonFrosted);
+            _buttonBox.Children.InsertAtTop(lens.Root);
+            _buttonLenses.Add(lens);
+        }
+        for (var i = 0; i < _buttonLenses.Count; i++)
+        {
+            _buttonLenses[i].Root.IsVisible = i < _buttons.Count;
+            if (i >= _buttons.Count) continue;
+            var b = _buttons[i];
+            // The same bend as the island's, for a thinner piece of glass.
+            var bezel = Math.Min(Math.Min(b.Width, b.Height) * 0.3f, 12);
+            var depth = _bezel > 0 ? _depth * bezel / _bezel : 0;
+            _buttonLenses[i].Shape(b.X, b.Y, b.Width, b.Height, b.Radius, bezel, depth, _shine, 1.2f, topAnchored: false);
+        }
     }
 
     /// <summary>The neck is thin columns of frosted glass, squeezed a little like a waisted lens.</summary>
@@ -298,13 +371,13 @@ internal sealed class LiquidGlassMesh
         public ContainerVisual Root { get; }
         public GlassLights Lights { get; }
 
-        public Lens(LiquidGlassMesh mesh, int rings)
+        public Lens(LiquidGlassMesh mesh, int rings, Picture? frosted = null)
         {
             _mesh = mesh;
             Root = mesh._compositor.CreateContainerVisual();
             _rings = new Ring[rings];
-            for (var i = 0; i < rings; i++) _rings[i] = mesh.CreateRing(Root, PatchesPerRing, fringe: i < Math.Ceiling(rings * FringeShare));
-            _middle = mesh.CreateRing(Root, 1, fringe: false);
+            for (var i = 0; i < rings; i++) _rings[i] = mesh.CreateRing(Root, PatchesPerRing, fringe: i < Math.Ceiling(rings * FringeShare), frosted);
+            _middle = mesh.CreateRing(Root, 1, fringe: false, frosted);
             Lights = new GlassLights(mesh._compositor);
             Root.Children.InsertAtTop(Lights.Root);
         }
@@ -410,21 +483,21 @@ internal sealed class LiquidGlassMesh
         ring.Shape.CornerRadius = new Vector2(Math.Max(radius - inset, 0));
     }
 
-    private Ring CreateRing(ContainerVisual parent, int pieces, bool fringe)
+    private Ring CreateRing(ContainerVisual parent, int pieces, bool fringe, Picture? frosted)
     {
         var box = _compositor.CreateContainerVisual();
         var shape = _compositor.CreateRoundedRectangleGeometry();
         box.Clip = _compositor.CreateGeometricClip(shape);
         parent.Children.InsertAtTop(box);
-        Piece[] Set(CompositionEffectFactory bend) => Enumerable.Range(0, pieces).Select(_ => CreatePiece(bend, box)).ToArray();
+        Piece[] Set(CompositionEffectFactory bend) => Enumerable.Range(0, pieces).Select(_ => CreatePiece(bend, box, frosted)).ToArray();
         return new Ring { Box = box, Shape = shape, Plain = Set(_bend), Fringe = fringe ? _bendChannel.Select(Set).ToArray() : Array.Empty<Piece[]>() };
     }
 
-    private Piece CreatePiece(CompositionEffectFactory bend, ContainerVisual parent)
+    private Piece CreatePiece(CompositionEffectFactory bend, ContainerVisual parent, Picture? frosted = null)
     {
         var brush = bend.CreateBrush();
         brush.SetSourceParameter("sharp", _sharp.Shown);
-        brush.SetSourceParameter("frosted", _frosted.Shown);
+        brush.SetSourceParameter("frosted", (frosted ?? _frosted).Shown);
         var sprite = _compositor.CreateSpriteVisual();
         sprite.Brush = brush;
         parent.Children.InsertAtTop(sprite);

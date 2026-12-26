@@ -50,6 +50,7 @@ public partial class App : Application
 
         _settings = AppSettings.Load();
         Updates = new UpdateService(_settings);
+        MemorySaver.DrawInSoftware(_settings.LowMemory);
         _window = new MainWindow(_settings);
         _window.SettingsRequested += () => Dispatcher.InvokeAsync(OpenSettings, DispatcherPriority.Background);
         _window.Show();
@@ -110,7 +111,11 @@ public partial class App : Application
         if (_settingsWindow is null)
         {
             _settingsWindow = new SettingsWindow(_settings!);
-            _settingsWindow.Closed += (_, _) => _settingsWindow = null;
+            _settingsWindow.Closed += (_, _) =>
+            {
+                _settingsWindow = null;
+                _window?.SaveMemorySoon();
+            };
         }
         BringToFront(_settingsWindow);
     }

@@ -125,10 +125,7 @@ public sealed class NotesService : IDisposable
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
-            // Write a temporary file first, then swap it in: a crash mid-write never loses the notes.
-            var temp = FilePath + ".tmp";
-            File.WriteAllText(temp, JsonSerializer.Serialize(new Data { Note = _note, Todos = _todos }));
-            File.Move(temp, FilePath, overwrite: true);
+            SafeFile.WriteAllText(FilePath, JsonSerializer.Serialize(new Data { Note = _note, Todos = _todos }));
         }
         catch (Exception ex)
         {

@@ -17,7 +17,7 @@ public sealed class Alarm
     public string Label { get; set; } = "";
 
     [JsonIgnore]
-    public TimeSpan TimeOfDay => TimeSpan.TryParse(Time, out var t) ? t : TimeSpan.FromHours(7);
+    public TimeSpan TimeOfDay => TimeSpan.TryParse(Time, out var t) && t >= TimeSpan.Zero && t < TimeSpan.FromDays(1) ? t : TimeSpan.FromHours(7); // "5" reads as five days
 }
 
 /// <summary>

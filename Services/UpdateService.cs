@@ -118,6 +118,10 @@ public sealed class UpdateService
         _installRetry.Stop();
     }
 
+    /// <summary>A check dated in the future (the PC's clock was wrong) doesn't count, or it would hold back updates until then.</summary>
+    private bool CheckedToday => _settings.LastUpdateCheck is { } last
+        && DateTime.UtcNow - last is var ago && ago > TimeSpan.FromMinutes(-5) && ago < TimeSpan.FromHours(24);
+
     private async Task TickAsync()
     {
         if (!_settings.CheckForUpdates || _busy) return;
@@ -126,7 +130,7 @@ public sealed class UpdateService
             ReadyToInstall?.Invoke(ready); // still waiting for a good moment
             return;
         }
-        if (DebugFeed is null && _settings.LastUpdateCheck is { } last && DateTime.UtcNow - last < TimeSpan.FromHours(24)) return;
+        if (DebugFeed is null && CheckedToday) return;
         await CheckAsync(manual: false);
     }
 

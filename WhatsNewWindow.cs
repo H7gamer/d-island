@@ -24,6 +24,19 @@ public static class WhatsNew
 
     public static readonly IReadOnlyList<Release> Releases = new[]
     {
+        new Release(new Version(1, 5, 0), new[]
+        {
+            new Item("\uE790", "#FF64D2FF", "New Liquid Glass",
+                "The Refractive style bends what's behind the island like a real lens, with light that follows the pointer and a soft give when you press."),
+            new Item("\uE8D2", "#FFBF5AF2", "Buttons and fonts",
+                "Five button styles, including Liquid Glass, and any font you like, even from a file. In Settings > Appearance."),
+            new Item("\uE765", "#FF0A84FF", "Copilot key",
+                "Let it open your apps in the island, or one app you choose. In Settings > System."),
+            new Item("\uE950", "#FF30D158", "Lighter",
+                "Uses much less memory: usually under 85 MB."),
+            new Item("\uE90F", "#FFFF9F0A", "More reliable",
+                "Safer saving of settings and notes, and fixes for the calendar, alarms, shelf and motion artwork."),
+        }),
         new Release(new Version(1, 4, 1), new[]
         {
             new Item("\uE8D6", "#FF64D2FF", "Smoother second activity",

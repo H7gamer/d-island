@@ -1,6 +1,20 @@
 **D-Island {VERSION}**, a Dynamic Island for Windows 10 and 11.
 
-### What's new in 1.4.1
+### What's new in 1.5.0
+- **New Liquid Glass engine:** the Refractive style now bends what's behind the island like a real lens, drawn live by Windows on the GPU. A rim highlight and a glow follow the pointer, the shadow adapts to what's behind, and the island gives a little when you press it (Settings > Appearance > Material).
+- **Button styles:** Solid, Liquid Glass, Accent, Outline or Minimal, with adjustable corners, and Liquid Glass for tiles that are switched on.
+- **Fonts:** pick any installed font, or add a font file just for D-Island. The clock and timers can have their own font, and you choose the text weight.
+- **Copilot key:** let it open the island's Apps page, where you pick with the keyboard, or open one app of your choice (Settings > System). Off by default. Tested with simulated key presses, so please [report](https://github.com/H7gamer/d-island/issues) any keyboard where it doesn't work.
+- **Less memory:** usually under 85 MB, down from 107–190 MB. It uses a little more processor time while animating; turn it off in Settings > System > Use less memory.
+- **Fixes:**
+  - The calendar shows again when the next event is more than about 25 days away.
+  - Join on a calendar reminder only opens web links.
+  - A switched-off alarm no longer turns itself back on when you click its time.
+  - Shelf items on an unplugged drive are kept.
+  - A crash while saving can no longer reset your settings, shelf or notes, and a damaged settings file no longer keeps the island from opening.
+  - Skipped motion artwork downloads no longer leave files behind.
+
+### New in 1.4.1
 - **Smoother second activity:** when the island closes with two activities running, the bubble now waits for it to finish closing instead of flashing up large over the card.
 - **Thank you** to everyone who reported problems and ideas on GitHub: [@HogdumerXD](https://github.com/HogdumerXD) (notification setup on Windows 10, [#1](https://github.com/H7gamer/d-island/issues/1)), [@Abdul518-web](https://github.com/Abdul518-web) (scrubbing and clicks beside the island, [#2](https://github.com/H7gamer/d-island/issues/2)) and [@V1i2c](https://github.com/V1i2c) (separate sizes, [#3](https://github.com/H7gamer/d-island/issues/3)).
 

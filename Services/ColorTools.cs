@@ -31,8 +31,12 @@ public static class ColorTools
     /// Dominant vibrant color: pixels are bucketed by hue (weighted toward saturated mid-tones),
     /// and the heaviest bucket is averaged. Averaging all hues would produce mud.
     /// </summary>
-    public static Color? Vibrant(BitmapSource source)
+    public static Color? Vibrant(BitmapSource source) => Vibrant(source, 1) is [var first, ..] ? first : null;
+
+    /// <summary>Up to <paramref name="count"/> vibrant colors, the strongest first, at least two hue buckets (60 degrees) apart.</summary>
+    private static List<Color> Vibrant(BitmapSource source, int count)
     {
+        var found = new List<Color>();
         try
         {
             const int size = 32;
@@ -62,17 +66,64 @@ public static class ColorTools
                 b[k] += c.B * wgt;
             }
 
-            var best = Array.IndexOf(weight, weight.Max());
-            if (weight[best] <= 0) return null;
-            return Color.FromRgb(
-                (byte)(r[best] / weight[best]),
-                (byte)(g[best] / weight[best]),
-                (byte)(b[best] / weight[best]));
+            var strongest = weight.Max();
+            while (found.Count < count)
+            {
+                var best = Array.IndexOf(weight, weight.Max());
+                if (weight[best] <= 0 || weight[best] < strongest * 0.04) break; // a few stray pixels
+                found.Add(Color.FromRgb(
+                    (byte)(r[best] / weight[best]),
+                    (byte)(g[best] / weight[best]),
+                    (byte)(b[best] / weight[best])));
+                for (var near = -1; near <= 1; near++) weight[(best + near + buckets) % buckets] = 0;
+            }
         }
         catch (Exception)
         {
-            return null;
+            // an unreadable picture has no colors
         }
+        return found;
+    }
+
+    /// <summary>Two colors for a whole picture (music mode): a bright one, and a quieter one that differs from it. Null without colors.</summary>
+    public static (Color Hot, Color Second)? Pair(BitmapSource source)
+    {
+        var found = Vibrant(source, 2).Where(IsVivid).ToList();
+        if (found.Count == 0) return (Color.FromRgb(0xE4, 0xDC, 0xCB), Color.FromRgb(0x5E, 0x6B, 0x74)); // a black and white cover
+        if (found.Count == 1) return Pair(found[0]);
+        // The warmer one for the words and the flowers, the cooler one for the sky.
+        var (a, b) = (found[0], found[1]);
+        if (Warmth(b) > Warmth(a)) (a, b) = (b, a);
+        return (Bright(a), Quiet(ToHsl(b).H));
+    }
+
+    /// <summary>For one color: a warm one gets a blue-green sky, a cool one becomes the sky and gets golden words.</summary>
+    public static (Color Hot, Color Second) Pair(Color color) => Warmth(color) > 0
+        ? (Bright(color), Quiet(195))
+        : (Color.FromRgb(0xF0, 0xA8, 0x3C), Quiet(ToHsl(color).H));
+
+    private static double Warmth(Color c) => Math.Cos((ToHsl(c).H - 35) * Math.PI / 180);
+
+    private static Color Bright(Color c)
+    {
+        var (h, s, l) = ToHsl(c);
+        return FromHsl(h, Math.Clamp(s, 0.6, 0.95), Math.Clamp(l, 0.5, 0.62));
+    }
+
+    private static Color Quiet(double hue) => FromHsl(hue, 0.52, 0.42);
+
+    /// <summary>The same hue, lightened until it has at least this relative luminance (0 to 1, as in WCAG).</summary>
+    public static Color Brighten(Color c, double luminance)
+    {
+        var (h, s, l) = ToHsl(c);
+        while (Luminance(c) < luminance && l < 1) c = FromHsl(h, s, l = Math.Min(1, l + 0.02));
+        return c;
+    }
+
+    private static double Luminance(Color c)
+    {
+        return 0.2126 * Linear(c.R) + 0.7152 * Linear(c.G) + 0.0722 * Linear(c.B);
+        static double Linear(byte v) => v / 255.0 is var x && x <= 0.04045 ? x / 12.92 : Math.Pow((x + 0.055) / 1.055, 2.4);
     }
 
     private static (double H, double S, double L) ToHsl(Color c)

@@ -32,8 +32,14 @@ public sealed class FocusService : IDisposable
     /// <summary>Any quiet profile is active (Windows is holding notifications back), user or automatic.</summary>
     public bool IsOn => _profile is > 0;
 
-    /// <summary>The user's Do Not Disturb (profile 1).</summary>
-    public bool IsUserDnd => _profile == 1;
+    /// <summary>
+    /// The user's Do Not Disturb (profile 1). An automatic profile on top of it hides it, so it counts as unchanged
+    /// until that ends; otherwise every full-screen app announced it going off and on again.
+    /// </summary>
+    public bool IsUserDnd { get; private set; }
+
+    /// <summary>Windows' own quiet mode, for full-screen apps and the like.</summary>
+    public bool IsAutomatic => _profile is > 1;
 
     public void Start()
     {
@@ -41,6 +47,7 @@ public sealed class FocusService : IDisposable
         try
         {
             _profile = Query(out var stamp);
+            IsUserDnd = _profile == 1;
             _callback = OnNotify;
             // Subscribing at the current change stamp delivers only later changes.
             var status = RtlSubscribeWnfStateChangeNotification(out _subscription, QuietHoursProfile, stamp,
@@ -75,6 +82,7 @@ public sealed class FocusService : IDisposable
             {
                 var wasOn = IsUserDnd;
                 _profile = profile;
+                if (!IsAutomatic) IsUserDnd = profile == 1;
                 if (IsUserDnd != wasOn) Changed?.Invoke(IsUserDnd);
             });
         }

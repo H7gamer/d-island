@@ -290,6 +290,15 @@ public sealed class AppSettings
     /// <summary>Look on YouTube Music (no sign-in) for songs LRCLIB has no timed lyrics for. Unofficial.</summary>
     public bool LyricsYouTubeMusic { get; set; }
 
+    /// <summary>A music mode button on the music card. Opt-in: it looks lyrics up like <see cref="Lyrics"/> does, while it's open.</summary>
+    public bool MusicMode { get; set; }
+
+    [JsonConverter(typeof(JsonStringEnumConverter))]
+    public MontageStyle MusicModeStyle { get; set; } = MontageStyle.Auto;
+
+    /// <summary>Pictures made for each song by an image model, with the user's own free Cloudflare account (<see cref="Services.AiStills"/>). Opt-in; the key isn't in this file.</summary>
+    public bool AiStills { get; set; }
+
     /// <summary>Show pause / mute / next wallpaper controls when Wallpaper Engine is running.</summary>
     public bool WallpaperEngineControls { get; set; } = true;
 
@@ -498,6 +507,7 @@ public sealed class AppSettings
         MotionPreset = d.MotionPreset;
         ShowArtBanner = d.ShowArtBanner;
         ProgressStyle = d.ProgressStyle;
+        AiStills = d.AiStills;
         WallpaperEngineControls = d.WallpaperEngineControls;
         OsdSeconds = d.OsdSeconds;
         AlertSeconds = d.AlertSeconds;

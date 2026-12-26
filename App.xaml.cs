@@ -39,6 +39,23 @@ public partial class App : Application
             return;
         }
 
+        if (e.Args.Contains("--music-mode", StringComparer.OrdinalIgnoreCase))
+        {
+            // The full-screen player, started by the island; see MusicMode.
+            if (!Console.IsInputRedirected)
+            {
+                Shutdown(); // started by hand: there's no island to talk to
+                return;
+            }
+            DispatcherUnhandledException += OnDispatcherUnhandledException;
+            base.OnStartup(e);
+            MemorySaver.DrawInSoftware(true); // only the browser part draws here
+            var player = new MusicModeWindow();
+            player.Closed += (_, _) => Shutdown();
+            player.Show();
+            return;
+        }
+
         _singleInstance = new Mutex(true, MutexName, out var isFirstInstance);
         if (!isFirstInstance)
         {
@@ -69,6 +86,10 @@ public partial class App : Application
             () => _window.IslandHidden,
             hidden => _window.SetIslandHidden(hidden),
             Shutdown);
+
+#if DEBUG
+        _ = UserStats.RecordTodayAsync();
+#endif
 
         _openSettingsSignal = new EventWaitHandle(false, EventResetMode.AutoReset, OpenSettingsEventName);
         _openSettingsWait = ThreadPool.RegisterWaitForSingleObject(_openSettingsSignal,

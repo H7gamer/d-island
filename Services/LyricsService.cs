@@ -18,6 +18,9 @@ public sealed record LyricWord(TimeSpan Start, string Text, TimeSpan? End = null
 /// <summary>A line and when it's sung. An empty text is a break in the singing. Only some songs have <paramref name="Words"/>.</summary>
 public sealed record LyricLine(TimeSpan Start, string Text, IReadOnlyList<LyricWord>? Words = null)
 {
+    /// <summary>The words' times are an estimate (<see cref="WordTimes"/>): good enough to bring words in, not to say what is held.</summary>
+    public bool Guessed { get; init; }
+
     /// <summary>How many of the words have begun at <paramref name="position"/>.</summary>
     public int SungAt(TimeSpan position)
     {
@@ -32,7 +35,7 @@ public sealed record LyricLine(TimeSpan Start, string Text, IReadOnlyList<LyricW
     /// <summary>When a word that's held for long stops; null for the others, and for a last word without an end.</summary>
     public TimeSpan? HeldUntil(int word)
     {
-        if (Words is null || word < 0 || word >= Words.Count) return null;
+        if (Words is null || Guessed || word < 0 || word >= Words.Count) return null;
         var until = Words[word].End ?? (word + 1 < Words.Count ? Words[word + 1].Start : null);
         return until - Words[word].Start is { } time && time >= Held && time <= Pause ? until : null;
     }

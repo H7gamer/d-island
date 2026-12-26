@@ -81,6 +81,8 @@ public partial class MainWindow
     private void UpdateLyricsSection()
     {
         LyricsButton.Visibility = _settings.Lyrics ? Visibility.Visible : Visibility.Collapsed;
+        MusicModeButton.Visibility = _settings.MusicMode ? Visibility.Visible : Visibility.Collapsed;
+        MusicModeButton.Margin = new Thickness(0, 0, _settings.Lyrics ? 62 : 28, 0);
         LyricsGlyph.Stroke = _lyricsOpen ? Brushes.White : (Brush)FindResource("Secondary");
         LyricsButton.ToolTip = _lyricsOpen ? "Hide lyrics" : "Lyrics";
         LyricsPanel.Visibility = LyricsShown ? Visibility.Visible : Visibility.Collapsed;
@@ -138,14 +140,7 @@ public partial class MainWindow
         var note = "No lyrics found for this song";
         try
         {
-#if DEBUG
-            if (Environment.GetEnvironmentVariable("DISLAND_LYRICS") is { Length: > 0 } fake && System.IO.File.Exists(fake))
-                found = new Lyrics(LyricsService.ParseLrc(await System.IO.File.ReadAllTextAsync(fake)), true);
-            else
-#endif
-            // Names are needed to search; long recordings are mixes, podcasts and streams.
-            if (!string.IsNullOrWhiteSpace(song.Title) && song.Duration < TimeSpan.FromMinutes(20))
-                found = await FindLyricsAsync(song, cancel.Token);
+            found = await LyricsOfAsync(song, cancel.Token);
         }
         catch (Exception ex)
         {
@@ -161,6 +156,16 @@ public partial class MainWindow
         else if (found.Instrumental) ShowLyricsNote("Instrumental");
         else ShowLyrics(found);
         if (!_state.IsExpanded) Render(); // the line, or back to the plain music pill
+    }
+
+    private async Task<Lyrics?> LyricsOfAsync(MediaInfo song, CancellationToken cancel)
+    {
+#if DEBUG
+        if (Environment.GetEnvironmentVariable("DISLAND_LYRICS") is { Length: > 0 } fake && System.IO.File.Exists(fake))
+            return new Lyrics(LyricsService.ParseLrc(await System.IO.File.ReadAllTextAsync(fake, cancel)), true);
+#endif
+        // Names are needed to search; long recordings are mixes, podcasts and streams.
+        return !string.IsNullOrWhiteSpace(song.Title) && song.Duration < TimeSpan.FromMinutes(20) ? await FindLyricsAsync(song, cancel) : null;
     }
 
     /// <summary>The player's own lyrics first, if the user signed in to it; then LRCLIB. Lyrics that follow the song win over plain text.</summary>

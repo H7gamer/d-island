@@ -57,6 +57,13 @@
     <EmbeddedResource Include="Shaders\GlassLens.hlsl" LogicalName="DIsland.Shaders.GlassLens.hlsl" />
   </ItemGroup>
 
+  <!-- Music mode's pages and hand-lettering font, served from inside the exe (MusicModeWindow). -->
+  <ItemGroup>
+    <None Remove="MusicMode\**" />
+    <EmbeddedResource Include="MusicMode\*" LogicalName="DIsland.MusicMode.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Services\SceneWords.txt" LogicalName="DIsland.SceneWords.txt" />
+  </ItemGroup>
+
   <!-- Licence, privacy statement and third-party notices travel with every build (Settings > About links them). -->
   <ItemGroup>
     <None Include="LICENSE.txt;NOTICE.txt;PRIVACY.txt;THIRD-PARTY-NOTICES.txt" CopyToOutputDirectory="PreserveNewest" />

@@ -1,0 +1,160 @@
+{
+ "Sea": [
+  {"name": "sea_a", "file": "Ocean cliff sunset (Unsplash).jpg", "by": "Sweet Ice Cream Photography", "page": "https://commons.wikimedia.org/wiki/File:Ocean_cliff_sunset_(Unsplash).jpg", "side": "l"},
+  {"name": "sea_d", "file": "Anthony DELANOIX 2015-04-14 (Unsplash).jpg", "by": "Anthony DELANOIX", "page": "https://commons.wikimedia.org/wiki/File:Anthony_DELANOIX_2015-04-14_(Unsplash).jpg", "side": "c"},
+  {"name": "sea_c", "file": "LA sunset with ocean and cliffs. (Unsplash).jpg", "by": "Aske Hippe Brun", "page": "https://commons.wikimedia.org/wiki/File:LA_sunset_with_ocean_and_cliffs._(Unsplash).jpg", "side": "l", "near": "sky", "close": "leaves"},
+  {"name": "sea_b", "file": "Ocean sunset in the distance (Unsplash).jpg", "by": "Levi Bare", "page": "https://commons.wikimedia.org/wiki/File:Ocean_sunset_in_the_distance_(Unsplash).jpg", "side": "c", "light": 0.8}
+ ],
+ "Field": [
+  {"name": "field_b", "file": "Thrilling view of sunflowers (Unsplash).jpg", "by": "Krsto Jevtic", "page": "https://commons.wikimedia.org/wiki/File:Thrilling_view_of_sunflowers_(Unsplash).jpg", "side": "l", "at": [0.5, 0.45], "light": 0.8, "close": "flower"},
+  {"name": "field_a", "file": "Impressive sunflowers (Unsplash).jpg", "by": "Angelika Levshakova", "page": "https://commons.wikimedia.org/wiki/File:Impressive_sunflowers_(Unsplash).jpg", "side": "l", "at": [0.5, 0.4], "light": 0.7, "close": "flower"},
+  {"name": "field_c", "file": "Sunflowers (Unsplash).jpg", "by": "Elijah Hail", "page": "https://commons.wikimedia.org/wiki/File:Sunflowers_(Unsplash).jpg", "side": "l", "at": [0.5, 0.62], "light": 0.75, "close": "flower"}
+ ],
+ "Mountains": [
+  {"name": "mountains_a", "file": "Matterhorn sunset 2016 (Unsplash).jpg", "by": "Sam Ferrara", "page": "https://commons.wikimedia.org/wiki/File:Matterhorn_sunset_2016_(Unsplash).jpg", "side": "l", "near": "sky", "close": "pine"},
+  {"name": "mountains_b", "file": "Mountains in Silverthorne during sunset (Unsplash).jpg", "by": "Nathan Anderson", "page": "https://commons.wikimedia.org/wiki/File:Mountains_in_Silverthorne_during_sunset_(Unsplash).jpg", "side": "c", "at": [0.5, 0.45], "near": "sky", "close": "pine"},
+  {"name": "mountains_c", "file": "Sunset over mountains in Seceda (Unsplash).jpg", "by": "Alessandro Sacchi", "page": "https://commons.wikimedia.org/wiki/File:Sunset_over_mountains_in_Seceda_(Unsplash).jpg", "side": "c", "near": "0.36 down", "close": "pine"},
+  {"name": "mountains_d", "file": "Mountain Sunset (Unsplash).jpg", "by": "Andy Matthews", "page": "https://commons.wikimedia.org/wiki/File:Mountain_Sunset_(Unsplash).jpg", "side": "l", "near": "sky", "close": "pine"}
+ ],
+ "Forest": [
+  {"name": "wood", "file": "Mist among tree silhouettes (Unsplash).jpg", "by": "Susan Yin", "page": "https://commons.wikimedia.org/wiki/File:Mist_among_tree_silhouettes_(Unsplash).jpg", "side": "c"},
+  {"name": "tree_b", "file": "Afternoon sunset (Unsplash).jpg", "by": "Cerys Lowe", "page": "https://commons.wikimedia.org/wiki/File:Afternoon_sunset_(Unsplash).jpg", "side": "c", "light": 0.85},
+  {"name": "pines", "file": "Pine trees sunset. (Unsplash).jpg", "by": "m wrona", "page": "https://commons.wikimedia.org/wiki/File:Pine_trees_sunset._(Unsplash).jpg", "side": "c"}
+ ],
+ "Autumn": [
+  {"name": "wood3", "file": "Forest tree shadows (Unsplash).jpg", "by": "Simson Petrol", "page": "https://commons.wikimedia.org/wiki/File:Forest_tree_shadows_(Unsplash).jpg", "side": "c"},
+  {"name": "autumn_a", "file": "Bad Pyrmont, Deutschland (Unsplash CoD2Q92UaEg).jpg", "by": "Sebastian Unrau", "page": "https://commons.wikimedia.org/wiki/File:Bad_Pyrmont,_Deutschland_(Unsplash_CoD2Q92UaEg).jpg", "side": "c", "light": 0.7},
+  {"name": "autumn_b", "file": "Fall Leaves (Unsplash q07oPCdhPlw).jpg", "by": "Doug Linstedt", "page": "https://commons.wikimedia.org/wiki/File:Fall_Leaves_(Unsplash_q07oPCdhPlw).jpg", "side": "c", "light": 0.8}
+ ],
+ "Blossom": [
+  {"name": "blossom_a", "file": "Cherry Bloom (Unsplash).jpg", "by": "Redd Angelo", "page": "https://commons.wikimedia.org/wiki/File:Cherry_Bloom_(Unsplash).jpg", "side": "l"},
+  {"name": "blossom_b", "file": "Cherry-blossom-sky (Unsplash).jpg", "by": "Jongjit Pramchom", "page": "https://commons.wikimedia.org/wiki/File:Cherry-blossom-sky_(Unsplash).jpg", "side": "l", "light": 0.8}
+ ],
+ "Snow": [
+  {"name": "snow_a", "file": "Sunshine and snowy trees (Unsplash).jpg", "by": "Elisa Coluccia", "page": "https://commons.wikimedia.org/wiki/File:Sunshine_and_snowy_trees_(Unsplash).jpg", "side": "c"},
+  {"name": "snow_b", "file": "Path into the snowy forest (Unsplash).jpg", "by": "Artem Kulikov", "page": "https://commons.wikimedia.org/wiki/File:Path_into_the_snowy_forest_(Unsplash).jpg", "side": "c", "light": 0.75},
+  {"name": "snow_d", "file": "A snowy road to the mountains (Unsplash).jpg", "by": "Quin Stevenson", "page": "https://commons.wikimedia.org/wiki/File:A_snowy_road_to_the_mountains_(Unsplash).jpg", "side": "c", "near": "sky"},
+  {"name": "snow_c", "file": "Trees on the hilltop (Unsplash).jpg", "by": "Federico Bottos", "page": "https://commons.wikimedia.org/wiki/File:Trees_on_the_hilltop_(Unsplash).jpg", "side": "c", "light": 0.8}
+ ],
+ "Road": [
+  {"name": "road_a", "file": "Cool sunset hues on a highway (Unsplash).jpg", "by": "Tobias Greitzke", "page": "https://commons.wikimedia.org/wiki/File:Cool_sunset_hues_on_a_highway_(Unsplash).jpg", "side": "c"},
+  {"name": "road_c", "file": "Sunset at Monument Valley (Unsplash).jpg", "by": "Tegan Mierle", "page": "https://commons.wikimedia.org/wiki/File:Sunset_at_Monument_Valley_(Unsplash).jpg", "side": "l", "close": "pine"},
+  {"name": "road_b", "file": "Twin Peaks sunset. (Unsplash).jpg", "by": "Joshua Sortino", "page": "https://commons.wikimedia.org/wiki/File:Twin_Peaks_sunset._(Unsplash).jpg", "side": "r", "near": "sky", "close": "pine"},
+  {"name": "road_d", "file": "Savannah road at sunset (Unsplash).jpg", "by": "Luca Zanon", "page": "https://commons.wikimedia.org/wiki/File:Savannah_road_at_sunset_(Unsplash).jpg", "side": "c", "close": "pine"}
+ ],
+ "Night": [
+  {"name": "night_a", "file": "Milky Way Silverthorne (Unsplash).jpg", "by": "Nathan Anderson", "page": "https://commons.wikimedia.org/wiki/File:Milky_Way_Silverthorne_(Unsplash).jpg", "side": "l", "near": 0.12, "close": "pine"},
+  {"name": "night_b", "file": "Stars in a lake (Unsplash).jpg", "by": "Wil Stewart", "page": "https://commons.wikimedia.org/wiki/File:Stars_in_a_lake_(Unsplash).jpg", "side": "l", "near": 0.08},
+  {"name": "night_c", "file": "Shooting Star Rye (Unsplash).jpg", "by": "Kristopher Roller", "page": "https://commons.wikimedia.org/wiki/File:Shooting_Star_Rye_(Unsplash).jpg", "side": "r", "close": "pine"},
+  {"name": "night_d", "file": "MountainsWithStars.jpg", "by": "Teddy Kelley", "page": "https://commons.wikimedia.org/wiki/File:MountainsWithStars.jpg", "side": "c", "near": 0.17, "close": "pine"}
+ ],
+ "Rain": [
+  {"name": "rain_a", "file": "Wenniel Lun 2017 (Unsplash).jpg", "by": "Wenniel Lun", "page": "https://commons.wikimedia.org/wiki/File:Wenniel_Lun_2017_(Unsplash).jpg", "side": "c"},
+  {"name": "rain_b", "file": "Sandeep Swarnkar 2017 (Unsplash).jpg", "by": "Sandeep Swarnkar", "page": "https://commons.wikimedia.org/wiki/File:Sandeep_Swarnkar_2017_(Unsplash).jpg", "side": "c"},
+  {"name": "rain_c", "file": "Mario Calvo 2014-11-26 (Unsplash).jpg", "by": "Mario Calvo", "page": "https://commons.wikimedia.org/wiki/File:Mario_Calvo_2014-11-26_(Unsplash).jpg", "side": "c"},
+  {"name": "rain_d", "file": "Raining till 2am (Unsplash).jpg", "by": "veriret .", "page": "https://commons.wikimedia.org/wiki/File:Raining_till_2am_(Unsplash).jpg", "side": "c"}
+ ],
+ "City": [
+  {"name": "city_a", "file": "Bright skyline over water (Unsplash).jpg", "by": "Osman Rana", "page": "https://commons.wikimedia.org/wiki/File:Bright_skyline_over_water_(Unsplash).jpg", "side": "c", "at": [0.5, 0.42]},
+  {"name": "city_c", "file": "Purple night (Unsplash).jpg", "by": "Antoine Meillet", "page": "https://commons.wikimedia.org/wiki/File:Purple_night_(Unsplash).jpg", "side": "r"},
+  {"name": "city_b", "file": "New York skyline with light trails (Unsplash).jpg", "by": "Davide Cantelli", "page": "https://commons.wikimedia.org/wiki/File:New_York_skyline_with_light_trails_(Unsplash).jpg", "side": "l"}
+ ],
+ "Clouds": [
+  {"name": "clouds_a", "file": "Summer above the clouds (Unsplash).jpg", "by": "Liane Metzler", "page": "https://commons.wikimedia.org/wiki/File:Summer_above_the_clouds_(Unsplash).jpg", "side": "l", "close": "pine"},
+  {"name": "clouds_b", "file": "Clouds above ocean drone view (Unsplash).jpg", "by": "Ben Duchac", "page": "https://commons.wikimedia.org/wiki/File:Clouds_above_ocean_drone_view_(Unsplash).jpg", "side": "c", "close": "leaves"},
+  {"name": "clouds_c", "file": "Clouds over Buena Vista Park (Unsplash).jpg", "by": "Ian Simmonds", "page": "https://commons.wikimedia.org/wiki/File:Clouds_over_Buena_Vista_Park_(Unsplash).jpg", "side": "c"}
+ ],
+ "Fire": [
+  {"name": "fire_a", "file": "Fire and logs at night (Unsplash).jpg", "by": "Sandis Helvigs", "page": "https://commons.wikimedia.org/wiki/File:Fire_and_logs_at_night_(Unsplash).jpg", "side": "l"},
+  {"name": "fire_b", "file": "Yellow (Unsplash wdTEHCq1mRo).jpg", "by": "Alan Chen", "page": "https://commons.wikimedia.org/wiki/File:Yellow_(Unsplash_wdTEHCq1mRo).jpg", "side": "c", "at": [0.5, 0.45]},
+  {"name": "fire_c", "file": "A Couple in Glow (Unsplash).jpg", "by": "Adam Griffith", "page": "https://commons.wikimedia.org/wiki/File:A_Couple_in_Glow_(Unsplash).jpg", "side": "c", "near": 0.12}
+ ],
+ "Desert": [
+  {"name": "desert_a", "file": "Desert Dunes (Unsplash).jpg", "by": "Joe Mania", "page": "https://commons.wikimedia.org/wiki/File:Desert_Dunes_(Unsplash).jpg", "side": "c", "near": "sky", "close": "leaves"},
+  {"name": "desert_b", "file": "Desert Skies (Unsplash).jpg", "by": "Jared Evans", "page": "https://commons.wikimedia.org/wiki/File:Desert_Skies_(Unsplash).jpg", "side": "c"},
+  {"name": "desert_c", "file": "Artsy Sand Dunes (Unsplash).jpg", "by": "Lee Miller", "page": "https://commons.wikimedia.org/wiki/File:Artsy_Sand_Dunes_(Unsplash).jpg", "side": "c"}
+ ],
+ "Stage": [
+  {"name": "crowd", "file": "Houston audience lifting up hands (Unsplash).jpg", "by": "Chad Kirchoff", "page": "https://commons.wikimedia.org/wiki/File:Houston_audience_lifting_up_hands_(Unsplash).jpg", "side": "r", "near": 0.18, "close": "hands"},
+  {"name": "crowd2", "file": "Put your hands in the air (Unsplash).jpg", "by": "Arkady Lifshits", "page": "https://commons.wikimedia.org/wiki/File:Put_your_hands_in_the_air_(Unsplash).jpg", "side": "c", "near": 0.17, "close": "hands"}
+ ],
+ "Room": [
+  {"name": "room_a", "file": "Hans Eiskonen 2016 (Unsplash).jpg", "by": "Hans Eiskonen", "page": "https://commons.wikimedia.org/wiki/File:Hans_Eiskonen_2016_(Unsplash).jpg", "side": "c"},
+  {"name": "room_b", "file": "Messy bed and closed blinds (Unsplash).jpg", "by": "Quin Stevenson", "page": "https://commons.wikimedia.org/wiki/File:Messy_bed_and_closed_blinds_(Unsplash).jpg", "side": "c"},
+  {"name": "room_c", "file": "Motel Window Curtains (Unsplash).jpg", "by": "Adi Goldstein", "page": "https://commons.wikimedia.org/wiki/File:Motel_Window_Curtains_(Unsplash).jpg", "side": "c"}
+ ],
+ "Couple": [
+  {"name": "couple_b", "file": "Kiss overlooking the sunset (Unsplash).jpg", "by": "Charlie Hang", "page": "https://commons.wikimedia.org/wiki/File:Kiss_overlooking_the_sunset_(Unsplash).jpg", "side": "l", "near": 0.12},
+  {"name": "kiss", "file": "Happily ever after (Unsplash).jpg", "by": "Jeremy Bishop", "page": "https://commons.wikimedia.org/wiki/File:Happily_ever_after_(Unsplash).jpg", "side": "l", "at": [0.4, 0.62], "size": 0.86, "near": [0.18, 0.49, 0, 0.73, 1]},
+  {"name": "couple_a", "file": "Two people at sunset (Unsplash).jpg", "by": "Sebastien Gabriel", "page": "https://commons.wikimedia.org/wiki/File:Two_people_at_sunset_(Unsplash).jpg", "side": "r", "close": "pine"},
+  {"name": "couple_c", "file": "The Kiss (Unsplash).jpg", "by": "frank mckenna", "page": "https://commons.wikimedia.org/wiki/File:The_Kiss_(Unsplash).jpg", "side": "l", "at": [0.5, 0.75], "close": "pine"},
+  {"name": "couple_d", "file": "Photo-nic.co.uk nic 2017 (Unsplash).jpg", "by": "photo-nic.co.uk nic", "page": "https://commons.wikimedia.org/wiki/File:Photo-nic.co.uk_nic_2017_(Unsplash).jpg", "side": "l", "at": [0.5, 0.2], "close": "pine"},
+  {"name": "couple_e", "file": "Pink sunset couple (Unsplash).jpg", "by": "Harli Marten", "page": "https://commons.wikimedia.org/wiki/File:Pink_sunset_couple_(Unsplash).jpg", "side": "l", "at": [0.5, 0.8]}
+ ],
+ "Person": [
+  {"name": "person", "file": "Meiying Ng 2016-03-06 (Unsplash).jpg", "by": "Meiying Ng", "page": "https://commons.wikimedia.org/wiki/File:Meiying_Ng_2016-03-06_(Unsplash).jpg", "side": "r", "near": 0.17, "close": "leaves"},
+  {"name": "person2", "file": "Bali, Indonesia (Unsplash 4DNaLXQlDg).jpg", "by": "Tomas Jasovsky", "page": "https://commons.wikimedia.org/wiki/File:Bali,_Indonesia_(Unsplash_4DNaLXQlDg).jpg", "side": "l", "near": [0.07, 0.42, 0, 0.57, 1]},
+  {"name": "person_a", "file": "Hiking along the sea (Unsplash).jpg", "by": "Mathias Herheim", "page": "https://commons.wikimedia.org/wiki/File:Hiking_along_the_sea_(Unsplash).jpg", "side": "c", "near": 0.12},
+  {"name": "person_c", "file": "Gunnamatta Sunset (Unsplash).jpg", "by": "Arnaud Mesureur", "page": "https://commons.wikimedia.org/wiki/File:Gunnamatta_Sunset_(Unsplash).jpg", "side": "r"},
+  {"name": "person_b", "file": "Pondering (Unsplash).jpg", "by": "Jon Asato", "page": "https://commons.wikimedia.org/wiki/File:Pondering_(Unsplash).jpg", "side": "l", "at": [0.5, 0.2], "near": 0.25, "close": "pine"}
+ ],
+ "Umbrella": [
+  {"name": "umbrella_a", "file": "Umbrella California St rain (Unsplash).jpg", "by": "Todd Diemer", "page": "https://commons.wikimedia.org/wiki/File:Umbrella_California_St_rain_(Unsplash).jpg", "side": "r"},
+  {"name": "umbrella_b", "file": "Woman walking with umbrella (Unsplash).jpg", "by": "Patrick Tomasso", "page": "https://commons.wikimedia.org/wiki/File:Woman_walking_with_umbrella_(Unsplash).jpg", "side": "l", "at": [0.5, 0.3]}
+ ],
+ "Dancers": [
+  {"name": "embrace", "file": "Dark silhouette of a romantic couple.jpg", "by": "dimitrisvetsikas1969", "page": "https://commons.wikimedia.org/wiki/File:Dark_silhouette_of_a_romantic_couple.jpg", "side": "r", "near": 0.2, "close": "leaves"},
+  {"name": "dancers", "file": "Huntington Beach, United States (Unsplash).jpg", "by": "Jeremy Bishop", "page": "https://commons.wikimedia.org/wiki/File:Huntington_Beach,_United_States_(Unsplash).jpg", "side": "l", "at": [0.42, 0], "size": 0.86, "near": 0.05}
+ ],
+ "House": [
+  {"name": "house", "file": "Lonealy house (Unsplash).jpg", "by": "Alexander Andrews", "page": "https://commons.wikimedia.org/wiki/File:Lonealy_house_(Unsplash).jpg", "side": "c", "at": [0.5, 0.45], "near": "sky", "close": "pine"},
+  {"name": "house3", "file": "The Blue Boat House (Unsplash).jpg", "by": "Sebastian Davenport-Handley", "page": "https://commons.wikimedia.org/wiki/File:The_Blue_Boat_House_(Unsplash).jpg", "side": "c", "at": [0.5, 0.55]},
+  {"name": "house_a", "file": "Inspiration de 2015 (Unsplash).jpg", "by": "Inspiration de", "page": "https://commons.wikimedia.org/wiki/File:Inspiration_de_2015_(Unsplash).jpg", "side": "c", "close": "pine"},
+  {"name": "house_b", "file": "Thomas shellberg 2015 (Unsplash).jpg", "by": "thomas shellberg", "page": "https://commons.wikimedia.org/wiki/File:Thomas_shellberg_2015_(Unsplash).jpg", "side": "r", "close": "pine"}
+ ],
+ "Tree": [
+  {"name": "tree", "file": "Backlit Margarita Island Sunset in Las Guevaras, Venezuela CaptureNX2.jpg", "by": "Wilfredo Rodríguez (Wilfredor)", "page": "https://commons.wikimedia.org/wiki/File:Backlit_Margarita_Island_Sunset_in_Las_Guevaras,_Venezuela_CaptureNX2.jpg", "side": "r", "at": [0.5, 0.45]},
+  {"name": "tree_a", "file": "Rural Bavarian countryside sunset (Unsplash).jpg", "by": "Kai Dörner", "page": "https://commons.wikimedia.org/wiki/File:Rural_Bavarian_countryside_sunset_(Unsplash).jpg", "side": "l"},
+  {"name": "oak", "file": "In the shade of the lone tree (Unsplash).jpg", "by": "Sean Brown", "page": "https://commons.wikimedia.org/wiki/File:In_the_shade_of_the_lone_tree_(Unsplash).jpg", "side": "l", "light": 0.75}
+ ],
+ "Car": [
+  {"name": "car_a", "file": "Road dust under setting sun (Unsplash).jpg", "by": "FORREST CAVALE", "page": "https://commons.wikimedia.org/wiki/File:Road_dust_under_setting_sun_(Unsplash).jpg", "side": "r", "close": "pine"},
+  {"name": "car_b", "file": "Tokyo Drift (Unsplash).jpg", "by": "Shiro hatori", "page": "https://commons.wikimedia.org/wiki/File:Tokyo_Drift_(Unsplash).jpg", "side": "c"}
+ ],
+ "Train": [
+  {"name": "train_a", "file": "Between the Railway (Unsplash).jpg", "by": "Will Langenberg", "page": "https://commons.wikimedia.org/wiki/File:Between_the_Railway_(Unsplash).jpg", "side": "c"},
+  {"name": "train_b", "file": "Train track light trail in Jette (Unsplash).jpg", "by": "David Bruyndonckx", "page": "https://commons.wikimedia.org/wiki/File:Train_track_light_trail_in_Jette_(Unsplash).jpg", "side": "c"}
+ ],
+ "Boat": [
+  {"name": "boat", "file": "Alin Meceanu 2014 (Unsplash).jpg", "by": "Alin Meceanu", "page": "https://commons.wikimedia.org/wiki/File:Alin_Meceanu_2014_(Unsplash).jpg", "side": "l", "at": [0.5, 0.4], "light": 0.85, "close": "leaves"}
+ ],
+ "Ship": [
+  {"name": "ship", "file": "Ocean Vessels in Vevey (Unsplash).jpg", "by": "Samuel Zeller", "page": "https://commons.wikimedia.org/wiki/File:Ocean_Vessels_in_Vevey_(Unsplash).jpg", "side": "c", "at": [0.5, 0.7], "light": 0.85}
+ ],
+ "Birds": [
+  {"name": "birds", "file": "Only A Short Moment (232133313).jpeg", "by": "Reinhard Wolf", "page": "https://commons.wikimedia.org/wiki/File:Only_A_Short_Moment_(232133313).jpeg", "side": "c", "at": [0.5, 0.3], "size": 0.94, "close": "leaves"},
+  {"name": "birds2", "file": "Českomoravská (metro station) 20241219 154339.jpg", "by": "VANOCE2022", "page": "https://commons.wikimedia.org/wiki/File:%C4%8Ceskomoravsk%C3%A1_(metro_station)_20241219_154339.jpg", "side": "r", "at": [0.5, 0.3], "light": 0.75, "close": "pine"}
+ ],
+ "Balloon": [
+  {"name": "balloon", "file": "Red and orange hot air balloon (Unsplash).jpg", "by": "Aaron Burden", "page": "https://commons.wikimedia.org/wiki/File:Red_and_orange_hot_air_balloon_(Unsplash).jpg", "side": "r", "at": [0.5, 0.45], "light": 0.8, "close": "pine"}
+ ],
+ "Lanterns": [
+  {"name": "lanterns_a", "file": "Glowing Paper Lanterns (Unsplash).jpg", "by": "Peter Hershey", "page": "https://commons.wikimedia.org/wiki/File:Glowing_Paper_Lanterns_(Unsplash).jpg", "side": "r", "close": "pine"},
+  {"name": "lanterns_b", "file": "TwinLamp@snowyNight(byHideObara).jpg", "by": "Hide Obara", "page": "https://commons.wikimedia.org/wiki/File:TwinLamp@snowyNight(byHideObara).jpg", "side": "r"}
+ ],
+ "Butterflies": [
+  {"name": "butterfly", "file": "Monarch butterfly on bright flowers (Unsplash).jpg", "by": "Boris Smokrovic", "page": "https://commons.wikimedia.org/wiki/File:Monarch_butterfly_on_bright_flowers_(Unsplash).jpg", "side": "l", "light": 0.85},
+  {"name": "butterfly_a", "file": "Black butterfly contrast (Unsplash).jpg", "by": "Boris Smokrovic", "page": "https://commons.wikimedia.org/wiki/File:Black_butterfly_contrast_(Unsplash).jpg", "side": "l"},
+  {"name": "butterfly_b", "file": "Black butterfly on red flower (Unsplash).jpg", "by": "hellojardo", "page": "https://commons.wikimedia.org/wiki/File:Black_butterfly_on_red_flower_(Unsplash).jpg", "side": "l"}
+ ],
+ "Plane": [
+  {"name": "plane_a", "file": "Launching (Unsplash).jpg", "by": "Dominik Scythe", "page": "https://commons.wikimedia.org/wiki/File:Launching_(Unsplash).jpg", "side": "l", "near": 0.2, "close": "leaves"},
+  {"name": "plane_b", "file": "Ascending Towards Oblivion (Unsplash).jpg", "by": "Abhas Mishra", "page": "https://commons.wikimedia.org/wiki/File:Ascending_Towards_Oblivion_(Unsplash).jpg", "side": "c", "near": "sky", "close": "pine"}
+ ],
+ "Moon": [
+  {"name": "moon_a", "file": "Full moon over Greece (Unsplash).jpg", "by": "Jason Blackeye", "page": "https://commons.wikimedia.org/wiki/File:Full_moon_over_Greece_(Unsplash).jpg", "side": "r", "close": "pine"},
+  {"name": "moon_c", "file": "Moonlit Moments (Unsplash).jpg", "by": "Linda Xu", "page": "https://commons.wikimedia.org/wiki/File:Moonlit_Moments_(Unsplash).jpg", "side": "l", "close": "leaves"},
+  {"name": "moon_b", "file": "Full moon over Mainz (Unsplash).jpg", "by": "Fabian Oelkers", "page": "https://commons.wikimedia.org/wiki/File:Full_moon_over_Mainz_(Unsplash).jpg", "side": "r", "at": [0.62, 0.5], "size": 0.8, "close": "pine"},
+  {"name": "moon_d", "file": "Moon at dawn over trees (Unsplash).jpg", "by": "Brandon Morgan", "page": "https://commons.wikimedia.org/wiki/File:Moon_at_dawn_over_trees_(Unsplash).jpg", "side": "l", "at": [0.5, 0], "near": 0.09}
+ ]
+}

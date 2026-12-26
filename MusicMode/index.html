@@ -1,0 +1,40 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>D-Island music mode</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; font-src 'self'; img-src 'self'; connect-src 'self'; worker-src 'self'">
+<style>
+@font-face{font-family:Hand;font-weight:700;src:url(AmaticSC-Bold.ttf)}
+@font-face{font-family:Hand;font-weight:400;src:url(AmaticSC-Regular.ttf)}
+:root{--ink:#0f1110;--paper:#f2e9d8;--hot:#ff4a26;--second:#2f6f6a}
+*{margin:0;box-sizing:border-box}
+html,body{height:100%;overflow:hidden;background:var(--ink);cursor:none;user-select:none}
+body.pointer{cursor:default}
+#world,#drawn,#back,#front,#air,#stage,#flash,.shot,.plane,.layer,.glow{position:absolute;inset:0;width:100%;height:100%}
+#air,#front,#stage,#flash{pointer-events:none}
+.near,.close{position:absolute;will-change:transform}.near{inset:0;width:100%;height:100%;transform-origin:50% 100%}
+.layer{will-change:transform;transform-origin:50% 60%}
+.smear{position:absolute;inset:0;width:100%;height:100%;opacity:0;visibility:hidden}
+.glow{mix-blend-mode:screen;will-change:opacity}
+#air{z-index:2}#flash{background:var(--paper);opacity:0;z-index:3}#bar{z-index:4}
+.shot{color:var(--paper);text-shadow:0 0 .22em #0000004d;will-change:transform,opacity}
+.w{position:absolute;white-space:pre;transform-origin:50% 50%;will-change:transform,opacity}
+.big{font:700 200px/.86 Bahnschrift,"Arial Narrow",sans-serif;font-stretch:75%;letter-spacing:-.02em;text-transform:uppercase}
+.soft{font:350 100px/1.12 "Segoe UI Variable Display","Segoe UI",sans-serif;letter-spacing:-.02em}
+.hand{font:700 200px/1 Hand,"Segoe Print",sans-serif;text-transform:uppercase}
+.script{font:700 100px/1.1 "Segoe Script",Hand,cursive;color:var(--paper);text-shadow:0 .05em .14em #000000b0}
+.echo{opacity:.07;text-shadow:none}
+.small{font:400 100px/1 Hand,"Segoe Print",sans-serif;text-transform:uppercase;letter-spacing:.34em}
+.l{display:inline-block;will-change:transform,opacity}
+.flow{position:absolute;text-wrap:balance}.flow .w{position:relative;display:inline-block}
+.outline{color:transparent;-webkit-text-stroke:.012em var(--paper)}
+.plane{background:var(--hot)}
+#bar{position:absolute;left:50%;bottom:4.5vh;transform:translateX(-50%);display:flex;align-items:center;gap:6px;padding:8px 10px;border-radius:16px;background:#141615e8;border:1px solid #ffffff1c;color:#fff;font:400 14px "Segoe UI Variable Text","Segoe UI",sans-serif;opacity:0;pointer-events:none;transition:opacity .2s;max-width:90vw}
+.pointer #bar{opacity:1;pointer-events:auto}
+#bar button{all:unset;height:36px;min-width:36px;padding:0 10px;box-sizing:border-box;border-radius:9px;text-align:center;white-space:nowrap}
+#bar button:hover{background:#ffffff1f}#bar button:focus-visible{outline:2px solid #fff}
+#bar .i{font-family:"Segoe Fluent Icons","Segoe MDL2 Assets";font-size:16px;padding:0}
+#name{padding:0 12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:32vw}
+</style></head><body>
+<div id="world"><canvas id="drawn"></canvas><div id="back"></div></div><div id="stage"></div><div id="front"></div><canvas id="air"></canvas><div id="flash"></div>
+<div id="bar"><button class="i" id="prev" title="Previous">&#xE892;</button><button class="i" id="play" title="Play or pause (Space)">&#xE769;</button><button class="i" id="next" title="Next">&#xE893;</button><span id="name"></span><button id="style" title="Change the style (S)"></button><button id="remix" title="Another cut of this song (R)">Remix</button><button class="i" id="close" title="Close (Esc)">&#xE711;</button></div>
+<script src="photos.js"></script><script src="scenes.js"></script><script src="player.js"></script>
+</body></html>

@@ -18,10 +18,12 @@
             <Setter Property="Foreground" Value="White" />
             <Setter Property="Margin" Value="0,4,16,4" />
         </Style>
+        <SolidColorBrush x:Key="FieldBackground" Color="#FF2C2C2E" />
+        <SolidColorBrush x:Key="FieldBorder" Color="#FF48484A" />
         <Style TargetType="TextBox">
-            <Setter Property="Background" Value="#FF2C2C2E" />
+            <Setter Property="Background" Value="{StaticResource FieldBackground}" />
             <Setter Property="Foreground" Value="White" />
-            <Setter Property="BorderBrush" Value="#FF48484A" />
+            <Setter Property="BorderBrush" Value="{StaticResource FieldBorder}" />
             <Setter Property="CaretBrush" Value="White" />
             <Setter Property="Padding" Value="6,3" />
         </Style>

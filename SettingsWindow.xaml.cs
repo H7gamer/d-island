@@ -241,6 +241,22 @@ public partial class SettingsWindow : Window
             "these lines don't follow the song. No sign-in; the title and artist (in a browser, of any video) are sent to YouTube Music through " +
             "the same kind of hidden browser. Also unofficial.");
 
+        Check(media, "Music mode", () => s.MusicMode, v => s.MusicMode = v);
+        Choice(media, "Music mode style", new[]
+        {
+            (MontageStyle.Auto, "Auto"),
+            (MontageStyle.Cinematic, "Cinematic"),
+            (MontageStyle.Hype, "Hype"),
+            (MontageStyle.Clean, "Clean"),
+            (MontageStyle.Dreamy, "Dreamy"),
+        }, () => s.MusicModeStyle, v => s.MusicModeStyle = v);
+        Note(media,
+            "Adds a full-screen button to the music card. It plays the song's words as a montage, over pictures of what it sings about, in the colors of the " +
+            "album art. Move the mouse for the controls, press R for another cut, S for another style and Esc to close. While it's open, lyrics are looked up as " +
+            "described above, even if Lyrics is off; songs without timed lyrics get the title and its scenes. It uses 450 to 600 MB of memory until it closes. " +
+            "With Windows' animation effects off, or the Battery saver preset, it leaves out shaking and flashes.");
+        AiStillsOptions(media);
+
         var activities = Section("ACTIVITIES");
         Check(activities, "Show a second activity as a bubble beside the island (e.g. music while a timer runs)",
             () => s.ShowSecondActivity, v => s.ShowSecondActivity = v);
@@ -370,6 +386,10 @@ public partial class SettingsWindow : Window
         Note(updates, "Updates come only from the official GitHub releases, and each download is checked against the " +
                       "checksum published with it before it's installed. D-Island waits until no timer, stopwatch or " +
                       "alarm is running, installs quietly, and reopens by itself.");
+
+#if DEBUG
+        UserStatsSection();
+#endif
 
         var about = Section("ABOUT");
         about.Children.Add(new TextBlock { Text = $"D-Island {AppVersion}", FontSize = 15, FontWeight = FontWeights.SemiBold });
@@ -1769,6 +1789,87 @@ public partial class SettingsWindow : Window
             box.IsEnabled = true;
         };
         panel.Children.Add(box);
+    }
+
+    private void AiStillsOptions(Panel panel)
+    {
+        var group = new StackPanel();
+        Check(group, "AI pictures in music mode, with your own free Cloudflare account", () => _settings.AiStills, v => _settings.AiStills = v);
+
+        var status = new TextBlock { Foreground = Secondary, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 4) };
+        var account = new TextBox { ToolTip = "32 letters and digits" };
+        var token = new PasswordBox { Foreground = Brushes.White, CaretBrush = Brushes.White, Padding = new Thickness(6, 3, 6, 3) };
+        token.SetResourceReference(BackgroundProperty, "FieldBackground");
+        token.SetResourceReference(BorderBrushProperty, "FieldBorder");
+        Row("Account ID", account);
+        Row("API token", token);
+        var save = new Button { Style = (Style)FindResource("ChipButton"), Content = "Save", Margin = new Thickness(0, 0, 8, 0) };
+        var remove = new Button { Style = (Style)FindResource("ChipButton"), Content = "Remove account", Margin = new Thickness(0, 0, 8, 0) };
+        var delete = new Button { Style = (Style)FindResource("ChipButton"), Content = "Delete saved pictures" };
+        save.Click += (_, _) => Try(() =>
+        {
+            var (id, key) = (account.Text.Trim(), token.Password.Trim());
+            if (!AiStills.LooksRight(id, key))
+            {
+                status.Text = "That doesn't look right. The account ID has 32 letters and digits; the token is one long word without spaces.";
+                return;
+            }
+            AiStills.SaveKey(id, key);
+            (account.Text, token.Password) = ("", "");
+            Update(() => _settings.AiStills = true);
+            if (group.Children[0] is CheckBox box) box.IsChecked = true;
+            Refresh();
+        });
+        remove.Click += (_, _) => Try(() =>
+        {
+            AiStills.RemoveKey();
+            Refresh();
+        });
+        delete.Click += (_, _) => Try(() =>
+        {
+            AiStills.DeleteAll();
+            Refresh();
+        });
+        var buttons = new WrapPanel { Margin = new Thickness(0, 4, 0, 4) };
+        foreach (var button in new[] { save, remove, delete }) buttons.Children.Add(button);
+        group.Children.Add(buttons);
+        group.Children.Add(status);
+        Refresh();
+        panel.Children.Add(group);
+        Note(panel,
+            "Makes pictures that suit each song while it plays, and shows the built-in photos until they're ready. It's free: Cloudflare gives every account 10,000 units a day, about " +
+            "95 pictures, and D-Island stops at 90. To set it up, make an account at cloudflare.com, open Workers AI in its dashboard, choose Use REST API, create the token and copy both values " +
+            "here. Cloudflare gets a short description of each scene, such as \"the sea at sunset\", never the lyrics, title or artist. The token is encrypted on this PC. The newest 400 pictures are kept and used again.");
+
+        void Row(string label, Control box)
+        {
+            var row = new Grid { Margin = new Thickness(0, 4, 0, 0) };
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(150) });
+            row.ColumnDefinitions.Add(new ColumnDefinition());
+            row.Children.Add(new TextBlock { Text = label, VerticalAlignment = VerticalAlignment.Center });
+            Grid.SetColumn(box, 1);
+            System.Windows.Automation.AutomationProperties.SetName(box, label);
+            row.Children.Add(box);
+            group.Children.Add(row);
+        }
+
+        void Refresh()
+        {
+            var (count, bytes) = AiStills.Size();
+            (remove.IsEnabled, delete.IsEnabled) = (AiStills.HasKey, count > 0);
+            status.Text = (AiStills.HasKey ? "Account saved." : "No account yet.") + (count > 0 ? $" {count} pictures saved ({bytes / 1048576.0:0.0} MB)." : "") +
+                          (AiStills.HasKey && AiStills.Problem is { } problem ? " " + problem : "");
+        }
+
+        void Try(Action action)
+        {
+            try { action(); }
+            catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException)
+            {
+                App.LogError(ex);
+                status.Text = "Windows couldn't change the file: " + ex.Message;
+            }
+        }
     }
 
     private void Check(Panel panel, string label, Func<bool> get, Action<bool> set)

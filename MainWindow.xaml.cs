@@ -163,6 +163,7 @@ public partial class MainWindow : Window
         _media.Changed += OnMediaChanged;
         _media.TimelineChanged += () =>
         {
+            UpdateMusicMode();
             if (!_state.IsExpanded)
             {
                 SyncLyrics();
@@ -251,6 +252,7 @@ public partial class MainWindow : Window
         WheelScrolling.Attach(NotificationsScroller, pixelsPerNotch: 36);
         WheelScrolling.Attach(CalendarScroller, pixelsPerNotch: 36);
         InitLyrics();
+        InitMusicMode();
         InitShelf();
         InitNotes();
         InitControlsPage();
@@ -657,7 +659,7 @@ public partial class MainWindow : Window
                 ? await Artwork.DecodeAsync(await System.IO.File.ReadAllBytesAsync(parts[1]), maxSize: 480)
                 : null;
             // A third part names the player ("Media Player"); a fourth sets its accent ("#0A84FF"); a fifth to
-            // seventh are the title, artist and length in seconds.
+            // eighth are the title, artist, length and position in seconds.
             var appName = parts.Length > 2 && parts[2].Length > 0 ? parts[2]
                 : parts[0].Contains("Spotify", StringComparison.OrdinalIgnoreCase) ? "Spotify" : "Apple Music";
             var accent = parts.Length > 3 && ColorConverter.ConvertFromString(parts[3]) is Color given ? given
@@ -665,7 +667,7 @@ public partial class MainWindow : Window
             if (Environment.GetEnvironmentVariable("DISLAND_LYRICS") is { Length: > 0 })
                 (_settings.Lyrics, _lyricsOpen) = (true, true); // in memory only
             _media.DebugFake(new MediaInfo(parts[0], appName, accent, parts.Length > 6 ? parts[4] : "Midnight Drive",
-                parts.Length > 6 ? parts[5] : "The Night Owls", "Neon Roads", art, true, true, true, true, TimeSpan.FromSeconds(83),
+                parts.Length > 6 ? parts[5] : "The Night Owls", "Neon Roads", art, true, true, true, true, TimeSpan.FromSeconds(parts.Length > 7 ? double.Parse(parts[7], CultureInfo.InvariantCulture) : 83),
                 TimeSpan.FromSeconds(parts.Length > 6 ? double.Parse(parts[6], CultureInfo.InvariantCulture) : 214), DateTimeOffset.Now));
         }
         if (Environment.GetEnvironmentVariable("DISLAND_EXPAND") is { Length: > 0 } expand)
@@ -678,6 +680,15 @@ public partial class MainWindow : Window
         }
         if (Environment.GetEnvironmentVariable("DISLAND_RECORD") is { Length: > 0 } recordFolder)
             _ = RecordScriptAsync(recordFolder, Environment.GetEnvironmentVariable("DISLAND_RECORD_SCRIPT") ?? "");
+        if (Environment.GetEnvironmentVariable("DISLAND_MUSIC") is { Length: > 0 } musicStyle)
+        {
+            // Debug aid: opens music mode after 1 s, in this style (Auto, Cinematic, …; in memory only). "button" only
+            // shows its button.
+            _settings.MusicMode = true;
+            if (Environment.GetEnvironmentVariable("DISLAND_AI_SERVER") is { Length: > 0 }) _settings.AiStills = true;
+            if (Enum.TryParse<MontageStyle>(musicStyle, true, out var montageStyle)) _settings.MusicModeStyle = montageStyle;
+            if (musicStyle != "button") _ = Task.Delay(1000).ContinueWith(_ => OpenMusicMode(), TaskScheduler.FromCurrentSynchronizationContext());
+        }
         if (Environment.GetEnvironmentVariable("DISLAND_PROGRESS") is { Length: > 0 } progressStyle
             && Enum.TryParse<ProgressStyle>(progressStyle, true, out var forcedStyle))
         {
@@ -789,6 +800,7 @@ public partial class MainWindow : Window
             : _alarmSound is not null ? "an alarm is ringing"
             : _alarmSnooze?.IsEnabled == true || _reminderSnoozes.Count > 0 ? "an alarm or reminder is snoozed" // lost on restart
             : _state.IsExpanded || _typing ? "the island is open"
+            : _musicMode.IsOpen ? "music mode is open"
             : _state.Transient is not null || _animating ? "an alert is showing"
             : null;
         if (App.Updates is { } updates && updates.WaitingFor != waitingFor)
@@ -1059,6 +1071,7 @@ public partial class MainWindow : Window
         _motionPlayer?.Dispose();
         _motionArt.Dispose();
         DisposeLyrics();
+        DisposeMusicMode();
     }
 
     private void OnDisplaySettingsChanged(object? sender, EventArgs e) =>
@@ -3492,7 +3505,7 @@ public partial class MainWindow : Window
         Brush? detailBrush = null, Brush? glyphBrush = null, double? seconds = null)
     {
         // Hidden: nothing to show, and animating an invisible window would only cost CPU.
-        if (IslandHidden || !_state.CanShowTransient(priority)) return;
+        if ((IslandHidden && !_musicHid) || !_state.CanShowTransient(priority)) return;
         InfoGlyph.Text = glyph;
         InfoGlyph.Foreground = glyphBrush ?? Brushes.White;
         InfoTitle.SetText(title);
@@ -3616,10 +3629,10 @@ public partial class MainWindow : Window
 
     private void OnNotificationArrived(IslandNotification n)
     {
-        if (!_settings.NotificationsEnabled || IslandHidden) return;
+        if (!_settings.NotificationsEnabled || (IslandHidden && !_musicHid)) return;
         // Windows holds toasts back during Do Not Disturb; so does the island, unless the user wants them here.
-        // Windows' automatic quiet times (a full-screen game) always count.
-        if (_focus.IsOn && !(_focus.IsUserDnd && _settings.NotificationsDuringDnd)) return;
+        // Windows' automatic quiet times (a full-screen game) always count, except those music mode itself causes.
+        if ((_focus.IsAutomatic && !_musicHid) || (_focus.IsUserDnd && !_settings.NotificationsDuringDnd)) return;
         if (!_state.CanShowTransient(TransientPriority.Notification)) return;
 
         NotifIcon.Background = n.AppIcon is { } icon
@@ -3748,7 +3761,7 @@ public partial class MainWindow : Window
     /// </summary>
     private void OnCalendarReminder(CalendarItem item)
     {
-        if (IslandHidden) return;
+        if (IslandHidden && !_musicHid) return;
         var minutes = (int)Math.Round((item.Start - DateTime.Now).TotalMinutes);
         var seconds = _settings.AlertSeconds + 3;
         var color = item.Color is { } c ? new SolidColorBrush(c) : (Brush)FindResource("Orange");
@@ -5145,6 +5158,7 @@ public partial class MainWindow : Window
         ApplyTheme();
         UpdateEqualizer();
         UpdateWallpaperMute();
+        UpdateMusicMode();
         if (_state.IsExpanded || LyricsShown) Render();
     }
 

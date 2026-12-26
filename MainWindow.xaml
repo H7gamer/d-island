@@ -20,6 +20,7 @@
         </Style>
         <SolidColorBrush x:Key="Orange" Color="#FFFF9F0A" />
         <SolidColorBrush x:Key="Green" Color="#FF30D158" />
+        <SolidColorBrush x:Key="Blue" Color="#FF0A84FF" />
         <SolidColorBrush x:Key="Cyan" Color="#FF64D2FF" />
         <SolidColorBrush x:Key="Secondary" Color="#99FFFFFF" />
         <SolidColorBrush x:Key="ArtPlaceholder" Color="#FF2C2C2E" />
@@ -374,7 +375,7 @@
                                Foreground="{StaticResource Orange}" />
                     <TextBlock x:Name="TimerDoneText" Grid.Column="1" Margin="10,0,8,0" FontSize="13" FontWeight="{DynamicResource Strong}"
                                VerticalAlignment="Center" TextTrimming="CharacterEllipsis">
-                        <Run x:Name="TimerDoneTitle" Text="Timer finished" /><Run x:Name="TimerDoneDetail"
+                        <Span x:Name="TimerDoneTitle">Timer finished</Span><Span x:Name="TimerDoneDetail"
                              FontWeight="Normal" />
                     </TextBlock>
                     <StackPanel x:Name="AlertActions" Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" />
@@ -453,7 +454,7 @@
                                 <!-- Artist in the media accent (ApplyTheme); the album stays secondary. -->
                                 <TextBlock x:Name="MediaArtistLarge" FontSize="13" Margin="0,2,0,0"
                                            TextTrimming="CharacterEllipsis">
-                                    <Run x:Name="MediaArtistRun" FontWeight="{DynamicResource Strong}" /><Run x:Name="MediaAlbumRun"
+                                    <Span x:Name="MediaArtistRun" FontWeight="{DynamicResource Strong}" /><Span x:Name="MediaAlbumRun"
                                          Foreground="{StaticResource Secondary}" />
                                 </TextBlock>
                             </StackPanel>
@@ -686,7 +687,8 @@
                                 </Grid>
                             </Button>
                             <Button x:Name="FocusTile" Style="{StaticResource TileButton}" Click="OnFocusTileClick"
-                                    ToolTip="Do Not Disturb settings">
+                                    MouseRightButtonUp="OnTileRightClick" Tag="ms-settings:notifications"
+                                    ToolTip="Turn on or off (right-click for settings)">
                                 <Grid>
                                     <TextBlock x:Name="FocusTileGlyph" Style="{StaticResource Glyph}" Text="&#xE708;" FontSize="17"
                                                HorizontalAlignment="Left" VerticalAlignment="Top" />
@@ -710,7 +712,9 @@
                             </Button>
                         </UniformGrid>
                         <UniformGrid Columns="2" Height="60">
-                            <Button Style="{StaticResource TileButton}" Click="OnWifiTileClick" ToolTip="Wi-Fi settings">
+                            <Button x:Name="WifiTile" Style="{StaticResource TileButton}" Click="OnWifiTileClick"
+                                    MouseRightButtonUp="OnTileRightClick" Tag="ms-settings:network-wifi"
+                                    ToolTip="Turn on or off (right-click for networks)">
                                 <Grid>
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="Auto" />
@@ -724,7 +728,9 @@
                                     </StackPanel>
                                 </Grid>
                             </Button>
-                            <Button Style="{StaticResource TileButton}" Click="OnBluetoothTileClick" ToolTip="Bluetooth settings">
+                            <Button x:Name="BluetoothTile" Style="{StaticResource TileButton}" Click="OnBluetoothTileClick"
+                                    MouseRightButtonUp="OnTileRightClick" Tag="ms-settings:bluetooth"
+                                    ToolTip="Turn on or off (right-click for devices)">
                                 <Grid>
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="Auto" />
@@ -733,11 +739,34 @@
                                     <TextBlock Style="{StaticResource Glyph}" Text="&#xE702;" FontSize="17" />
                                     <StackPanel Grid.Column="1" Margin="10,0,0,0" VerticalAlignment="Center">
                                         <TextBlock Text="Bluetooth" FontSize="12" FontWeight="{DynamicResource Strong}" />
-                                        <TextBlock Text="Devices" FontSize="11" Foreground="{StaticResource Secondary}" />
+                                        <TextBlock x:Name="BluetoothTileText" Text="Devices" FontSize="11" Foreground="{StaticResource Secondary}" />
                                     </StackPanel>
                                 </Grid>
                             </Button>
                         </UniformGrid>
+                    </StackPanel>
+
+                    <!-- PC Settings: Windows' own settings; rows built in code (MainWindow.PcSettings.cs). -->
+                    <StackPanel x:Name="PcSettingsPage" Background="Transparent" MouseLeftButtonUp="OnTypingPageMouseUp">
+                        <Border Style="{StaticResource Tile}" CornerRadius="12" Height="36" Cursor="IBeam"
+                                MouseLeftButtonDown="OnPcFieldMouseDown">
+                            <Grid Margin="12,0">
+                                <TextBlock Style="{StaticResource Glyph}" Text="&#xE721;" FontSize="12"
+                                           HorizontalAlignment="Left" Foreground="{StaticResource Secondary}" />
+                                <TextBlock x:Name="PcPlaceholder" Text="Search all Windows settings" FontSize="13" Margin="24,0,0,0"
+                                           VerticalAlignment="Center" IsHitTestVisible="False"
+                                           Foreground="{StaticResource Secondary}" />
+                                <TextBox x:Name="PcSearch" Style="{StaticResource IslandTextBox}" Margin="24,0,0,0"
+                                         VerticalAlignment="Center" MaxLength="60"
+                                         PreviewMouseLeftButtonDown="OnTypingBoxMouseDown"
+                                         PreviewKeyDown="OnPcSearchKeyDown" TextChanged="OnPcSearchChanged" />
+                            </Grid>
+                        </Border>
+                        <ScrollViewer x:Name="PcScroller" Style="{StaticResource SlimScroll}" MaxHeight="290" Margin="0,8,0,0">
+                            <StackPanel x:Name="PcRows" />
+                        </ScrollViewer>
+                        <TextBlock x:Name="PcEmpty" FontSize="12" Margin="0,10" HorizontalAlignment="Center"
+                                   Text="Reading your settings…" Foreground="{StaticResource Secondary}" />
                     </StackPanel>
 
                     <!-- Notifications from other apps; rows built in code (BuildNotificationList). -->

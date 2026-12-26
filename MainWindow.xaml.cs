@@ -50,6 +50,7 @@ public partial class MainWindow : Window
     private readonly DeviceService _devices = new();
     private readonly KeyboardWatcher _keyboard = new();
     private readonly FocusService _focus = new();
+    private readonly WindowsBanners _banners = new();
     private readonly ClipboardWatcher _clipboard = new();
     private readonly PrivacyService _privacy = new();
     private readonly StopwatchService _stopwatch = new();
@@ -239,11 +240,16 @@ public partial class MainWindow : Window
         Root.PreviewMouseWheel += OnRootPreviewMouseWheel;
         WheelScrolling.Attach(AppsPage, pixelsPerNotch: 36);
         WheelScrolling.Attach(ShelfScroller, pixelsPerNotch: 36);
+        WheelScrolling.Attach(PcScroller, pixelsPerNotch: 36);
+        WheelScrolling.Attach(TodoScroller, pixelsPerNotch: 36);
+        WheelScrolling.Attach(NoteBox, pixelsPerNotch: 36);
         WheelScrolling.Attach(NotificationsScroller, pixelsPerNotch: 36);
         WheelScrolling.Attach(CalendarScroller, pixelsPerNotch: 36);
         InitShelf();
         InitNotes();
         InitControlsPage();
+        PcSettings.ConfirmCode = (device, code) => Dispatcher.Invoke(() => MessageBox.Show(
+            $"Does {device} show this code?\n\n{code}", "D-Island", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes);
         InitEnergySaver();
         _stopwatch.Tick += OnStopwatchTick;
         _stopwatch.StateChanged += OnStopwatchStateChanged;
@@ -257,6 +263,7 @@ public partial class MainWindow : Window
         };
         _notifications.Arrived += OnNotificationArrived;
         _notifications.Changed += BuildNotificationList;
+        _notifications.Changed += UpdateWindowsBanners;
         _calendar.Changed += BuildCalendar;
         _calendar.Reminder += OnCalendarReminder;
         Root.MouseRightButtonUp += (_, e) =>
@@ -823,7 +830,11 @@ public partial class MainWindow : Window
             UpdatePrivacyIndicators();
         }, "privacy");
         StartupMark("privacy");
-        await Next(() => { if (_settings.FocusAlerts || _settings.ControlsEnabled) _focus.Start(); }, "focus");
+        await Next(() =>
+        {
+            if (_settings.FocusAlerts || _settings.ControlsEnabled) _focus.Start();
+            UpdateFocusTile(); // it may already be on
+        }, "focus");
         StartupMark("focus");
         await Next(() => { if (_settings.StatusAlerts) _status.Start(); }, "status");
         StartupMark("status");
@@ -1010,6 +1021,8 @@ public partial class MainWindow : Window
         _meterTimer.Stop();
         _meter.Dispose();
         _alarmSound?.Stop();
+        if (_pcTrial is { Revert: { } undo }) undo(); // quitting isn't keeping
+        _banners.Dispose(); // Windows shows its own pop-ups again
         _notifications.Dispose();
         _calendar.Dispose();
         _notes.Dispose(); // writes any unsaved typing
@@ -1116,6 +1129,7 @@ public partial class MainWindow : Window
     {
         Home,
         Controls,
+        PcSettings,
         Notifications,
         Calendar,
         Todo,
@@ -1143,6 +1157,7 @@ public partial class MainWindow : Window
     {
         var pages = new List<ExpandedPage> { ExpandedPage.Home };
         if (_settings.ControlsEnabled) pages.Add(ExpandedPage.Controls);
+        if (_settings.PcSettingsEnabled) pages.Add(ExpandedPage.PcSettings);
         if (_settings.NotificationsEnabled) pages.Add(ExpandedPage.Notifications);
         if (_settings.CalendarEnabled) pages.Add(ExpandedPage.Calendar);
         if (_settings.TodoEnabled) pages.Add(ExpandedPage.Todo);
@@ -1157,6 +1172,7 @@ public partial class MainWindow : Window
     private FrameworkElement PageElement(ExpandedPage page) => page switch
     {
         ExpandedPage.Controls => ControlsPage,
+        ExpandedPage.PcSettings => PcSettingsPage,
         ExpandedPage.Notifications => NotificationsPage,
         ExpandedPage.Calendar => CalendarPage,
         ExpandedPage.Todo => TodoPage,
@@ -1171,6 +1187,7 @@ public partial class MainWindow : Window
     private static string PageGlyph(ExpandedPage page) => page switch
     {
         ExpandedPage.Controls => "\uE9E9", // sliders
+        ExpandedPage.PcSettings => "\uE7F8", // laptop
         ExpandedPage.Notifications => "",
         ExpandedPage.Calendar => "",
         ExpandedPage.Todo => "", // checklist
@@ -1185,6 +1202,7 @@ public partial class MainWindow : Window
     private static string PageTitle(ExpandedPage page) => page switch
     {
         ExpandedPage.Controls => "Controls",
+        ExpandedPage.PcSettings => "PC Settings",
         ExpandedPage.Notifications => "Notifications",
         ExpandedPage.Calendar => "Calendar",
         ExpandedPage.Todo => "To-Do",
@@ -1272,6 +1290,7 @@ public partial class MainWindow : Window
     private void ShowPage(ExpandedPage page, bool animate)
     {
         if (page == _page) return;
+        if (page == ExpandedPage.PcSettings) RefreshPcSettings();
         EndTyping(restoreFocus: true); // the text box being typed in is leaving the screen
         HideButtonGlass();
         var pages = AvailablePages();
@@ -1387,7 +1406,7 @@ public partial class MainWindow : Window
             if (_wheelSpeed < 0.4 * _wheelPeak) _wheelMomentumFaded = true;
         }
 
-        for (var d = e.OriginalSource as DependencyObject; d is not null && d != Root; d = VisualTreeHelper.GetParent(d))
+        for (var d = e.OriginalSource as DependencyObject; d is not null && d != Root; d = ParentOf(d))
         {
             if (d is ScrollViewer { ScrollableHeight: > 0 } scroller
                 && (delta < 0 ? scroller.VerticalOffset < scroller.ScrollableHeight - 0.5 : scroller.VerticalOffset > 0.5))
@@ -2559,7 +2578,7 @@ public partial class MainWindow : Window
     private double PageDarkening =>
         !_settings.AdaptiveTint || !_state.IsExpanded || _highContrast ? 0 : _page switch
         {
-            ExpandedPage.Notes or ExpandedPage.Todo or ExpandedPage.Notifications or ExpandedPage.Calendar => 0.5,
+            ExpandedPage.Notes or ExpandedPage.Todo or ExpandedPage.Notifications or ExpandedPage.Calendar or ExpandedPage.PcSettings => 0.5,
             ExpandedPage.Shelf or ExpandedPage.Apps or ExpandedPage.Wallpaper => 0.2,
             _ => 0,
         };
@@ -2948,10 +2967,14 @@ public partial class MainWindow : Window
 
     private static bool IsInside(DependencyObject element, DependencyObject container)
     {
-        for (var d = element; d is not null; d = VisualTreeHelper.GetParent(d))
+        for (var d = element; d is not null; d = ParentOf(d))
             if (d == container) return true;
         return false;
     }
+
+    /// <summary>The pointer can be over a Run (part of a text with an emoji), which isn't a visual and has only a logical parent.</summary>
+    private static DependencyObject? ParentOf(DependencyObject d) =>
+        d is Visual ? VisualTreeHelper.GetParent(d) : LogicalTreeHelper.GetParent(d);
 
     private void OnSettingsClick(object sender, RoutedEventArgs e) => OpenSettings();
 
@@ -2989,6 +3012,7 @@ public partial class MainWindow : Window
             _calendarMonth = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1);
             BuildCalendar();
         }
+        if (expanded && changed && _page == ExpandedPage.PcSettings) RefreshPcSettings(); // changed elsewhere meanwhile
         _state.IsExpanded = expanded;
         // Light runs round the glass as it opens or closes, unless animations are toned down.
         if (changed && _gpuLens && !LowPowerMotion && (SystemParameters.ClientAreaAnimation || !_settings.FollowWindowsEffects))
@@ -3095,7 +3119,7 @@ public partial class MainWindow : Window
                 VerticalAlignment = VerticalAlignment.Center,
                 Foreground = item.Done ? secondary : Brushes.White,
                 TextDecorations = item.Done ? TextDecorations.Strikethrough : null,
-            };
+            }.WithEmoji();
             Grid.SetColumn(text, 1);
             row.Children.Add(text);
 
@@ -3445,8 +3469,8 @@ public partial class MainWindow : Window
         if (IslandHidden || !_state.CanShowTransient(priority)) return;
         InfoGlyph.Text = glyph;
         InfoGlyph.Foreground = glyphBrush ?? Brushes.White;
-        InfoTitle.Text = title;
-        InfoDetail.Text = detail ?? "";
+        InfoTitle.SetText(title);
+        InfoDetail.SetText(detail ?? "");
         InfoDetail.Foreground = detailBrush ?? (Brush)FindResource("Secondary");
         InfoView.Width = width;
         _state.ShowTransient(IslandView.Info, priority, TimeSpan.FromSeconds(seconds ?? _settings.AlertSeconds));
@@ -3536,6 +3560,7 @@ public partial class MainWindow : Window
 #endif
         if (_settings.NotificationsEnabled) _notifications.Start();
         else _notifications.Stop();
+        UpdateWindowsBanners();
 #if DEBUG
         if (skip.Contains("calendar-only")) return;
 #endif
@@ -3554,22 +3579,31 @@ public partial class MainWindow : Window
         else _calendar.Refresh();
     }
 
+    /// <summary>Only while the island really gets the notifications, or they'd show nowhere.</summary>
+    private void UpdateWindowsBanners()
+    {
+        if (_settings.NotificationsEnabled && _settings.NotificationsOnlyInIsland && _notifications.Working) _banners.Start();
+        else _banners.Stop();
+    }
+
     private string? _calendarKey;
 
     private void OnNotificationArrived(IslandNotification n)
     {
-        // Windows holds toasts back during Do Not Disturb; so does the island.
-        if (!_settings.NotificationsEnabled || IslandHidden || _focus.IsOn) return;
+        if (!_settings.NotificationsEnabled || IslandHidden) return;
+        // Windows holds toasts back during Do Not Disturb; so does the island, unless the user wants them here.
+        // Windows' automatic quiet times (a full-screen game) always count.
+        if (_focus.IsOn && !(_focus.IsUserDnd && _settings.NotificationsDuringDnd)) return;
         if (!_state.CanShowTransient(TransientPriority.Notification)) return;
 
         NotifIcon.Background = n.AppIcon is { } icon
             ? new ImageBrush(icon) { Stretch = Stretch.UniformToFill }
             : (Brush)FindResource("ArtPlaceholder");
         var hide = _settings.NotificationsHideText;
-        NotifTitle.Text = hide ? n.AppName : n.Title;
-        NotifBody.Text = hide ? "New notification" : FirstLine(n.Body);
-        NotifBody.Visibility = NotifBody.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
-        NotifApp.Text = hide ? "now" : n.AppName;
+        NotifTitle.SetText(hide ? n.AppName : n.Title);
+        NotifBody.SetText(hide ? "New notification" : FirstLine(n.Body));
+        NotifBody.Visibility = !hide && FirstLine(n.Body).Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+        NotifApp.SetText(hide ? "now" : n.AppName);
         var seconds = Math.Clamp(_settings.NotificationSeconds, 2, 15);
         SetAlertPage(ExpandedPage.Notifications, seconds);
         _state.ShowTransient(IslandView.Notification, TransientPriority.Notification, TimeSpan.FromSeconds(seconds));
@@ -3631,7 +3665,7 @@ public partial class MainWindow : Window
             });
             if (!_settings.NotificationsHideText)
             {
-                text.Children.Add(new TextBlock { Text = n.Title, FontSize = 13, FontWeight = StrongWeight, TextTrimming = TextTrimming.CharacterEllipsis });
+                text.Children.Add(new TextBlock { Text = n.Title, FontSize = 13, FontWeight = StrongWeight, TextTrimming = TextTrimming.CharacterEllipsis }.WithEmoji());
                 if (n.Body.Length > 0)
                     text.Children.Add(new TextBlock
                     {
@@ -3641,7 +3675,7 @@ public partial class MainWindow : Window
                         TextWrapping = TextWrapping.Wrap,
                         TextTrimming = TextTrimming.CharacterEllipsis,
                         MaxHeight = 34, // two lines
-                    });
+                    }.WithEmoji());
             }
 
             var row = new Grid
@@ -3882,14 +3916,14 @@ public partial class MainWindow : Window
             var time = item.AllDay ? "All day" : $"{item.Start:t} – {item.End:t}";
             var text = new StackPanel { Children =
             {
-                new TextBlock { Text = item.Title, FontSize = 13, FontWeight = StrongWeight, TextTrimming = TextTrimming.CharacterEllipsis },
+                new TextBlock { Text = item.Title, FontSize = 13, FontWeight = StrongWeight, TextTrimming = TextTrimming.CharacterEllipsis }.WithEmoji(),
                 new TextBlock
                 {
                     Text = item.Location is { } location && item.JoinUrl is null ? $"{time}  ·  {location}" : time,
                     FontSize = 11,
                     Foreground = secondary,
                     TextTrimming = TextTrimming.CharacterEllipsis,
-                },
+                }.WithEmoji(),
             } };
             Grid.SetColumn(text, 1);
             row.Children.Add(text);
@@ -4004,7 +4038,7 @@ public partial class MainWindow : Window
                 HorizontalAlignment = HorizontalAlignment.Center,
                 TextTrimming = TextTrimming.CharacterEllipsis,
                 Foreground = secondary,
-            };
+            }.WithEmoji();
             var remove = new Button
             {
                 Style = (Style)FindResource("IconButton"),
@@ -4451,7 +4485,7 @@ public partial class MainWindow : Window
                         HorizontalAlignment = HorizontalAlignment.Center,
                         TextTrimming = TextTrimming.CharacterEllipsis,
                         Foreground = (Brush)FindResource("Secondary"),
-                    },
+                    }.WithEmoji(),
                 },
             },
         };
@@ -4585,8 +4619,8 @@ public partial class MainWindow : Window
         _actionAlert = kind;
         TimerDoneGlyph.Text = glyph;
         TimerDoneGlyph.Foreground = color;
-        TimerDoneTitle.Text = title;
-        TimerDoneDetail.Text = string.IsNullOrEmpty(detail) ? "" : "  " + detail;
+        TimerDoneTitle.SetText(title);
+        TimerDoneDetail.SetText(string.IsNullOrEmpty(detail) ? "" : "  " + detail);
         TimerDoneDetail.Foreground = detailBrush ?? (Brush)FindResource("Secondary");
         TimerDoneView.Width = width;
 
@@ -4909,7 +4943,8 @@ public partial class MainWindow : Window
 #if DEBUG
         if (Environment.GetEnvironmentVariable("DISLAND_WIFI") is { Length: > 0 } fakeWifi) wifi = fakeWifi; // Debug aid: a network name for screenshots
 #endif
-        WifiTileText.Text = wifi ?? "Not connected";
+        _wifiName = wifi;
+        UpdateRadioTiles();
         if (!_brightnessDragging)
         {
             _ = Task.Run(BrightnessService.Read).ContinueWith(t =>
@@ -5020,14 +5055,13 @@ public partial class MainWindow : Window
         UpdateControlsPage();
     }
 
-    /// <summary>Do Not Disturb can only be read (undocumented WNF), so the tile opens its settings.</summary>
-    private void OnFocusTileClick(object sender, RoutedEventArgs e) => LeaveFor("ms-settings:notifications");
+    private void OnFocusTileClick(object sender, RoutedEventArgs e) => TogglePcSetting("Do Not Disturb");
 
     private void OnSnipTileClick(object sender, RoutedEventArgs e) => LeaveFor("ms-screenclip:");
 
-    private void OnWifiTileClick(object sender, RoutedEventArgs e) => LeaveFor("ms-settings:network-wifi");
+    private void OnWifiTileClick(object sender, RoutedEventArgs e) => TogglePcSetting("Wi-Fi");
 
-    private void OnBluetoothTileClick(object sender, RoutedEventArgs e) => LeaveFor("ms-settings:bluetooth");
+    private void OnBluetoothTileClick(object sender, RoutedEventArgs e) => TogglePcSetting("Bluetooth");
 
     private void OnLockTileClick(object sender, RoutedEventArgs e)
     {
@@ -5056,12 +5090,12 @@ public partial class MainWindow : Window
         {
             var title = string.IsNullOrWhiteSpace(media.Title) ? "Unknown title" : media.Title;
 
-            MediaTitleSmall.Text = title;
-            MediaTitleLarge.Text = title;
-            MediaArtistRun.Text = media.Artist;
-            MediaAlbumRun.Text = string.IsNullOrEmpty(media.Album) ? ""
-                : string.IsNullOrEmpty(media.Artist) ? media.Album : "  ·  " + media.Album;
-            MediaAppName.Text = media.AppName;
+            MediaTitleSmall.SetText(title);
+            MediaTitleLarge.SetText(title);
+            MediaArtistRun.SetText(media.Artist);
+            MediaAlbumRun.SetText(string.IsNullOrEmpty(media.Album) ? ""
+                : string.IsNullOrEmpty(media.Artist) ? media.Album : "  ·  " + media.Album);
+            MediaAppName.SetText(media.AppName);
             OpenMediaAppButton.ToolTip = $"Open {media.AppName}";
             UpdateMediaAppBadge(media.AppId);
             if (!ReferenceEquals(media.Art, _shownArt))
@@ -5572,7 +5606,7 @@ public partial class MainWindow : Window
     {
         WallpaperPauseGlyph.Text = _wallpaper.IsPaused ? "" : "";
         WallpaperMuteGlyph.Text = _wallpaper.IsMuted ? "" : "";
-        WallpaperTitle.Text = _wallpaper.Theme?.Title ?? "Wallpaper Engine";
+        WallpaperTitle.SetText(_wallpaper.Theme?.Title ?? "Wallpaper Engine");
         if (!ReferenceEquals(_wallpaper.Theme, _shownWallpaperTheme))
         {
             _shownWallpaperTheme = _wallpaper.Theme;

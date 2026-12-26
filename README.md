@@ -43,6 +43,9 @@ the weather, a to-do list and more. Prefer a MacBook-style notch? Switch the sha
 **Also included:**
 
 - **Notifications** from your other apps, in the island ([one-time setup](#notifications-and-the-windows-calendar-one-time-setup)).
+- **PC settings:** switch Wi-Fi, Bluetooth, dark mode, night light, sound devices, power mode, screen and sleep
+  times, mouse speed and more from the island, and search every other page of Windows Settings.
+- **Notifications only in the island:** turn off Windows' own pop-ups (Settings > Pages); they come back when you quit.
 - **File shelf:** drag files onto the island, and drag them out again somewhere else.
 - **System alerts:** volume, brightness, battery, Bluetooth devices, Caps Lock, copy and paste, Wi-Fi and VPN.
 - **Privacy dot** when an app is using your microphone or camera.
@@ -152,6 +155,7 @@ again in the same direction to move to the next page.
 |---|---|
 | Home | Now playing (artwork, progress, controls) or a large clock; timer presets / the running timer |
 | Controls | Volume and brightness sliders; tiles for mic mute, Do Not Disturb, Snip, Lock, Wi-Fi and Bluetooth |
+| PC Settings | Windows' own settings: Wi-Fi networks, Bluetooth pairing, app volumes, resolution, scale, colors, background, startup apps, power and more, plus a search that opens any other Windows Settings page |
 | Notifications | Other apps' notifications, newest first. Click one to open its app, ✕ to dismiss it, or Clear all |
 | Calendar | This month's dates (today highlighted, dots on busy days; click a day to list it) and the next 7 days, with "in 12 min", "Now" and **Join** for Teams / Zoom / Meet / Webex |
 | To-Do | Quick tasks: type and press Enter to add, tick to finish, Clear completed. Saved on this PC |
@@ -363,6 +367,9 @@ applies at once.
 | Wallpaper Engine | Wallpaper controls / mute while music plays | on / off |
 | Expanded island | Navigation: tabs or page dots | Tabs |
 | | Controls page | on |
+| | PC Settings page | on |
+| | Only in the island (Windows' own notification pop-ups off) | off |
+| | Keep showing alerts while Do Not Disturb is on | off |
 | | Mic / camera indicator | on |
 | Notifications & Windows calendar | Show notifications / hide their text | on / off |
 | | Notification alert duration | 5 s |

@@ -244,7 +244,9 @@ public partial class SettingsWindow : Window
             () => s.PageNavigation, v => s.PageNavigation = v);
         Check(pages, "Show the Controls page (volume, brightness, mic, Do Not Disturb, Snip, Lock, Wi-Fi, Bluetooth)",
             () => s.ControlsEnabled, v => s.ControlsEnabled = v);
-        Note(pages, "The expanded island has pages: Home, Controls, Notifications, Calendar, To-Do, Notes, Shelf, Weather, Apps, " +
+        Check(pages, "Show the PC Settings page (change Windows' settings from the island)",
+            () => s.PcSettingsEnabled, v => s.PcSettingsEnabled = v);
+        Note(pages, "The expanded island has pages: Home, Controls, PC Settings, Notifications, Calendar, To-Do, Notes, Shelf, Weather, Apps, " +
                     "and Wallpaper when Wallpaper Engine is running. Turn pages on or off in their sections below. " +
                     "Click a tab or dot, or scroll the mouse wheel over the island to switch.");
         Check(pages, "Show when an app is using the microphone or camera", () => s.PrivacyIndicator, v => s.PrivacyIndicator = v);
@@ -252,9 +254,15 @@ public partial class SettingsWindow : Window
         var identity = Section("NOTIFICATIONS & WINDOWS CALENDAR");
         IdentityStatus(identity);
         Check(identity, "Show other apps' notifications in the island", () => s.NotificationsEnabled, v => s.NotificationsEnabled = v);
+        Check(identity, "Only in the island: turn off Windows' own notification pop-ups",
+            () => s.NotificationsOnlyInIsland, v => s.NotificationsOnlyInIsland = v);
+        Note(identity, "They come back when you turn this off, quit D-Island or uninstall it. An app you've just installed may " +
+                       "still show its first one.");
+        Check(identity, "Keep showing alerts in the island while Do Not Disturb is on",
+            () => s.NotificationsDuringDnd, v => s.NotificationsDuringDnd = v);
         Check(identity, "Hide the message text (show only which app)", () => s.NotificationsHideText, v => s.NotificationsHideText = v);
         Slider(identity, "Notification alerts", 2, 12, 0.5, () => s.NotificationSeconds, v => s.NotificationSeconds = v, v => $"{v:0.0} s");
-        Note(identity, "Alerts are held back while Do Not Disturb is on, like Windows does.");
+        Note(identity, "Otherwise they wait on the Notifications page until you look.");
 
         var calendar = Section("CALENDAR");
         Check(calendar, "Show the Calendar page", () => s.CalendarEnabled, v => s.CalendarEnabled = v);

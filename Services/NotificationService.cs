@@ -94,6 +94,7 @@ public sealed class NotificationService : IDisposable
             await SyncAsync();
             Mark("notifications: first sync");
             _loaded = true;
+            Changed?.Invoke(); // working now, even if there is nothing in the list
 #if DEBUG
             if (Environment.GetEnvironmentVariable("DISLAND_NOTIF_LOG") is { Length: > 0 } log)
                 File.AppendAllText(log, $"{DateTime.Now:HH:mm:ss} mode={Mode} items={_items.Count}\n");
@@ -246,6 +247,8 @@ public sealed class NotificationService : IDisposable
         using var self = System.Diagnostics.Process.GetCurrentProcess();
         File.AppendAllText(path, $"{(DateTime.Now - self.StartTime).TotalMilliseconds,6:0} ms wall  {self.TotalProcessorTime.TotalMilliseconds,6:0} ms CPU  {phase}\n");
     }
+
+    public bool Working => _listener is not null;
 
     /// <summary>For the status line in Settings.</summary>
     public string Mode => _listener is null ? "off" : _subscribed ? "live" : "checking every 2 s";

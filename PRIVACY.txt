@@ -27,6 +27,8 @@ Read to show it in the island, kept in memory, and not sent anywhere.
 - Audio level: the loudness of what is playing, to animate the music bars. No audio is recorded.
 - Screen behind the island: for the Liquid Glass effect, Windows draws (or D-Island copies, in memory) the small area of the screen behind the island to blur it. It is never saved or sent. Window positions and types are checked to know what is behind the island.
 - Devices and status: connected devices and their battery level, battery and charging state, Wi-Fi network name, VPN and internet status, Do Not Disturb, Energy Saver, volume and brightness. Volume and brightness change only when you change them.
+- Windows settings (PC Settings page): the current value of the settings it lists, such as dark mode, sound devices, power mode and mouse speed, read when you open the page. They change only when you change them there. This includes the names of nearby Wi-Fi networks, Bluetooth devices ready to pair (searched for only when you open those rows), your startup apps, printers and VPN connections. A Wi-Fi password you type is passed to Windows, which stores it; D-Island doesn't keep it.
+- Windows' notification pop-ups, only if you choose "Only in the island" (off by default): D-Island turns the pop-ups off for the apps in Windows' notification settings, and puts them back as they were when you turn the option off, quit or uninstall.
 - Files on the shelf: the locations of files you drag onto the island. D-Island doesn't copy or upload the files. Windows provides their icons and previews, which may involve Windows reading a file to draw its preview.
 - Apps: the list of apps in your Start menu, so you can choose quick-launch apps, and app icons.
 - Wallpaper Engine (if it's running): where it is installed, which wallpaper is selected, and that wallpaper's title, colors and preview image, to show them in the island and match its colors.
@@ -50,6 +52,7 @@ These services receive your IP address as part of any internet request, and hand
 - %AppData%\DIsland\settings.json.unreadable: a copy of your settings file, made only if D-Island couldn't read it.
 - %AppData%\DIsland\error.log: technical error details if something goes wrong (no personal content is written on purpose).
 - %LocalAppData%\DIsland\shelf.json: the file locations on your shelf.
+- %LocalAppData%\DIsland\banners.json: which apps' notification pop-ups D-Island turned off and what they were set to, only while "Only in the island" is on.
 - %LocalAppData%\DIsland\notes.json: your to-do list and notes.
 - %LocalAppData%\DIsland\MotionArt\: cached Apple Music artwork videos and the picture frames made from them, up to 200 MB; a list of the artists and albums (or songs) looked up, with the date, including those without animated artwork; and an anonymous access token from Apple's web player (only if switched on). Switching the feature off doesn't delete these files.
 - %LocalAppData%\DIsland\Fonts\: copies of font files you add in Settings, until you remove them there.

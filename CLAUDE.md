@@ -146,7 +146,10 @@ dotnet run -c Release              # everyday use
 | `Services/CopilotKey.cs` | The Copilot key opens the Apps page (keyboard hook on its own thread; see Decisions). |
 | `Services/Hotkey.cs` | `RegisterHotKey` wrapper (default Ctrl+Alt+I hides/shows the island). |
 | Other services | Volume (plus the static `MicMuted`), Brightness (WMI; static `Read` / `Set`), Battery, VolumeKeyHook, StartupManager (HKCU Run value `DIsland`). |
+| `MainWindow.PcSettings.cs`, `Services/PcSettings.cs`, `.More.cs`, `.Networks.cs` | The PC Settings page (rows, search) and the settings themselves: direct controls (`Direct`) and links to Windows' pages (`Pages`). |
+| `Services/WindowsBanners.cs` | "Only in the island": Windows' own notification pop-ups off, per app, and back (see Decisions). |
 | `Services/NotesService.cs` | To-do list and notes (`notes.json`); the pages and typing are in `MainWindow`. |
+| `EmojiText.cs` | Emojis in colour, in text and in text boxes (see Decisions). |
 | `WhatsNewWindow.cs` | Per-version change list (`WhatsNew.Releases`) and the window shown after an update. |
 | `Services/UpdateService.cs` | In-app updater: checks GitHub's latest release, downloads, verifies the SHA-256 and installs silently (see Decisions). |
 | `installer/`, `tools/build-installer.ps1` | Inno Setup installer, guide, wizard art generation, `.sha256` file. |
@@ -214,8 +217,7 @@ dotnet run -c Release              # everyday use
   or is glass in it (`SetTileActive`). Brightness shows only when WMI can read it; sets go through one worker that
   always applies the latest pending level (WMI calls take ~100 ms), and the brightness OSD stays quiet
   while dragging and for 1.5 s after a set. The Mic tile mutes the default communications microphone
-  (opened per click). Do Not Disturb is read-only (WNF), so its tile opens Windows' notification
-  settings; Snip, Wi-Fi and Bluetooth open their `ms-` URIs and collapse the island first (`LeaveFor`).
+  (opened per click). Snip opens its `ms-` URI and collapses the island first (`LeaveFor`). Wi-Fi, Bluetooth and Do Not Disturb switch on a click (`TogglePcSetting`) and open their Windows page on a right-click.
   The focus service now also runs when only the Controls page needs it.
 - **Stopwatch restart** (the arrow button): while running it restarts from zero and keeps running;
   paused, the button is a cross that resets. A click inside the expanded island remembers the pointer
@@ -453,6 +455,36 @@ dotnet run -c Release              # everyday use
   (`0x0D83063EA3BF1C75`). 0 means off and 1 is the user's Do Not Disturb. **2 is Windows' automatic
   quiet mode**, used while the Snipping Tool overlay is open after PrtSc and for full-screen apps.
   Only profile 1 is announced; notifications are held back for any profile.
+- **Setting Do Not Disturb** works through the undocumented COM object `IQuietHoursSettings` (`PcSettings.SetDoNotDisturb`):
+  profile `Microsoft.QuietHoursProfile.PriorityOnly` or `.Unrestricted`. The tile used to only open Windows' settings.
+- **Notifications only in the island** (`NotificationsOnlyInIsland`, off by default; `WindowsBanners`): sets `ShowBanner` = 0 under
+  HKCU `...\Notifications\Settings\<app>`. Checked on build 26300: the pop-up stops at once, and the notification still reaches the
+  notification center, where the listener reads it. The global `ToastEnabled` switch or an app's `Enabled` = 0 would stop it arriving at all.
+  - The old values go to `banners.json` **before** anything changes. Put back when the option goes off, on exit, and by
+    `DIsland.exe --restore-banners`, which the uninstaller runs (it kills the island first). After a crash the next start carries on.
+  - Active only while the listener works, else notifications would show nowhere. An app's very first notification can still pop up,
+    because its key doesn't exist before that.
+  - `NotificationsDuringDnd` keeps the island's alerts coming during the user's Do Not Disturb, not during Windows' automatic quiet times.
+- **PC Settings page:** Windows lets an ordinary app change only some settings; the rest open their `ms-settings:` page. Don't write
+  protected values (default apps, Defender, app permissions): Windows blocks it on purpose. Get and Set run on a worker; when Set throws, the
+  Windows page opens instead. Pitfalls:
+  - **Power mode:** `PowerSetActiveOverlayScheme` returns 0 but does nothing on build 26300, which has one mode for mains and one for
+    battery (`PowerSetUserConfigured{AC,DC}PowerMode`).
+  - **Night light** is an undocumented binary value; anything that doesn't match the known layout hides the row.
+  - **Resolution, refresh rate:** applied without saving (`ChangeDisplaySettingsEx` flags 0), and saved only by Keep. Otherwise the
+    island goes back after 15 s, and a restart does too.
+  - **Scale:** undocumented DisplayConfig requests -3 / -4, in steps from the recommended scale. **Accent:** uxtheme ordinals 120 / 122.
+  - **Keyboard layout:** saving it with `SPI_SETDEFAULTINPUTLANG` fails (error 203), so it lasts until sign-out.
+  - **Wi-Fi password:** goes only into Windows' network profile; a profile that doesn't connect is deleted again.
+  - **Lists that take seconds** (Wi-Fi scan 4 s, Bluetooth 30 s) use `PcChoice.Load`, only when the row opens.
+  - **Startup apps:** this user's only; the ones for everybody need administrator rights. **Text size** has no dependable way in.
+  - `More()` is a method because the order of static fields across a partial class's files isn't defined.
+  - **Checked** (build 26300, 125%, set and put back): resolution with its countdown, scale, time zone, Magnifier, an app volume, the
+    background. **Not yet:** joining Wi-Fi, pairing, hotspot, VPN, proxy, lock screen picture, keyboard layout from the page, refresh rate
+    (one rate here), and, as they need the real registry, accent color, color filter, pointer size, printer, startup apps, Game Mode.
+  - **Sound device:** `IPolicyConfig` (undocumented, used by the Sound control panel).
+- **Testing HKCU changes from the Claude desktop app:** its shells write to a private copy of the registry. Start the island and scripts
+  from the user's own terminal. In PowerShell, don't name a helper `Type`: the built-in alias runs instead.
 - **Mic and camera:** the registry's `CapabilityAccessManager\ConsentStore` usage times **stopped
   updating** on build 26200; they moved to an admin-only database. Use live sources instead:
   - **Mic:** Core Audio capture sessions on every endpoint, with session callbacks.
@@ -537,6 +569,11 @@ dotnet run -c Release              # everyday use
   stopwatch. Always make families with `FontLibrary.Get`. Add font copies files to a new folder per family (WPF
   remembers a folder's fonts, so adding a weight later moves the family to a fresh one); a folder still in use
   is marked `.removed` and deleted at the next start, never at once: WPF reads font tables late, and text drawn with a deleted font throws. Titles use `{DynamicResource Strong}` / `StrongWeight`.
+- **Emojis in colour** (`EmojiText`): WPF draws colour fonts as outlines, so Direct2D (in software, no driver) draws each emoji to a picture.
+  Show any text that comes from the user or another app with `block.SetText(…)` or `new TextBlock { … }.WithEmoji()`, not `.Text =`. A text box
+  can't hold pictures: `EmojiOverlay` cuts the outlines out of it and draws the pictures there. Flags stay letters: Windows' font has none.
+  Pitfalls: a TextBlock cut by `MaxHeight` still draws the pictures of its hidden lines (hence `ClipToBounds`), one cut by "…" piles them on the dots (`HidePastCut`), and the pointer can be over
+  a `Run`, which `VisualTreeHelper.GetParent` refuses (`ParentOf`).
 - **Gel flex** (`Flexed`, `StartFlex`, `StepFlex`; Liquid Glass, both styles): pressed, the island swells 2.5
   units and stretches up to 13 after the pointer (`tanh`, so it gives less and less), thins the other way,
   then springs back past its rest shape. Only the shape flexes, not the content. Off in Battery saver / Energy
@@ -659,6 +696,10 @@ What the installer contains and does:
   - Other always-on-top islands (e.g. Windhawk's) fight for z-order.
   - Spotify Canvas is unsupported.
   - Calls and airplane mode aren't implemented: airplane mode needs the `radios` capability.
+- **PC Settings and "only in the island", checked** (build 26300): 22 direct settings switched and put back (Wi-Fi and Bluetooth by setting
+  the same state, sound devices with one device each); search, options and a switch with real clicks; banners off for 54 apps and back with no
+  difference, also after a kill. Not yet: a second sound device, mobile data, the pointer-speed and scroll sliders by hand, a newly installed
+  app, Windows 10, a real uninstall.
 - **Lens mesh, checked** (build 26300, 125%, over a test pattern): collapsed, expanded, notch expanded,
   frames of the morph, Classic unchanged, ten live style switches through Settings (no leak or error), and
   the capture shader in a snapshot. Idle CPU 0–1% once settled

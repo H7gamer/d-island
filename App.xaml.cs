@@ -26,6 +26,12 @@ public partial class App : Application
 
     protected override void OnStartup(StartupEventArgs e)
     {
+        if (e.Args.Contains("--restore-banners", StringComparer.OrdinalIgnoreCase)) // the uninstaller
+        {
+            WindowsBanners.Restore();
+            Shutdown();
+            return;
+        }
         if (e.Args.Contains("--probe-gpu-blur", StringComparer.OrdinalIgnoreCase))
         {
             // Throwaway child process; see GpuBlurBackdrop.ProbeExitCode.
@@ -47,6 +53,7 @@ public partial class App : Application
 
         DispatcherUnhandledException += OnDispatcherUnhandledException;
         base.OnStartup(e);
+        EmojiText.Register();
 
         _settings = AppSettings.Load();
         Updates = new UpdateService(_settings);

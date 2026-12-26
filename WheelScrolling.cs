@@ -27,4 +27,17 @@ public static class WheelScrolling
             e.Handled = true;
         };
     }
+
+    /// <summary>The same for a text box, which scrolls its own text.</summary>
+    public static void Attach(TextBox box, double pixelsPerNotch = 48)
+    {
+        box.PreviewMouseWheel += (_, e) =>
+        {
+            var end = Math.Max(0, box.ExtentHeight - box.ViewportHeight);
+            var target = Math.Clamp(box.VerticalOffset - (double)e.Delta / Mouse.MouseWheelDeltaForOneLine * pixelsPerNotch, 0, end);
+            if (Math.Abs(target - box.VerticalOffset) < 0.01) return; // nothing to scroll, or at the end: let parents handle it
+            box.ScrollToVerticalOffset(target);
+            e.Handled = true;
+        };
+    }
 }

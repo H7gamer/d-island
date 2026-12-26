@@ -396,6 +396,12 @@ public sealed class AppSettings
 
     public double NotificationSeconds { get; set; } = 5;
 
+    /// <summary>Windows' own pop-ups are off while the island shows notifications (<see cref="WindowsBanners"/>).</summary>
+    public bool NotificationsOnlyInIsland { get; set; }
+
+    /// <summary>The island's alerts keep coming while the user's Do Not Disturb is on.</summary>
+    public bool NotificationsDuringDnd { get; set; }
+
     // ---- weather
     public bool WeatherEnabled { get; set; } = true;
 
@@ -417,6 +423,9 @@ public sealed class AppSettings
     public bool WeatherInIdlePill { get; set; } = true;
 
     // ---- expanded pages
+    /// <summary>The PC Settings page: Windows' own settings.</summary>
+    public bool PcSettingsEnabled { get; set; } = true;
+
     [JsonConverter(typeof(JsonStringEnumConverter))]
     public PageNavigation PageNavigation { get; set; } = PageNavigation.Tabs;
 

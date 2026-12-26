@@ -108,6 +108,8 @@ Filename: "{app}\DIsland.exe"; Flags: nowait; Check: WizardSilent
 Filename: "{app}\HowToUse.html"; Description: "Open the guide"; Flags: postinstall shellexec skipifsilent unchecked
 
 [UninstallRun]
+; Windows' own notification pop-ups, if "Only in the island" turned them off and the island was closed by force.
+Filename: "{app}\DIsland.exe"; Parameters: "--restore-banners"; Flags: runhidden; RunOnceId: "RestoreBanners"
 ; The identity package (if it was set up) and its signing key in the user's certificate store. The
 ; machine-wide trust entry needs admin rights and is left; without the key it can't sign anything.
 Filename: "powershell.exe"; Parameters: "-NoProfile -Command ""Get-AppxPackage -Name DIsland | Remove-AppxPackage; Get-ChildItem Cert:\CurrentUser\My | Where-Object Subject -eq 'CN=D-Island Dev' | Remove-Item"""; Flags: runhidden; RunOnceId: "RemoveIdentity"

@@ -37,6 +37,8 @@ dotnet run -c Release              # everyday use
   - **Island state:**
     - `DISLAND_EXPAND=1|<Page>` opens the island (on a page such as `Calendar`) and keeps it open.
       `DISLAND_NAV=Tabs|Dots` sets the page navigation for the run.
+    - `DISLAND_PAGES=<names>` leaves only Home and those pages. **Use it (e.g. `Home`) in every test that clicks or
+      scrolls:** a scroll that flipped to PC Settings once made a test switch Bluetooth off.
     - `DISLAND_ACTIVITIES=timer,stopwatch` starts activities (shows the second-activity bubble).
     - `DISLAND_DEVICE=<name>` (or `-<name>`) fakes a device connecting (or disconnecting).
     - `DISLAND_ICS=<url>` uses that iCal link for the run, in memory only.
@@ -47,6 +49,8 @@ dotnet run -c Release              # everyday use
       is a reminder with a meeting link, which opens example.com if clicked).
     - `DISLAND_MEDIA=<app id>|<art png>` fakes a track playing in that app (`Spotify.exe`, or an
       AppUserModelID such as `AppleInc.AppleMusicWin_nzyj5cx40ttqa!App`); real sessions are ignored.
+      Three more parts, `|<title>|<artist>|<seconds>`, set the track. A fake track never reaches real players.
+      `DISLAND_LYRICS=<lrc file>` opens the lyrics with that file (`find` looks the track up on LRCLIB).
       `DISLAND_SCRUB=<0–1>` holds the music card mid-scrub, to snapshot the time bubble.
       `DISLAND_PROGRESS=Line|Thick|Wave` sets the progress bar style for the run.
   - **Performance:**
@@ -77,7 +81,7 @@ dotnet run -c Release              # everyday use
     are further apart than 40 ms; allow about a minute.
   - **Video footage:** `DISLAND_RECORD=<folder>` with `DISLAND_RECORD_SCRIPT="name:action:ms;…"`
     (actions: expand, collapse, page=<Page>, alert=<kind>, split, merge, scrub=<0–1>, noscrub,
-    progress=<style>, size=<collapsed>,<expanded> (e.g. `0.75,1.5`, in memory only), idle) records the island as fast as it renders, saved per step as
+    progress=<style>, song=<title>,<seconds>, size=<collapsed>,<expanded> (e.g. `0.75,1.5`, in memory only), idle) records the island as fast as it renders, saved per step as
     `<name>\<ms>.png`. `DISLAND_SNAPSHOT_SCALE=<px per unit>` (e.g. 2.5) sharpens snapshots;
     `DISLAND_MEDIA=<app id>|<art>|<player name>|<accent>` names the fake player; `DISLAND_WIFI=<name>`
     replaces the Wi-Fi name on the Controls page.
@@ -120,6 +124,8 @@ dotnet run -c Release              # everyday use
 | `Interop/` | P/Invoke and Core Audio COM declarations, with vtable order matching the SDK headers. |
 | `Services/AppSettings.cs` | All settings, enums, `ResetToDefaults` and the migrations in `Load()`. |
 | `Services/MediaService.cs` | GSMTC: picks the playing session, splits Apple Music's "Artist — Album", timeline, seeking and accents. |
+| `MainWindow.Lyrics.cs`, `Services/LyricsService.cs` | Lyrics on the music card with click-to-seek; the lookup on LRCLIB, matching, LRC parsing and the cache (see Decisions). |
+| `Services/PlayerLyrics.cs`, `PlayerSignInWindow.cs` | Lyrics from Spotify, Apple Music and YouTube Music (opt-in, unofficial): their web players in a hidden WebView2 (see Decisions). |
 | `Services/MotionArtworkService.cs` | Apple Music motion artwork (opt-in, unofficial): lookup, token, HLS download, transcode and cache. |
 | `Services/MotionPlayer.cs` | Plays motion artwork from a file of JPEG frames, converted once from the MP4 (see Decisions). |
 | `Services/SafeFile.cs` | Saves a file whole or not at all (flushed to disk, then swapped in). Use it for anything of the user's: killed mid-save, plain `WriteAllText` emptied the settings in 25 of 73 tries, this in none. |
@@ -521,6 +527,47 @@ dotnet run -c Release              # everyday use
   - **Pitfall:** after its first frame the decoder switches to a padded layout (486×486 → 496×512), announced only by a
     `ReadSample` flag; with the old stride the picture comes out sheared.
   - **May break whenever Apple changes the web player.**
+- **Lyrics** (`Lyrics`, off by default; LRCLIB, free and without an account):
+  - **Asked only while the lyrics are on** (opened with the button, until closed with it), as it sends what's playing (from a browser, any video's title). 500 ms after a
+    song change, because players send the new length later than the name; a changed length counts as another song.
+  - **Lookup:** `/api/get` (exact; no album, which only makes it fail more), then `/api/search` with the first artist, then
+    "Artist - Song" split from a video's title. A version whose length differs by over 3 s is shown without times.
+  - **Word by word** (`LyricWord`, `PaintWords`): a word lights as it begins, in one step, as a sweep through it would redraw the
+    island every frame. The times come from the `lyricsfile` of records with `hasWordSync` (YAML, not documented by LRCLIB:
+    `lines` with `text`, `start_ms`, `end_ms` and `words` with the same; a word's `end_ms` is often missing). `/api/get` often
+    returns a record without words while `/api/search` has one with, so both are asked. A search returns 20 records at most, so for a song with many
+    copies the ones with words can be missing: then it searches by title alone too (found with a Hindi song: 0 of 20 with the artist, 6 of 20 without). Only the layout LRCLIB writes is
+    read, by hand; anything else falls back to the lines. Words must spell the line, and the length be within 2 s. No times are ever guessed.
+    Only the lit line is split into words: every line split took 19 MB more (104 against 85 MB, optimised build).
+  - **Cost:** a timer sleeps until the next line, so only a new line or word draws (13% of a core with words, 12% with lines, a line every 2 s). The list has no text shadow: scrolling would
+    blur it again every frame; the page is tinted darker instead.
+    Open with a new line every 2 s (real songs change less often): 8–14% of a core, against 1–3% with the lyrics
+    closed; the glide is capped at 30 fps (at 60, 14.5% where 30 took 8.4%). Memory +1–2 MB once settled.
+  - **Collapsed** (`LyricView`, the size of a notification): the current line in place of the music pill (`LyricLineShown`).
+    Always 58 high, so it doesn't change size with every line; the title before the first line and while looking. No timing or no
+    lyrics: the plain music pill. It costs no more than the music pill (3.4% against 3.6% of a core). With a timer or stopwatch in the pill, no line and no lookup.
+  - `MediaService.Seek` assumes the seek worked until the player reports, so the lit line and the bar don't jump back.
+  - **Held words glow** (`LyricLine.HeldUntil`: 1 to 8 s; `Glow`): until the word's own end if the source has one, else the next word's start. A last word without an end
+    gets none, as its length would be a guess. The word is blurred once into a picture behind the text, and only its opacity animates (30 fps; no animation in Battery
+    saver or without Windows' animations; none in High contrast). Cost with two held words in every 4 s line, on battery: 15.0% of a core against 11.7% without held words
+    (one run each). Seen in `DISLAND_RECORD` frames, open and collapsed. Apple times parts of words, so only the held part glows. Not yet: a real song, by eye.
+  - **From the player's service** (`LyricsSpotify`, `LyricsAppleMusic`, `LyricsYouTubeMusic`; `PlayerLyrics`): its own web player runs in a hidden WebView2
+    (parent `HWND_MESSAGE`) and makes the requests, so no token or cookie value passes through our code. Keep it so. Never cache these lyrics on disk: they're
+    licensed to the service. `FindLyricsAsync` has the order: Spotify or Apple, LRCLIB, then YouTube Music, as anything with times wins.
+    - **Spotify:** `/lyrics` follows the account's playback; we read its `color-lyrics/v2/track/` answers and match the title shown
+      (`context-item-info-title` / `-link`). After a song change the latest answer can still be the last song's, hence `_titleOf`.
+    - **Apple:** the page's `MusicKit` searches, then `syllable-lyrics` (TTML, word times) or `lyrics`. Scripts run through CDP's `Runtime.evaluate`, as
+      `ExecuteScriptAsync` doesn't wait for promises. `music.apple.com/login` never finishes loading in WebView2, so the window presses Sign In on the home page (up to 20 s).
+    - **Pitfall:** `ProcessFailed` also reports helper processes. On Spotify's page the "Media Foundation Service" one crashes (0xC0000142), which is harmless; closing
+      the page on it ended every Spotify lookup. Only the browser's or the page's own process counts.
+    - **YouTube Music:** `youtubei/v1` search, next, browse as the page's own web client, signed out. It returned no times for 3 songs of 3; reportedly
+      only the phone app's client gets them, and we don't pose as it.
+    - **Checked** (build 26300): parsing and the Spotify and Apple flows on mocked pages with made-up lyrics; both real sites signed out (6-10 s, then LRCLIB), the sign-in
+      pages, signing out; YouTube Music live (first search about 7 s, then 1-2 s). **Not yet:** anything signed in, so Spotify's and Apple's real answers, the title's element and
+      the cookie names (`sp_dc`, `media-user-token`) are unconfirmed; the options and the whole lookup on screen; the browser's memory; YouTube's cookie page (gives up).
+  - **For the planned music mode** (lyrics cut like a fan edit): `LyricsService` has no UI in it. Its
+    `LyricLine.Words` has the time of each word, for songs that have them.
+  - Never put real lyrics in tests, docs or screenshots: use made-up lines.
 - **License:** from 1.1.0, the custom, source-available D-Island License 1.0 (not OSI-approved).
   - **Terms:** visible credit ("Based on D-Island by h7 (ibuildrigs) - https://github.com/H7gamer/d-island"),
     no malware or monitoring without consent, and modified versions need a different name and icon.
@@ -764,6 +811,12 @@ What the installer contains and does:
   text-heavy pages). 6. Progress-bar styles. 7. Settings rebuild: category pages, search, a live
   island preview pinned at the top, theme presets, accent swatches. 8. A gooey merge when the
   second-activity bubble splits off.
+- **Lyrics, checked** (build 26300, 125%): the parser and matching with made-up data; 9 real lookups (timed, instrumental,
+  none, another length, a video's title); real clicks with a made-up song (scroll, seek, follow again, close), scrubbing,
+  the notes; words lighting in the list and collapsed (made-up song); word times read for 10 of 15 real songs; collapsed: the pointer leaving, long lines, a song change, a device alert in between. A click on a line did move a paused video in Chrome. Not yet: a whole real song by eye, Spotify and Apple Music
+  (how exact their positions are), a failed connection, High contrast, right-to-left text.
+- **Memory** with the page hooks compiled in is now 83–85 MB open with music, over the 80 MB goal, also without lyrics: not
+  yet looked into (since 1.5.0 came PC Settings and emojis in colour).
 - **Low memory mode, checked** (build 26300, 125%, Intel UHD): looks compared in snapshots with it on and off, Settings
   behind the island, short stress runs. Not yet: other GPUs, Size above 100% (more pixels for the CPU to
   draw), switching the option while running, motion artwork downloaded by the app itself, by eye.

@@ -100,11 +100,17 @@ public sealed class MediaService : IDisposable
 
     public async void Seek(TimeSpan position)
     {
+        // Players report the new position a moment later: until then, assume it worked.
+        if (Current is { } media)
+        {
+            Current = media with { Position = position, PositionUpdatedAt = DateTimeOffset.Now };
+            TimelineChanged?.Invoke();
+        }
         if (_session is not { } s) return;
         try
         {
             var start = s.GetTimelineProperties()?.StartTime ?? TimeSpan.Zero;
-            await s.TryChangePlaybackPositionAsync((start + position).Ticks);
+            if (!await s.TryChangePlaybackPositionAsync((start + position).Ticks)) _ = RefreshAsync();
         }
         catch (Exception) { }
     }
@@ -151,6 +157,9 @@ public sealed class MediaService : IDisposable
     private void SelectSession()
     {
         if (_manager is null) return;
+#if DEBUG
+        if (_debugFake) return; // else a test's buttons and seeking would reach the user's real player
+#endif
 
         Session? next = null;
         try { next = PickSession(); }
@@ -243,6 +252,8 @@ public sealed class MediaService : IDisposable
     public void DebugFake(MediaInfo info)
     {
         _debugFake = true;
+        UnsubscribeSelected();
+        _session = null;
         Current = info;
         Changed?.Invoke();
     }

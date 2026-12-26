@@ -256,6 +256,56 @@ playing wins. The music card on Home shows:
 Artwork comes from the session thumbnail. It is shown as a banner behind the expanded media view and
 animates when the app supplies an animated GIF.
 
+### Lyrics
+
+Switch on Settings > Music & Activities > "Lyrics", then click the lyrics button on the music card.
+
+- **They follow the song:** the line being sung is lit and stays in the middle, word by word when the song has times for
+  its words (10 of 15 popular songs tried did).
+- **Held words glow:** when words have times, one that is held for a second or more glows until it ends.
+- **Click a line** and the song plays from there (if the player allows seeking).
+- **Move the pointer away** and the island shrinks to a pill with the current line, until you close the lyrics with the
+  same button.
+- **Scroll** to read ahead; after 4 seconds the list goes back to the song.
+- **Drag the progress bar** and the lyrics show the line you would land on.
+
+By default the lyrics come from [LRCLIB](https://lrclib.net), a free collection made by its users, so not every song has
+them. Versions of another length (a music video with an intro, say) show the words without timing. This is off by
+default because the title, artist and length of what's playing are sent to LRCLIB while the lyrics are on.
+LRCLIB's results are kept in `%LocalAppData%\DIsland\Lyrics`.
+
+#### Lyrics from Spotify, Apple Music and YouTube Music (unofficial)
+
+D-Island can also use the player's own service. Each has its own option under the Lyrics setting, off by default.
+
+> **Before you switch one on:** none of these companies offers its lyrics to other apps. This is probably against their
+> terms, so Spotify or Apple could limit the account you sign in with, and it can stop working whenever they change
+> their web players.
+
+| Service | Used when this is playing | Sign-in | Follows the song |
+|---|---|---|---|
+| Spotify | the Spotify app, or a browser | yes | usually, line by line |
+| Apple Music | the Apple Music app | yes | yes, word by word when Apple has the times |
+| YouTube Music | a browser or a YouTube Music app | no | no, its web page gives only the words |
+
+1. **Signing in** (Spotify, Apple Music) happens on the company's own page, in a window that shows the page's address. The
+   sign-in stays in a separate browser profile on your PC. D-Island never sees your password; it only checks that the
+   sign-in cookie exists.
+2. **When a song plays with the lyrics on,** D-Island opens the service's web player in a hidden, muted browser (Microsoft
+   Edge WebView2, part of Windows 11) and takes only the lyrics from it:
+   - **Spotify:** its lyrics page follows what your account is playing. D-Island uses the lyrics if the title matches.
+   - **Apple Music:** the page searches for the title and artist. D-Island takes the version within 3 seconds of your
+     song's length.
+   - **YouTube Music:** the page searches for the title and artist, and both must match.
+3. **The order:** Spotify or Apple Music first, then LRCLIB if they have nothing, have no times or take longer than about 12
+   seconds. YouTube Music is asked last, only if nothing with times was found and the others had no words either, or
+   only LRCLIB had them.
+
+These lyrics are kept in memory only, never saved. The hidden browser uses memory of its own while it's open, and closes a
+minute after the last search. With Spotify switched on, a browser playing something else adds a few seconds before
+LRCLIB is asked. A service may need a paid subscription to show lyrics. Switching an option off clears its browser
+profile, which also signs you out.
+
 ### Animated album art (Apple Music motion artwork)
 
 This is opt-in, under Settings → Media → "Animated album art from Apple Music", and off by default.
@@ -364,6 +414,8 @@ applies at once.
 | Media | Progress bar: Line, Thick or Wave | Line |
 | | Album art banner | on |
 | | Animated album art from Apple Music | off (unofficial; see above) |
+| | Lyrics | off (see above) |
+| | Look in Spotify first / in Apple Music first / on YouTube Music too | off (unofficial; see above) |
 | Wallpaper Engine | Wallpaper controls / mute while music plays | on / off |
 | Expanded island | Navigation: tabs or page dots | Tabs |
 | | Controls page | on |
@@ -515,6 +567,8 @@ To build the installer: `.\tools\build-installer.ps1` (needs Inno Setup 6:
 - `GpuBlurBackdrop.cs`: the GPU Liquid Glass engine (DWM thumbnail visuals, DirectComposition blur and clip).
 - `Services/ScreenCapture.cs`: the screen-capture fallback engine.
 - `Services/WindowEventWatcher.cs`: debounced WinEvent hooks for top-level window changes.
+- `Services/LyricsService.cs`: lyrics lookup on LRCLIB, matching, the LRC format and the cache.
+- `Services/PlayerLyrics.cs`, `PlayerSignInWindow.cs`: lyrics from Spotify, Apple Music and YouTube Music through their web players, and the sign-in.
 - `Services/MotionArtworkService.cs`: Apple Music motion artwork lookup, download, conversion and cache.
 - `Services/BackgroundDetector.cs`: detects whether an app window or only the desktop is behind the island.
 - `StateController.cs`: priority logic for transient and persistent states.

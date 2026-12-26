@@ -280,6 +280,16 @@ public sealed class AppSettings
     /// </summary>
     public bool MotionArtwork { get; set; }
 
+    /// <summary>A lyrics button on the music card. Opt-in: the song's name and length go to LRCLIB (<see cref="LyricsService"/>).</summary>
+    public bool Lyrics { get; set; }
+
+    /// <summary>Signed in to Spotify / Apple Music for lyrics: their own come before LRCLIB's (<see cref="PlayerLyrics"/>). Unofficial.</summary>
+    public bool LyricsSpotify { get; set; }
+    public bool LyricsAppleMusic { get; set; }
+
+    /// <summary>Look on YouTube Music (no sign-in) for songs LRCLIB has no timed lyrics for. Unofficial.</summary>
+    public bool LyricsYouTubeMusic { get; set; }
+
     /// <summary>Show pause / mute / next wallpaper controls when Wallpaper Engine is running.</summary>
     public bool WallpaperEngineControls { get; set; } = true;
 

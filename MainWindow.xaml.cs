@@ -139,7 +139,7 @@ public partial class MainWindow : Window
 
         _views = new FrameworkElement[]
         {
-            ClockView, MediaView, TimerView, StopwatchView, OsdView, BatteryView, TimerDoneView, InfoView, NotificationView,
+            ClockView, MediaView, LyricView, TimerView, StopwatchView, OsdView, BatteryView, TimerDoneView, InfoView, NotificationView,
             ExpandedView,
         };
         foreach (var view in _views)
@@ -163,10 +163,15 @@ public partial class MainWindow : Window
         _media.Changed += OnMediaChanged;
         _media.TimelineChanged += () =>
         {
-            if (!_state.IsExpanded) return;
+            if (!_state.IsExpanded)
+            {
+                SyncLyrics();
+                return;
+            }
             var showProgress = _media.Current is { Duration.Ticks: > 0 };
             if (showProgress != (ProgressRow.Visibility == Visibility.Visible)) Render(); // row appears/disappears
             else UpdateProgress();
+            SyncLyrics();
         };
         _volume.Changed += ShowVolume;
         _brightness.Changed += level =>
@@ -245,6 +250,7 @@ public partial class MainWindow : Window
         WheelScrolling.Attach(NoteBox, pixelsPerNotch: 36);
         WheelScrolling.Attach(NotificationsScroller, pixelsPerNotch: 36);
         WheelScrolling.Attach(CalendarScroller, pixelsPerNotch: 36);
+        InitLyrics();
         InitShelf();
         InitNotes();
         InitControlsPage();
@@ -650,13 +656,17 @@ public partial class MainWindow : Window
             var art = parts.Length > 1 && System.IO.File.Exists(parts[1])
                 ? await Artwork.DecodeAsync(await System.IO.File.ReadAllBytesAsync(parts[1]), maxSize: 480)
                 : null;
-            // A third part names the player ("Media Player"); a fourth sets its accent ("#0A84FF").
+            // A third part names the player ("Media Player"); a fourth sets its accent ("#0A84FF"); a fifth to
+            // seventh are the title, artist and length in seconds.
             var appName = parts.Length > 2 && parts[2].Length > 0 ? parts[2]
                 : parts[0].Contains("Spotify", StringComparison.OrdinalIgnoreCase) ? "Spotify" : "Apple Music";
             var accent = parts.Length > 3 && ColorConverter.ConvertFromString(parts[3]) is Color given ? given
                 : appName == "Spotify" ? Color.FromRgb(0x1D, 0xB9, 0x54) : Color.FromRgb(0xFA, 0x2D, 0x48);
-            _media.DebugFake(new MediaInfo(parts[0], appName, accent, "Midnight Drive", "The Night Owls", "Neon Roads",
-                art, true, true, true, true, TimeSpan.FromSeconds(83), TimeSpan.FromSeconds(214), DateTimeOffset.Now));
+            if (Environment.GetEnvironmentVariable("DISLAND_LYRICS") is { Length: > 0 })
+                (_settings.Lyrics, _lyricsOpen) = (true, true); // in memory only
+            _media.DebugFake(new MediaInfo(parts[0], appName, accent, parts.Length > 6 ? parts[4] : "Midnight Drive",
+                parts.Length > 6 ? parts[5] : "The Night Owls", "Neon Roads", art, true, true, true, true, TimeSpan.FromSeconds(83),
+                TimeSpan.FromSeconds(parts.Length > 6 ? double.Parse(parts[6], CultureInfo.InvariantCulture) : 214), DateTimeOffset.Now));
         }
         if (Environment.GetEnvironmentVariable("DISLAND_EXPAND") is { Length: > 0 } expand)
         {
@@ -944,7 +954,7 @@ public partial class MainWindow : Window
     /// "name:action:ms" steps separated by ';', and records the island as fast as it can render
     /// during each step (frames kept in memory, then saved as &lt;folder&gt;\&lt;name&gt;\&lt;ms&gt;.png, named by
     /// the time since the step began). Actions: expand, collapse, page=&lt;Page&gt;, alert=&lt;kind&gt;, split,
-    /// merge, scrub=&lt;0–1&gt;, noscrub, progress=&lt;style&gt;, size=&lt;collapsed&gt;,&lt;expanded&gt; (e.g. 0.75,1.5),
+    /// merge, scrub=&lt;0–1&gt;, noscrub, progress=&lt;style&gt;, song=&lt;title&gt;,&lt;seconds&gt;, size=&lt;collapsed&gt;,&lt;expanded&gt; (e.g. 0.75,1.5),
     /// idle. Nothing is saved to settings.
     /// </summary>
     private async Task RecordScriptAsync(string folder, string script)
@@ -970,7 +980,7 @@ public partial class MainWindow : Window
                     UpdateScrub(double.Parse(argument, CultureInfo.InvariantCulture));
                     UpdateProgressHover();
                     break;
-                case "noscrub": _scrubbing = false; UpdateProgressHover(); UpdateProgress(); break;
+                case "noscrub": _scrubbing = false; UpdateProgressHover(); UpdateProgress(); SyncLyrics(); break;
                 case "size":
                     var sizes = argument.Split(',');
                     _settings.IslandScale = double.Parse(sizes[0], CultureInfo.InvariantCulture);
@@ -981,6 +991,11 @@ public partial class MainWindow : Window
                     _settings.ProgressStyle = style;
                     UpdateProgressHover();
                     UpdateProgress();
+                    break;
+                case "song": // another made-up song, <title>,<seconds>
+                    var song = argument.Split(',');
+                    _media.DebugFake(_media.Current! with { Title = song[0], Position = TimeSpan.Zero, PositionUpdatedAt = DateTimeOffset.Now,
+                        Duration = TimeSpan.FromSeconds(int.Parse(song[1], CultureInfo.InvariantCulture)) });
                     break;
             }
             var frames = new List<(long Ms, BitmapSource Frame)>();
@@ -1043,6 +1058,7 @@ public partial class MainWindow : Window
         _motionCancel?.Cancel();
         _motionPlayer?.Dispose();
         _motionArt.Dispose();
+        DisposeLyrics();
     }
 
     private void OnDisplaySettingsChanged(object? sender, EventArgs e) =>
@@ -1073,6 +1089,7 @@ public partial class MainWindow : Window
         }
         else
         {
+            UpdateLyrics();
             view = ViewFor(_state.CurrentView);
             width = view.Width;
             height = view.Height;
@@ -1085,7 +1102,7 @@ public partial class MainWindow : Window
 
     private FrameworkElement ViewFor(IslandView view) => view switch
     {
-        IslandView.Media => MediaView,
+        IslandView.Media => LyricLineShown ? LyricView : MediaView,
         IslandView.Timer => TimerView,
         IslandView.Stopwatch => StopwatchView,
         IslandView.Volume or IslandView.Brightness => OsdView,
@@ -1113,11 +1130,13 @@ public partial class MainWindow : Window
         ShowMotionBanner();
         ClockSection.Visibility = media is null ? Visibility.Visible : Visibility.Collapsed;
         ProgressRow.Visibility = media is { Duration.Ticks: > 0 } ? Visibility.Visible : Visibility.Collapsed;
-        TimerPresets.Visibility = _timer.IsActive ? Visibility.Collapsed : Visibility.Visible;
+        UpdateLyricsSection();
+        TimerPresets.Visibility = _timer.IsActive || LyricsShown ? Visibility.Collapsed : Visibility.Visible;
         TimerActivePanel.Visibility = _timer.IsActive ? Visibility.Visible : Visibility.Collapsed;
         StopwatchPanel.Visibility = _stopwatch.IsActive ? Visibility.Visible : Visibility.Collapsed;
         StopwatchStartButton.Visibility = _stopwatch.IsActive ? Visibility.Collapsed : Visibility.Visible;
         if (_stopwatch.IsActive) StopwatchTextLarge.Text = StopwatchService.Format(_stopwatch.Elapsed, tenths: true);
+        HomeDivider.Visibility = LyricsShown && !_timer.IsActive && !_stopwatch.IsActive ? Visibility.Collapsed : Visibility.Visible;
         UpdateProgress();
         if (media is not null && !_volumeDragging) UpdateInlineVolume(_volume.Level, _volume.Muted);
         if (_page == ExpandedPage.Controls) UpdateControlsPage();
@@ -1166,6 +1185,11 @@ public partial class MainWindow : Window
         if (_settings.WeatherEnabled) pages.Add(ExpandedPage.Weather);
         pages.Add(ExpandedPage.Apps);
         if (_settings.WallpaperEngineControls && _wallpaper.IsRunning) pages.Add(ExpandedPage.Wallpaper);
+#if DEBUG
+        // Debug aid: only these pages, so that a test's clicks can't land on a real switch.
+        if (Environment.GetEnvironmentVariable("DISLAND_PAGES") is { Length: > 0 } only)
+            pages.RemoveAll(p => p != ExpandedPage.Home && !only.Split(',').Contains(p.ToString(), StringComparer.OrdinalIgnoreCase));
+#endif
         return pages;
     }
 
@@ -2579,6 +2603,7 @@ public partial class MainWindow : Window
         !_settings.AdaptiveTint || !_state.IsExpanded || _highContrast ? 0 : _page switch
         {
             ExpandedPage.Notes or ExpandedPage.Todo or ExpandedPage.Notifications or ExpandedPage.Calendar or ExpandedPage.PcSettings => 0.5,
+            ExpandedPage.Home when LyricsShown => 0.5,
             ExpandedPage.Shelf or ExpandedPage.Apps or ExpandedPage.Wallpaper => 0.2,
             _ => 0,
         };
@@ -2648,7 +2673,7 @@ public partial class MainWindow : Window
             : _currentView == MediaView ? MediaView.Children.Cast<UIElement>()
             : _currentView != ExpandedView ? new UIElement[] { _currentView }
             : _page != ExpandedPage.Home ? new UIElement[] { ExpandedContent }
-            : MediaSection.Children.Cast<UIElement>().SelectMany(c => c is Grid { Name: "" } g ? g.Children.Cast<UIElement>() : new[] { c }).Concat(HomePage.Children.Cast<UIElement>().Where(c => c != MediaSection))
+            : MediaSection.Children.Cast<UIElement>().SelectMany(c => c is Grid { Name: "" } g ? g.Children.Cast<UIElement>() : new[] { c }).Concat(HomePage.Children.Cast<UIElement>().Where(c => c != MediaSection && c != LyricsPanel)) // scrolling lyrics would blur a shadow every frame
                 .Append(PageNav);
         var wanted = targets.ToList();
         foreach (var old in _shadowed.Except(wanted)) old.Effect = null;
@@ -2942,7 +2967,7 @@ public partial class MainWindow : Window
         // Like tapping on iPhone: a click on the collapsed music activity (or its bubble) opens the
         // music app instead of expanding; hovering still expands.
         if (!_state.IsExpanded && _settings.ClickOpensMediaApp && _state.Transient is null
-            && ((_currentView == MediaView && e.OriginalSource is DependencyObject source && !IsInside(source, ActivityBubble))
+            && (((_currentView == MediaView || _currentView == LyricView) && e.OriginalSource is DependencyObject source && !IsInside(source, ActivityBubble))
                 || (_state.SecondaryView == IslandView.Media && e.OriginalSource is DependencyObject b && IsInside(b, ActivityBubble))))
         {
             _hoverSuppressed = true;
@@ -2998,6 +3023,7 @@ public partial class MainWindow : Window
         {
             _leavePoll.Stop();
             _progressTimer.Stop();
+            PauseLyrics();
         }
         var changed = _state.IsExpanded != expanded;
         // Opening while (or just after) an alert is shown goes to that alert's page.
@@ -5104,6 +5130,7 @@ public partial class MainWindow : Window
                 _shownArt = media.Art;
                 SetArt(MediaArtSmall, MediaArtSmallFallback, media.Art);
                 SetArt(MediaArtLarge, MediaArtLargeFallback, media.Art);
+                SetArt(LyricArt, LyricArtFallback, media.Art);
                 ArtBanner.Background = media.Art?.CreateBrush();
             }
             PlayPauseGlyph.Text = media.IsPlaying ? "" : "";
@@ -5118,7 +5145,7 @@ public partial class MainWindow : Window
         ApplyTheme();
         UpdateEqualizer();
         UpdateWallpaperMute();
-        if (_state.IsExpanded) Render();
+        if (_state.IsExpanded || LyricsShown) Render();
     }
 
     /// <summary>
@@ -5221,6 +5248,7 @@ public partial class MainWindow : Window
         ProgressHit.ReleaseMouseCapture();
         if (_media.Current is { CanSeek: true, Duration.Ticks: > 0 } media) _media.Seek(media.Duration * _scrubFraction);
         UpdateProgressHover();
+        SyncLyrics();
     }
 
     /// <summary>Capture lost without a release (Esc, window change): drop the scrub, don't seek.</summary>
@@ -5230,6 +5258,7 @@ public partial class MainWindow : Window
         _scrubbing = false;
         UpdateProgressHover();
         UpdateProgress();
+        SyncLyrics();
     }
 
     private void UpdateScrub(double fraction)
@@ -5240,6 +5269,7 @@ public partial class MainWindow : Window
         var x = fraction * ProgressHit.ActualWidth;
         Canvas.SetLeft(ScrubKnob, x - ScrubKnob.Width / 2);
         ScrubTime.Text = FormatMediaTime(media.Duration * fraction);
+        SyncLyrics();
         ScrubBubble.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
         var half = ScrubBubble.DesiredSize.Width / 2;
         // Keep the bubble over the bar's ends: it may hang past them by the time labels' width at most.

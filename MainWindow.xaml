@@ -257,6 +257,27 @@
                 </StackPanel>
             </Grid>
 
+            <!-- The line being sung, while the lyrics are on (UpdateLyricLine). -->
+            <Grid x:Name="LyricView" Style="{StaticResource IslandView}" Width="370" Height="58">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Border x:Name="LyricArt" Width="34" Height="34" Margin="13,0,0,0" CornerRadius="8"
+                        Background="{StaticResource ArtPlaceholder}">
+                    <TextBlock x:Name="LyricArtFallback" Style="{StaticResource Glyph}" Text="&#xE8D6;"
+                               FontSize="15" Foreground="{StaticResource Secondary}" />
+                </Border>
+                <Canvas x:Name="LyricLineGlow" Grid.ColumnSpan="2" IsHitTestVisible="False" />
+                <TextBlock x:Name="LyricLineText" Grid.Column="1" Margin="12,0,18,0" VerticalAlignment="Center" FontSize="14"
+                           FontWeight="{DynamicResource Strong}" TextWrapping="Wrap" TextTrimming="CharacterEllipsis"
+                           LineHeight="19" LineStackingStrategy="BlockLineHeight" MaxHeight="38">
+                    <TextBlock.RenderTransform>
+                        <TranslateTransform />
+                    </TextBlock.RenderTransform>
+                </TextBlock>
+            </Grid>
+
             <!-- Timer (compact) -->
             <Grid x:Name="TimerView" Style="{StaticResource IslandView}" Width="210" Height="36">
                 <Grid Margin="16,0">
@@ -528,6 +549,14 @@
                                 </Border>
                             </Grid>
                         </StackPanel>
+                        <Button x:Name="LyricsButton" Style="{StaticResource IconButton}" Width="32" Height="32"
+                                HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,28,0"
+                                Click="OnLyricsClick">
+                            <!-- Lines of text beside a note; the icon font has nothing for lyrics. -->
+                            <Path x:Name="LyricsGlyph" Width="16" Height="15" Stroke="{StaticResource Secondary}" StrokeThickness="1.3"
+                                  StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                                  Data="M1,2.5 H8 M1,6.5 H7 M1,10.5 H5 M12,11.7 V2 C12.3,3.9 15,4 15,6.4 M12,11.7 A1.9,1.9 0 1 1 8.2,11.7 A1.9,1.9 0 1 1 12,11.7" />
+                        </Button>
                         <Button x:Name="OpenMediaAppButton" Style="{StaticResource IconButton}" Width="32" Height="32"
                                 HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,-6,0"
                                 Click="OnOpenMediaAppClick">
@@ -551,12 +580,33 @@
                         </Grid>
                     </Grid>
 
+                    <!-- Lyrics, opened with the button above; in place of the timer row (MainWindow.Lyrics.cs). -->
+                    <Grid x:Name="LyricsPanel" Height="200" Margin="0,10,0,0" Background="Transparent"
+                          Visibility="Collapsed" MouseLeftButtonUp="OnLyricsPanelMouseUp">
+                        <ScrollViewer x:Name="LyricsScroller" Style="{StaticResource SlimScroll}" VerticalScrollBarVisibility="Hidden">
+                            <ScrollViewer.OpacityMask>
+                                <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                    <GradientStop Color="#00000000" Offset="0" />
+                                    <GradientStop Color="#FF000000" Offset="0.18" />
+                                    <GradientStop Color="#FF000000" Offset="0.82" />
+                                    <GradientStop Color="#00000000" Offset="1" />
+                                </LinearGradientBrush>
+                            </ScrollViewer.OpacityMask>
+                            <Grid>
+                                <Canvas x:Name="LyricsGlow" IsHitTestVisible="False" />
+                                <StackPanel x:Name="LyricsLines" />
+                            </Grid>
+                        </ScrollViewer>
+                        <TextBlock x:Name="LyricsNote" FontSize="13" HorizontalAlignment="Center"
+                                   VerticalAlignment="Center" Foreground="{StaticResource Secondary}" />
+                    </Grid>
+
                     <StackPanel x:Name="ClockSection">
                         <TextBlock x:Name="BigTime" FontFamily="{DynamicResource ClockFont}" FontSize="36" FontWeight="Light" />
                         <TextBlock x:Name="DateText" FontSize="13" Foreground="{StaticResource Secondary}" />
                     </StackPanel>
 
-                    <Border Height="1" Background="#22FFFFFF" Margin="0,14,0,12" />
+                    <Border x:Name="HomeDivider" Height="1" Background="#22FFFFFF" Margin="0,14,0,12" />
 
                     <Grid x:Name="TimerPresets">
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Center">

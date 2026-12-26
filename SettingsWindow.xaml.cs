@@ -222,6 +222,25 @@ public partial class SettingsWindow : Window
             "open-source downloaders, so it may stop working if Apple changes it. Each album is fetched once and " +
             "cached (up to 200 MB).");
 
+        Check(media, "Lyrics", () => s.Lyrics, v => s.Lyrics = v);
+        Note(media,
+            "Adds a lyrics button to the music card. The lines (or words, for many songs) follow the song, and clicking a line plays the song from " +
+            "there; when the island closes, it shows the current line. While the lyrics are on, each song's title, artist and length are sent to lrclib.net, a free " +
+            "lyrics collection made by its users (in a browser, that's the title of any video that's playing). Not " +
+            "every song has lyrics or timing.");
+        PlayerLyricsCheck(media, LyricsPlayer.Spotify, () => s.LyricsSpotify, v => s.LyricsSpotify = v);
+        PlayerLyricsCheck(media, LyricsPlayer.AppleMusic, () => s.LyricsAppleMusic, v => s.LyricsAppleMusic = v);
+        Note(media,
+            "While Lyrics is on, looks in the player's own service first and on LRCLIB only if it has none. You sign in on Spotify's or Apple's own page; " +
+            "D-Island never sees your password. Neither company offers this to other apps: it's unofficial, probably against their terms (they could " +
+            "limit your account), and may stop working. Apple Music needs a paid subscription for lyrics; Spotify may limit them on a free account. A hidden browser runs during a search and " +
+            "closes a minute later. Switching it off signs you out.");
+        PlayerLyricsCheck(media, LyricsPlayer.YouTubeMusic, () => s.LyricsYouTubeMusic, v => s.LyricsYouTubeMusic = v);
+        Note(media,
+            "For songs LRCLIB has no timed lyrics for, when a browser or a YouTube Music app is playing. YouTube Music gives other apps no times, so " +
+            "these lines don't follow the song. No sign-in; the title and artist (in a browser, of any video) are sent to YouTube Music through " +
+            "the same kind of hidden browser. Also unofficial.");
+
         var activities = Section("ACTIVITIES");
         Check(activities, "Show a second activity as a bubble beside the island (e.g. music while a timer runs)",
             () => s.ShowSecondActivity, v => s.ShowSecondActivity = v);
@@ -1717,6 +1736,40 @@ public partial class SettingsWindow : Window
             TextWrapping = TextWrapping.Wrap,
             Margin = new Thickness(0, 2, 0, 4),
         });
+
+    /// <summary>On after signing in to the service, off signs out.</summary>
+    private void PlayerLyricsCheck(Panel panel, LyricsPlayer player, Func<bool> get, Action<bool> set)
+    {
+        var name = PlayerLyrics.Name(player);
+        var box = new CheckBox { IsChecked = get(), Content = new TextBlock { Text = player == LyricsPlayer.YouTubeMusic ? $"Look on {name} too" : $"Look in {name} first (sign in)", TextWrapping = TextWrapping.Wrap } };
+        box.Click += async (_, _) =>
+        {
+            if (box.IsChecked == true && player == LyricsPlayer.YouTubeMusic)
+            {
+                Update(() => set(true));
+                return;
+            }
+            if (box.IsChecked == true)
+            {
+                var window = new PlayerSignInWindow(player) { Owner = this };
+                window.ShowDialog();
+                box.IsChecked = window.SignedIn;
+                if (window.SignedIn) Update(() => set(true));
+                return;
+            }
+            Update(() => set(false));
+            box.IsEnabled = false;
+            try { await PlayerLyrics.SignOutAsync(player); }
+            catch (Exception ex)
+            {
+                App.LogError(ex);
+                MessageBox.Show(this, $"D-Island no longer uses {name}, but couldn't sign out. To remove the sign-in, quit D-Island and delete this folder:\n\n" +
+                                      PlayerLyrics.ProfileFolder(player), "D-Island");
+            }
+            box.IsEnabled = true;
+        };
+        panel.Children.Add(box);
+    }
 
     private void Check(Panel panel, string label, Func<bool> get, Action<bool> set)
     {

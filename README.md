@@ -282,11 +282,18 @@ words play over the whole screen like a fan edit, while the music keeps playing 
 - **Made for each song, on your PC:** D-Island cuts the shots from the times of the words and takes the colors from the
   album art. Repeated lines come back with the same shots, and held words stretch or glow.
 - **Pictures of what the song sings about:** rain brings a street in the rain, the sea a sunset and a boat, love two people under
-  the moon. There are 94 real photos (public domain) of 32 kinds of scene. Many are split into layers that move apart: words rise from behind mountains
+  the moon. There are 123 real photos (public domain) of 32 kinds of scene. Many are split into layers that move apart: words rise from behind mountains
   and people, and out-of-focus leaves pass in front. D-Island knows the words for about 80 things in
   over 300 languages, and Hindi and Tamil in Latin letters too. It reads the lyrics on your PC and sends them nowhere. Single words
   are all it knows, so a figure of speech can bring up a real picture.
-- **Styles:** Cinematic (hand-lettered words in the scenes, with fast camera pans), Hype (big words, hard cuts), Clean,
+- **Planned as a whole:** the scenes of a song are chosen together, so the important words get their picture, a chorus returns to its
+  scene, and lines are cut where the singer pauses.
+- **It moves and breathes:** clouds drift, water ripples and leaves sway inside the photos, and a low sun or a stage lamp throws beams of light. Petals, leaves, rain or fireflies ride the
+  same wind that carries the letters away. A butterfly, a leaf or a small light visits now and then, flies ahead of the words and rests on one. Verses
+  flow softly into each other, and the chorus opens up.
+- **Shots like in fan edits:** the camera flies from word to word through the scene, words lock into a block, the next words come
+  from behind the last ones, and a scene can flicker up out of the dark. Some songs get hand lettering, others a fat serif with a thin italic.
+- **Styles:** Cinematic (lettered words in the scenes, with fast camera pans), Hype (big words, hard cuts), Clean,
   Dreamy, or Auto, which picks by how fast the song is sung.
 - **Controls** appear when you move the mouse. Keys: Space plays or pauses, the arrow keys change the song, R makes
   another cut, S changes the style, Esc closes.
@@ -602,7 +609,7 @@ To build the installer: `.\tools\build-installer.ps1` (needs Inno Setup 6:
 - `Services/AiStills.cs`: optional AI pictures for music mode, from the user's own Cloudflare account.
 - `Services/Montage.cs`: the montage format and the automatic montages of music mode.
 - `Services/SceneWords.cs`, `SceneWords.txt`: finds what lyrics sing about, in any language.
-- `tools/scenes/`: makes music mode's pictures from photos (`photos.py`, `layers.py`) and makes its dictionary (`words.py`).
+- `tools/scenes/`: makes music mode's pictures from photos (`photos.py`, `layers.py`, `motion.py`, `things.py`) and makes its dictionary (`words.py`).
 - `Services/MusicMode.cs`, `MusicModeWindow.cs`, `MusicMode/`: music mode's full-screen player, a process of its own, and its page.
 - `Services/MotionArtworkService.cs`: Apple Music motion artwork lookup, download, conversion and cache.
 - `Services/BackgroundDetector.cs`: detects whether an app window or only the desktop is behind the island.

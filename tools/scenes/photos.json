@@ -3,7 +3,8 @@
   {"name": "sea_a", "file": "Ocean cliff sunset (Unsplash).jpg", "by": "Sweet Ice Cream Photography", "page": "https://commons.wikimedia.org/wiki/File:Ocean_cliff_sunset_(Unsplash).jpg", "side": "l"},
   {"name": "sea_d", "file": "Anthony DELANOIX 2015-04-14 (Unsplash).jpg", "by": "Anthony DELANOIX", "page": "https://commons.wikimedia.org/wiki/File:Anthony_DELANOIX_2015-04-14_(Unsplash).jpg", "side": "c"},
   {"name": "sea_c", "file": "LA sunset with ocean and cliffs. (Unsplash).jpg", "by": "Aske Hippe Brun", "page": "https://commons.wikimedia.org/wiki/File:LA_sunset_with_ocean_and_cliffs._(Unsplash).jpg", "side": "l", "near": "sky", "close": "leaves"},
-  {"name": "sea_b", "file": "Ocean sunset in the distance (Unsplash).jpg", "by": "Levi Bare", "page": "https://commons.wikimedia.org/wiki/File:Ocean_sunset_in_the_distance_(Unsplash).jpg", "side": "c", "light": 0.8}
+  {"name": "sea_b", "file": "Ocean sunset in the distance (Unsplash).jpg", "by": "Levi Bare", "page": "https://commons.wikimedia.org/wiki/File:Ocean_sunset_in_the_distance_(Unsplash).jpg", "side": "c", "light": 0.8},
+  {"name": "sea_e", "file": "Ocean waves rippling (Unsplash).jpg", "by": "Tim Marshall", "page": "https://commons.wikimedia.org/wiki/File:Ocean_waves_rippling_(Unsplash).jpg", "side": "c", "at": [0.5, 0.5]}
  ],
  "Field": [
   {"name": "field_b", "file": "Thrilling view of sunflowers (Unsplash).jpg", "by": "Krsto Jevtic", "page": "https://commons.wikimedia.org/wiki/File:Thrilling_view_of_sunflowers_(Unsplash).jpg", "side": "l", "at": [0.5, 0.45], "light": 0.8, "close": "flower"},
@@ -76,7 +77,9 @@
  ],
  "Stage": [
   {"name": "crowd", "file": "Houston audience lifting up hands (Unsplash).jpg", "by": "Chad Kirchoff", "page": "https://commons.wikimedia.org/wiki/File:Houston_audience_lifting_up_hands_(Unsplash).jpg", "side": "r", "near": 0.18, "close": "hands"},
-  {"name": "crowd2", "file": "Put your hands in the air (Unsplash).jpg", "by": "Arkady Lifshits", "page": "https://commons.wikimedia.org/wiki/File:Put_your_hands_in_the_air_(Unsplash).jpg", "side": "c", "near": 0.17, "close": "hands"}
+  {"name": "crowd2", "file": "Put your hands in the air (Unsplash).jpg", "by": "Arkady Lifshits", "page": "https://commons.wikimedia.org/wiki/File:Put_your_hands_in_the_air_(Unsplash).jpg", "side": "c", "near": 0.17, "close": "hands"},
+  {"name": "stage_c", "file": "Audience enjoying a concert (Unsplash).jpg", "by": "Yvette de Wit", "page": "https://commons.wikimedia.org/wiki/File:Audience_enjoying_a_concert_(Unsplash).jpg", "side": "c", "at": [0.5, 0.45]},
+  {"name": "stage_d", "file": "Concert-Smoke (Unsplash).jpg", "by": "Raphael Schaller", "page": "https://commons.wikimedia.org/wiki/File:Concert-Smoke_(Unsplash).jpg", "side": "r", "at": [0.5, 0.5]}
  ],
  "Room": [
   {"name": "room_a", "file": "Hans Eiskonen 2016 (Unsplash).jpg", "by": "Hans Eiskonen", "page": "https://commons.wikimedia.org/wiki/File:Hans_Eiskonen_2016_(Unsplash).jpg", "side": "c"},
@@ -89,7 +92,8 @@
   {"name": "couple_a", "file": "Two people at sunset (Unsplash).jpg", "by": "Sebastien Gabriel", "page": "https://commons.wikimedia.org/wiki/File:Two_people_at_sunset_(Unsplash).jpg", "side": "r", "close": "pine"},
   {"name": "couple_c", "file": "The Kiss (Unsplash).jpg", "by": "frank mckenna", "page": "https://commons.wikimedia.org/wiki/File:The_Kiss_(Unsplash).jpg", "side": "l", "at": [0.5, 0.75], "close": "pine"},
   {"name": "couple_d", "file": "Photo-nic.co.uk nic 2017 (Unsplash).jpg", "by": "photo-nic.co.uk nic", "page": "https://commons.wikimedia.org/wiki/File:Photo-nic.co.uk_nic_2017_(Unsplash).jpg", "side": "l", "at": [0.5, 0.2], "close": "pine"},
-  {"name": "couple_e", "file": "Pink sunset couple (Unsplash).jpg", "by": "Harli Marten", "page": "https://commons.wikimedia.org/wiki/File:Pink_sunset_couple_(Unsplash).jpg", "side": "l", "at": [0.5, 0.8]}
+  {"name": "couple_e", "file": "Pink sunset couple (Unsplash).jpg", "by": "Harli Marten", "page": "https://commons.wikimedia.org/wiki/File:Pink_sunset_couple_(Unsplash).jpg", "side": "l", "at": [0.5, 0.8]},
+  {"name": "couple_g", "file": "Lake Fayetteville, Fayetteville, United States (Unsplash).jpg", "by": "Brooke Cagle", "page": "https://commons.wikimedia.org/wiki/File:Lake_Fayetteville,_Fayetteville,_United_States_(Unsplash).jpg", "side": "c", "at": [0.5, 0.5], "light": 0.8}
  ],
  "Person": [
   {"name": "person", "file": "Meiying Ng 2016-03-06 (Unsplash).jpg", "by": "Meiying Ng", "page": "https://commons.wikimedia.org/wiki/File:Meiying_Ng_2016-03-06_(Unsplash).jpg", "side": "r", "near": 0.17, "close": "leaves"},
@@ -100,11 +104,16 @@
  ],
  "Umbrella": [
   {"name": "umbrella_a", "file": "Umbrella California St rain (Unsplash).jpg", "by": "Todd Diemer", "page": "https://commons.wikimedia.org/wiki/File:Umbrella_California_St_rain_(Unsplash).jpg", "side": "r"},
-  {"name": "umbrella_b", "file": "Woman walking with umbrella (Unsplash).jpg", "by": "Patrick Tomasso", "page": "https://commons.wikimedia.org/wiki/File:Woman_walking_with_umbrella_(Unsplash).jpg", "side": "l", "at": [0.5, 0.3]}
+  {"name": "umbrella_b", "file": "Woman walking with umbrella (Unsplash).jpg", "by": "Patrick Tomasso", "page": "https://commons.wikimedia.org/wiki/File:Woman_walking_with_umbrella_(Unsplash).jpg", "side": "l", "at": [0.5, 0.3]},
+  {"name": "umbrella_c", "file": "Rain (11942455923).jpg", "by": "Romain Guy from San Francisco, USA", "page": "https://commons.wikimedia.org/wiki/File:Rain_(11942455923).jpg", "side": "l", "light": 0.85},
+  {"name": "umbrella_d", "file": "Red umbrella - Flickr - darko149.jpg", "by": "Darko B", "page": "https://commons.wikimedia.org/wiki/File:Red_umbrella_-_Flickr_-_darko149.jpg", "side": "l", "at": [0.5, 0.7]},
+  {"name": "umbrella_e", "file": "Gabriel Santiago 2015 (Unsplash).jpg", "by": "Gabriel Santiago", "page": "https://commons.wikimedia.org/wiki/File:Gabriel_Santiago_2015_(Unsplash).jpg", "side": "r", "at": [0.5, 0.5]}
  ],
  "Dancers": [
   {"name": "embrace", "file": "Dark silhouette of a romantic couple.jpg", "by": "dimitrisvetsikas1969", "page": "https://commons.wikimedia.org/wiki/File:Dark_silhouette_of_a_romantic_couple.jpg", "side": "r", "near": 0.2, "close": "leaves"},
-  {"name": "dancers", "file": "Huntington Beach, United States (Unsplash).jpg", "by": "Jeremy Bishop", "page": "https://commons.wikimedia.org/wiki/File:Huntington_Beach,_United_States_(Unsplash).jpg", "side": "l", "at": [0.42, 0], "size": 0.86, "near": 0.05}
+  {"name": "dancers", "file": "Huntington Beach, United States (Unsplash).jpg", "by": "Jeremy Bishop", "page": "https://commons.wikimedia.org/wiki/File:Huntington_Beach,_United_States_(Unsplash).jpg", "side": "l", "at": [0.42, 0], "size": 0.86, "near": 0.05},
+  {"name": "dancers_c", "file": "11 (Unsplash).jpg", "by": "Alvin Mahmudov", "page": "https://commons.wikimedia.org/wiki/File:11_(Unsplash).jpg", "side": "l", "at": [0.5, 0.5]},
+  {"name": "dancers_d", "file": "Leap (Unsplash).jpg", "by": "Gabriel Sanchez", "page": "https://commons.wikimedia.org/wiki/File:Leap_(Unsplash).jpg", "side": "r", "at": [0.5, 0.45], "light": 0.85}
  ],
  "House": [
   {"name": "house", "file": "Lonealy house (Unsplash).jpg", "by": "Alexander Andrews", "page": "https://commons.wikimedia.org/wiki/File:Lonealy_house_(Unsplash).jpg", "side": "c", "at": [0.5, 0.45], "near": "sky", "close": "pine"},
@@ -119,24 +128,42 @@
  ],
  "Car": [
   {"name": "car_a", "file": "Road dust under setting sun (Unsplash).jpg", "by": "FORREST CAVALE", "page": "https://commons.wikimedia.org/wiki/File:Road_dust_under_setting_sun_(Unsplash).jpg", "side": "r", "close": "pine"},
-  {"name": "car_b", "file": "Tokyo Drift (Unsplash).jpg", "by": "Shiro hatori", "page": "https://commons.wikimedia.org/wiki/File:Tokyo_Drift_(Unsplash).jpg", "side": "c"}
+  {"name": "car_b", "file": "Tokyo Drift (Unsplash).jpg", "by": "Shiro hatori", "page": "https://commons.wikimedia.org/wiki/File:Tokyo_Drift_(Unsplash).jpg", "side": "c"},
+  {"name": "car_c", "file": "Volkswagen T2 2786078.jpg", "by": "Peter Heeling", "page": "https://commons.wikimedia.org/wiki/File:Volkswagen_T2_2786078.jpg", "side": "l", "at": [0.5, 0.5], "light": 0.85},
+  {"name": "car_e", "file": "Car dashboard on highway (Unsplash).jpg", "by": "Arkady Lifshits", "page": "https://commons.wikimedia.org/wiki/File:Car_dashboard_on_highway_(Unsplash).jpg", "side": "l", "at": [0.5, 0.45], "light": 0.8},
+  {"name": "car_f", "file": "Red Mazda convertible driving on empty highway (Unsplash).jpg", "by": "Wil Stewart", "page": "https://commons.wikimedia.org/wiki/File:Red_Mazda_convertible_driving_on_empty_highway_(Unsplash).jpg", "side": "l", "at": [0.5, 0.5], "light": 0.8},
+  {"name": "car_g", "file": "Nighttime Traffic 1 (Unsplash).jpg", "by": "Inés Outumuro", "page": "https://commons.wikimedia.org/wiki/File:Nighttime_Traffic_1_(Unsplash).jpg", "side": "l", "at": [0.5, 0.45]}
  ],
  "Train": [
   {"name": "train_a", "file": "Between the Railway (Unsplash).jpg", "by": "Will Langenberg", "page": "https://commons.wikimedia.org/wiki/File:Between_the_Railway_(Unsplash).jpg", "side": "c"},
-  {"name": "train_b", "file": "Train track light trail in Jette (Unsplash).jpg", "by": "David Bruyndonckx", "page": "https://commons.wikimedia.org/wiki/File:Train_track_light_trail_in_Jette_(Unsplash).jpg", "side": "c"}
+  {"name": "train_b", "file": "Train track light trail in Jette (Unsplash).jpg", "by": "David Bruyndonckx", "page": "https://commons.wikimedia.org/wiki/File:Train_track_light_trail_in_Jette_(Unsplash).jpg", "side": "c"},
+  {"name": "train_c", "file": "Railway tracks at sunset.jpg", "by": "W.carter", "page": "https://commons.wikimedia.org/wiki/File:Railway_tracks_at_sunset.jpg", "side": "c", "at": [0.5, 0.4], "light": 1.15},
+  {"name": "train_e", "file": "Subway underground station (Unsplash).jpg", "by": "Bart Anestin", "page": "https://commons.wikimedia.org/wiki/File:Subway_underground_station_(Unsplash).jpg", "side": "r", "at": [0.45, 0.4], "light": 0.9},
+  {"name": "train_f", "file": "Moscow, Russia (Unsplash 1A2B4OMiYsM).jpg", "by": "Serge Kutuzov", "page": "https://commons.wikimedia.org/wiki/File:Moscow,_Russia_(Unsplash_1A2B4OMiYsM).jpg", "side": "c", "at": [0.5, 0.5]}
  ],
  "Boat": [
-  {"name": "boat", "file": "Alin Meceanu 2014 (Unsplash).jpg", "by": "Alin Meceanu", "page": "https://commons.wikimedia.org/wiki/File:Alin_Meceanu_2014_(Unsplash).jpg", "side": "l", "at": [0.5, 0.4], "light": 0.85, "close": "leaves"}
+  {"name": "boat", "file": "Alin Meceanu 2014 (Unsplash).jpg", "by": "Alin Meceanu", "page": "https://commons.wikimedia.org/wiki/File:Alin_Meceanu_2014_(Unsplash).jpg", "side": "l", "at": [0.5, 0.4], "light": 0.85, "close": "leaves"},
+  {"name": "boat_b", "file": "Sailboat on water at sunset.jpg", "by": "Johannes Plenio", "page": "https://commons.wikimedia.org/wiki/File:Sailboat_on_water_at_sunset.jpg", "side": "l", "at": [0.5, 0.55]},
+  {"name": "boat_c", "file": "Pixella15807 (24217859342).jpg", "by": "Pixel.la", "page": "https://commons.wikimedia.org/wiki/File:Pixella15807_(24217859342).jpg", "side": "r", "at": [0.5, 0.5]},
+  {"name": "boat_d", "file": "Jeremy Bishop 2016-10-01 (Unsplash).jpg", "by": "Jeremy Bishop", "page": "https://commons.wikimedia.org/wiki/File:Jeremy_Bishop_2016-10-01_(Unsplash).jpg", "side": "r", "at": [0.5, 0.5]},
+  {"name": "boat_e", "file": "Lago di Braies on boat.jpg", "by": "Luca Bravo", "page": "https://commons.wikimedia.org/wiki/File:Lago_di_Braies_on_boat.jpg", "side": "c", "at": [0.5, 0.45], "light": 0.8}
  ],
  "Ship": [
-  {"name": "ship", "file": "Ocean Vessels in Vevey (Unsplash).jpg", "by": "Samuel Zeller", "page": "https://commons.wikimedia.org/wiki/File:Ocean_Vessels_in_Vevey_(Unsplash).jpg", "side": "c", "at": [0.5, 0.7], "light": 0.85}
+  {"name": "ship", "file": "Ocean Vessels in Vevey (Unsplash).jpg", "by": "Samuel Zeller", "page": "https://commons.wikimedia.org/wiki/File:Ocean_Vessels_in_Vevey_(Unsplash).jpg", "side": "c", "at": [0.5, 0.7], "light": 0.85},
+  {"name": "ship_b", "file": "Golden Energy (Unsplash XrDbdmqsPdk).jpg", "by": "Ian Simmonds", "page": "https://commons.wikimedia.org/wiki/File:Golden_Energy_(Unsplash_XrDbdmqsPdk).jpg", "side": "l", "at": [0.5, 0.5]},
+  {"name": "ship_c", "file": "Jens Rademacher 2015 (Unsplash).jpg", "by": "Jens Rademacher", "page": "https://commons.wikimedia.org/wiki/File:Jens_Rademacher_2015_(Unsplash).jpg", "side": "r", "at": [0.5, 0.62]},
+  {"name": "ship_d", "file": "Monochrome ships on horizon (Unsplash).jpg", "by": "Tim Mossholder", "page": "https://commons.wikimedia.org/wiki/File:Monochrome_ships_on_horizon_(Unsplash).jpg", "side": "c", "at": [0.5, 0.4]}
  ],
  "Birds": [
   {"name": "birds", "file": "Only A Short Moment (232133313).jpeg", "by": "Reinhard Wolf", "page": "https://commons.wikimedia.org/wiki/File:Only_A_Short_Moment_(232133313).jpeg", "side": "c", "at": [0.5, 0.3], "size": 0.94, "close": "leaves"},
-  {"name": "birds2", "file": "Českomoravská (metro station) 20241219 154339.jpg", "by": "VANOCE2022", "page": "https://commons.wikimedia.org/wiki/File:%C4%8Ceskomoravsk%C3%A1_(metro_station)_20241219_154339.jpg", "side": "r", "at": [0.5, 0.3], "light": 0.75, "close": "pine"}
+  {"name": "birds2", "file": "Českomoravská (metro station) 20241219 154339.jpg", "by": "VANOCE2022", "page": "https://commons.wikimedia.org/wiki/File:%C4%8Ceskomoravsk%C3%A1_(metro_station)_20241219_154339.jpg", "side": "r", "at": [0.5, 0.3], "light": 0.75, "close": "pine"},
+  {"name": "birds_c", "file": "Surfer and gulls at sunset (Unsplash).jpg", "by": "frank mckenna", "page": "https://commons.wikimedia.org/wiki/File:Surfer_and_gulls_at_sunset_(Unsplash).jpg", "side": "r", "at": [0.5, 0.4], "light": 0.8},
+  {"name": "birds_d", "file": "Surf (Unsplash).jpg", "by": "frank mckenna", "page": "https://commons.wikimedia.org/wiki/File:Surf_(Unsplash).jpg", "side": "l", "at": [0.5, 0.45], "light": 0.85},
+  {"name": "birds_e", "file": "Bird in flight over sea (Unsplash).jpg", "by": "Alex Wigan", "page": "https://commons.wikimedia.org/wiki/File:Bird_in_flight_over_sea_(Unsplash).jpg", "side": "r", "at": [0.5, 0.45], "light": 1.1}
  ],
  "Balloon": [
-  {"name": "balloon", "file": "Red and orange hot air balloon (Unsplash).jpg", "by": "Aaron Burden", "page": "https://commons.wikimedia.org/wiki/File:Red_and_orange_hot_air_balloon_(Unsplash).jpg", "side": "r", "at": [0.5, 0.45], "light": 0.8, "close": "pine"}
+  {"name": "balloon", "file": "Red and orange hot air balloon (Unsplash).jpg", "by": "Aaron Burden", "page": "https://commons.wikimedia.org/wiki/File:Red_and_orange_hot_air_balloon_(Unsplash).jpg", "side": "r", "at": [0.5, 0.45], "light": 0.8, "close": "pine"},
+  {"name": "balloon_b", "file": "CAPPADOCIA Göreme National Park and the Rock Sites. World Heritage List. Turkey. Hot Air Ballooning Cappadocia.jpg", "by": "Feridun F. Alkaya", "page": "https://commons.wikimedia.org/wiki/File:CAPPADOCIA_Göreme_National_Park_and_the_Rock_Sites._World_Heritage_List._Turkey._Hot_Air_Ballooning_Cappadocia.jpg", "side": "l", "at": [0.6, 0.45], "light": 0.8}
  ],
  "Lanterns": [
   {"name": "lanterns_a", "file": "Glowing Paper Lanterns (Unsplash).jpg", "by": "Peter Hershey", "page": "https://commons.wikimedia.org/wiki/File:Glowing_Paper_Lanterns_(Unsplash).jpg", "side": "r", "close": "pine"},
@@ -149,7 +176,9 @@
  ],
  "Plane": [
   {"name": "plane_a", "file": "Launching (Unsplash).jpg", "by": "Dominik Scythe", "page": "https://commons.wikimedia.org/wiki/File:Launching_(Unsplash).jpg", "side": "l", "near": 0.2, "close": "leaves"},
-  {"name": "plane_b", "file": "Ascending Towards Oblivion (Unsplash).jpg", "by": "Abhas Mishra", "page": "https://commons.wikimedia.org/wiki/File:Ascending_Towards_Oblivion_(Unsplash).jpg", "side": "c", "near": "sky", "close": "pine"}
+  {"name": "plane_b", "file": "Ascending Towards Oblivion (Unsplash).jpg", "by": "Abhas Mishra", "page": "https://commons.wikimedia.org/wiki/File:Ascending_Towards_Oblivion_(Unsplash).jpg", "side": "c", "near": "sky", "close": "pine"},
+  {"name": "plane_c", "file": "Sunset on plane (Unsplash).jpg", "by": "Jacky Lo", "page": "https://commons.wikimedia.org/wiki/File:Sunset_on_plane_(Unsplash).jpg", "side": "l", "at": [0.5, 0.45]},
+  {"name": "plane_d", "file": "Sunset from a plane (Unsplash).jpg", "by": "Paul-Vincent Roll", "page": "https://commons.wikimedia.org/wiki/File:Sunset_from_a_plane_(Unsplash).jpg", "side": "l", "at": [0.5, 0.5], "light": 0.8}
  ],
  "Moon": [
   {"name": "moon_a", "file": "Full moon over Greece (Unsplash).jpg", "by": "Jason Blackeye", "page": "https://commons.wikimedia.org/wiki/File:Full_moon_over_Greece_(Unsplash).jpg", "side": "r", "close": "pine"},

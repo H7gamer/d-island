@@ -132,8 +132,9 @@ dotnet run -c Release              # everyday use
 | `MainWindow.Lyrics.cs`, `Services/LyricsService.cs` | Lyrics on the music card with click-to-seek; the lookup on LRCLIB, matching, LRC parsing and the cache (see Decisions). |
 | `Services/PlayerLyrics.cs`, `PlayerSignInWindow.cs` | Lyrics from Spotify, Apple Music and YouTube Music (opt-in, unofficial): their web players in a hidden WebView2 (see Decisions). |
 | `Services/Montage.cs` | Music mode's montage format and `MontageDirector`, which makes a montage for any song. No UI, no lyrics text in the format. |
+| `Services/MontagePlanner.cs` | The parts of a montage that depend on each other, decided for the whole song: scenes (beam search) and where lines are cut (dynamic programming). |
 | `MainWindow.MusicMode.cs`, `Services/MusicMode.cs` | Music mode in the island: song, lyrics and clock to the player, the island out of the way, alerts over it. |
-| `MusicModeWindow.cs`, `MusicMode/` | The full-screen player (`--music-mode`, a second process) and its page: `player.js` (shots), `scenes.js` (photos in layers, snow, rain, one shader), `photos.js` (generated), `painter.js` (worker). |
+| `MusicModeWindow.cs`, `MusicMode/` | The full-screen player (`--music-mode`, a second process) and its page: `player.js` (shots), `scenes.js` (living photos in layers, one shader for the drawn backgrounds), `soul.js` (the song's feeling, the wind, the companion, what's in the air), `photos.js` (generated), `painter.js` (worker). |
 | `Services/AiStills.cs` | Optional pictures for music mode from the user's own free Cloudflare account (see Decisions). |
 | `Services/SceneWords.cs`, `.txt`, `tools/scenes/` | What the lyrics sing about, in any language; the scripts that make the pictures and the dictionary. |
 | `Services/WordTimes.cs` | Estimated word times for lyrics that only have line times (music mode only). |
@@ -585,22 +586,46 @@ dotnet run -c Release              # everyday use
   - **Everything drawn follows from the song's position alone** (`draw(t)`), so pause, seek and test pictures need no state. Keep it so.
   - **The director is deterministic** (own hash, not `GetHashCode`): the same song and remix number give the same montage. Flashes and
     full-screen colour swaps are at least 1 s apart (WCAG 2.3.1 allows three a second); none in the calm version.
+  - **The planner** (`MontagePlanner`, December 2026) replaced deciding one line after the other. Scenes: a beam search over all lines weighs what the words name, repeated lines going back to their scene, a new
+    scene for a chorus, no A-B-A, and lengths that follow the song's strength. Lines: cut at pauses and clauses, near the ideal number of words, no small word left hanging. Still deterministic; 8-14 ms a song.
+    On 300 made-up songs, before → after, in Cinematic: named things shown 76 → 94%, repeats that keep their scene 58 → 76%, A-B-A 9 → 3%, small words left hanging 45 → 15%.
+    **Pitfall:** a plan that never cuts looks cheapest until its scene ends, so it crowded out all others and one scene lasted the whole song; hence `Due`. A check for scenes over 50 s guards it.
   - **No album cover in a montage** (maintainer): it came up in the breaks and looked random. It only gives the colours.
   - **Pictures follow the lyrics** (`SceneWords`): ~80 things in 326 languages (33,700 words, Wikidata, CC0), found on this PC. Windows' `elscore.dll`
     names the language of each script in the song; else the language that knows most words. Without it, German "see" (lake) would match English.
     Endings (Turkish, Tamil, Korean …), stems (Slavic …), glued prefixes (Arabic, Hebrew) and unspaced scripts each have their own rule. Single words only: no figures of
     speech, no negation. Romanised lyrics are known for Hindi and Tamil only. `Views` in `Montage.cs` maps a thing to a scene. The pictured word is also the big one.
     Test a change to it with real-looking lines in many languages: a too-general rule (a stem of 3 letters) quickly matches everyday words.
-  - **Scenes are whole photos** (`tools/scenes/photos.json`: 94, all CC0, from Wikimedia Commons; `photos.py --fetch <folder>`, then `photos.py <folder> [scenes]`, only at development
-    time), 13 MB together; `words.py` makes the dictionary. Painted scenery looked rigid, and people cut out of one photo and pasted on another looked weird (maintainer): **never paste**.
-    Commons' search answers "too busy" as an empty result: try again, one request at a time.
+  - **Scenes are whole photos** (`tools/scenes/photos.json`: 123, all CC0, from Wikimedia Commons; `photos.py --fetch <folder>`, then `photos.py <folder> [scenes]`, only at development
+    time), 16 MB together; `words.py` makes the dictionary. Painted scenery looked rigid, and people cut out of one photo and pasted on another looked weird (maintainer): **never paste**.
+    Commons' search answers "too busy" as an empty result: try again, one request at a time. The best ones have "(Unsplash)" in their name (add the word to the search). Read the author's field too: one
+    photo tagged CC0 asked for credit there, so it was left out. No recognisable faces up close, shop signs or writing.
+    After adding photos: `photos.py`, then `motion.py`, then `photos.py --table`. Birds, balloons and wings before a drifting sky need `still`, or they smear.
   - **Depth** (`layers.py`): `near` in photos.json says what stands before the words. The photo gets a shape (`_near`) and a filling for the hole behind it (`_fill`); `painter.js` takes them apart. Only for
     photos with a clean edge: fine leaves left ghosts, so trees stay whole. Look at every new one. `Pictures.covered` keeps words readable: at most 15-20% hidden, no letter more than about half.
+  - **Living photos** (`motion.py`, `Living`): a small map per photo (`_move`, 89 of 123) says where clouds drift (red), water ripples (green) and leaves or flames sway (blue); one WebGL
+    shader bends the photo there and melts one photo into the next. People, houses and the shore must stay still: check a new map by comparing two moments. Without WebGL the photos
+    stand still. When the graphics driver restarts, Windows takes the canvas away: `webglcontextrestored` paints it again.
+  - **Beams and grade:** `beamsOf` in `painter.js` draws a photo's brightest place (a sun, a stage lamp) outwards once, so it costs one more texture read a frame; none if there's no single light, or it's low
+    in the picture, and never for flowers, rain or rooms (`sunny`). The shader then cools the shadows and warms the lights. A pattern around a light must follow the direction, not the angle, which jumps at one side.
+  - **Colouring the filling behind what is near:** colour it first, cut it out after. The other way round, `color` painted the empty parts too, a flat veil over every layered photo of a one-colour song.
+  - **Soul** (`soul.js`): strength over the song from its pace, repeated lines (= the chorus) and breaks. In Cinematic, quiet scenes melt into each other and a chorus starts with a cut after a held
+    breath; Dreamy always melts. One wind moves leaves, petals and letters that let go. A companion (butterfly, leaf or a spark at night; `things.py`) comes a few times a song, flies ahead of the words and rests on
+    the big one. None of it in the calm version, except slower photos. Only small flying things may be cut out.
+  - **A missing or broken picture** is reported (`send('error')`) and the words go on without it. `photos.py` checks that every listed file exists: three field photos once pointed at files that weren't there, and their scene never appeared.
+  - **A song without a length** (a live stream, or a player that sends it a moment later) counts as 10 minutes long: with 0 there were no shots, and the page threw on every frame (seen in real use).
   - **Techniques** come from looking at 187 lyric edits (December 2026): script across capitals (`Across`), a camera that goes along the sentence (`Trail`), the last letter of a long note going on (`held`, only
     with real word times), a faint huge copy of the word, one colour for a whole song (every third cut), a turning cut. Only ideas were taken, no pictures.
+  - **Rebuilt from lyric edits** (December 2026: 46 of them measured while they played in the browser, 12 looked at frame by frame; nothing was downloaded, only ideas were taken):
+    `Flight` (words in 3D space, the camera flies between them, then shows them all), `Block` (rows of different kinds, equally wide, one word perhaps on its side), `Through` (the last words
+    rush past the camera), `lightsOn` (a scene flickers up once; never within 1.2 s of a flash or swap, so it stays under three changes a second), and `book` lettering (Abril Fatface with Playfair
+    italic, two Cinematic songs in five). About a third of the lines stay whole for Flight and Block (`Taste.Whole`), so the camera has somewhere to go. None of it in the calm version.
+    Medians of the real edits (quartiles): 15 cuts a minute (0-30), 2.3 word changes a second (0.8-3.4), words at 0.49 of the height, brightness 42 of 255 (24-77), movement 51 (5-132; mean change of a
+    36 x 36 grid per second). They spread widely, so aim for the range, not the number. Ours, 10 s of one made-up song: Hype 31 movement,
+    2.5 word changes, brightness 80; Cinematic 12, 1.6 and 56.
   - **Estimated word times** (`WordTimes`): a word lasts (letters + 2) x the song's pace, at most 80% of the line's gap together. On 12 songs with real word times, 0.33 s off on average; all words at once was 1.25 s off.
     `LyricLine.Guessed` marks them: no glow, no held letters, no hard hits on them.
-    `painter.js` colours them in a worker, `Pictures` only moves them. `dim` keeps the sky at about 0.17 relative luminance, for light words.
+    `painter.js` colours them in a worker, `Pictures` only moves them. `dim` keeps the sky at about 0.13 relative luminance, for light words.
   - **Memory is the pitfall:** drawing pictures into a GPU canvas kept every source (740 MB); a CSS blur of changing size over the whole screen kept
     every size, hence the prepared smear for pans. Now 450-600 MB private, but under half of the graphics part in RAM; it still creeps up over a song, cause not found.
   - **Scripts:** letters are animated one by one only where they may stand apart (`separable`); Arabic, Hindi or Tamil words stay whole and get
@@ -608,7 +633,8 @@ dotnet run -c Release              # everyday use
   - **Not always on top,** so Alt+Tab works. The island is hidden with `_musicHid`: `OnMusicAlert` brings it back for alerts only.
   - **Full screen switches Windows to its automatic quiet mode** (profile 2). Notifications are let through for music mode, and
     `FocusService.IsUserDnd` no longer changes under it, which announced "Do Not Disturb On" after every full-screen app.
-  - **Cost** (Intel UHD, 1080p, one run each): Cinematic 58-60 fps, 52% of a core, GPU 19%, 490 MB; the hidden island up to 4% in Debug.
+  - **Cost** (Intel UHD, 1080p, one run each): Cinematic 58-60 fps, 52% of a core, GPU 19%, 490 MB; the hidden island up to 4% in Debug. Another made-up song, player alone, same PC: 47% and GPU 27% before the living photos,
+    48-49% and 27% with them, 50-59 fps, 460-570 MB.
 - **AI pictures in music mode** (`AiStills`, off by default; `Services/AiStills.cs`): the built-in photos play until a scene's picture is there.
   - **Why Cloudflare Workers AI** (checked December 2026): its free plan gives 10,000 units a day on the user's own account. FLUX.2 klein 4B costs 104.2 for up to
     a megapixel, so about 95 pictures; `PerDay` stops at 90, so a paid plan isn't charged either (unless the account is used elsewhere). OpenAI's API is paid, Hugging Face's
@@ -867,7 +893,10 @@ What the installer contains and does:
 - **Music mode, checked** (build 26300, 125%, made-up songs): 500,000 checks of the director; made-up lines in 35 languages; pictures of Cinematic and Hype, of Tamil, Hindi, Arabic and
   Japanese, of lines without word times, no lyrics and no cover; on screen an alert over it, remix, style, pause and Esc. Not yet: a real song
   and player (their clocks differ), the picture swelling with real sound, a real notification over it, battery, other GPUs and PCs, several
-  monitors (primary only), a PC without WebView2; the layers in motion by eye (only pictures and frame rates), the calm version with layers.
+  monitors (primary only), a PC without WebView2; the layers in motion by eye (only pictures and frame rates).
+  **Planner, Flight, Block, Through, lights and beams, checked:** 466,356 checks; pictures of all of them, in Tamil, Hindi, Arabic and mixed songs, book lettering, calm; 50-59 fps, 41-55% of a core, GPU 29-32%,
+  560-580 MB (Hype costs most). Not yet: watched live by a person, a real song, right-to-left flights by eye.
+  **Living photos and soul, checked:** pictures of all styles, calm, Tamil and no lyrics; seeking back gives the same picture; AI pictures with a stand-in file; a lost graphics connection. Not yet: watched live by a person, other GPUs.
 - **Lyrics, checked** (build 26300, 125%): the parser and matching with made-up data; 9 real lookups (timed, instrumental,
   none, another length, a video's title); real clicks with a made-up song (scroll, seek, follow again, close), scrubbing,
   the notes; words lighting in the list and collapsed (made-up song); word times read for 10 of 15 real songs; collapsed: the pointer leaving, long lines, a song change, a device alert in between. A click on a line did move a paused video in Chrome. Not yet: a whole real song by eye, Spotify and Apple Music

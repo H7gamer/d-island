@@ -3,25 +3,96 @@
 'use strict';
 
 // What is behind the words: whole photos (tools/scenes/photos.py; Photos, in photos.js, lists them), moved slowly like
-// a camera would. Many come in layers that move apart: the photo, the words, what stands in front of them, and something
+// a camera would, with their own clouds, water and leaves moving in them (tools/scenes/motion.py says where). Many come in layers that move apart: the photo, the words, what stands in front of them, and something
 // out of focus right before the camera. Then the drawn backgrounds, from one shader.
+
+const moving = `
+precision highp float;
+uniform sampler2D photo, map, oldPhoto, oldMap, grain, beams, oldBeams; uniform vec2 size; uniform float time, blown, way, much, mixed, strong, free;
+uniform vec2 info, oldInfo; // where the water begins; 1: what sways is fire
+uniform vec3 hot, sun, oldSun; // where the beams come from, and how strong
+float noise(vec2 p){ vec2 i = floor(p), f = p - i; f = f * f * (3. - 2. * f); return texture2D(grain, (mod(i, 64.) + f + .5) / 64.).r; } // from a small picture: working it out took a third more of the GPU
+vec3 moved(sampler2D photo, sampler2D map, vec2 uv, vec2 info){
+  vec3 m = texture2D(map, uv).rgb * much; if (m.r + m.g + m.b < .02) return texture2D(photo, uv).rgb;
+  vec2 d = vec2(0); float shine = 1.;
+  if (m.b > .01) {
+    if (info.y > .5) { d += m.b * vec2(noise(uv * vec2(16., 7.) + vec2(0., time * 2.6)) - .5, (noise(uv * vec2(20., 8.) + vec2(5., time * 3.4)) - .5) * 1.6) * .022; shine += m.b * .35 * (noise(vec2(time * 5., 3.)) - .5); }
+    else { float slow = noise(uv * vec2(4., 3.) - vec2(blown * .45 * way, 0.)) - .5, fast = noise(uv * vec2(15., 12.) - vec2(blown * 1.2 * way, time * .2)) - .5; d += m.b * vec2(slow * .017 + fast * .0045, slow * .004 + fast * .003); }
+  }
+  if (m.g > .01) { // flat water: the farther away, the closer together the waves
+    float near = clamp((uv.y - info.x) / (1.02 - info.x), 0., 1.), far = 7. / (near + .16), n = noise(vec2(uv.x * 7. + time * .12 * way, far * 1.5));
+    d += m.g * vec2(.35, 1.) * (.0009 + .0052 * near) * (sin(far * 3.2 + time * 1.9 + n * 5.) + .6 * sin(far * 5.1 + time * 2.7 - n * 7.));
+    shine += m.g * .5 * (noise(vec2(uv.x * 46. + n * 3., far * 7. + time * 1.5)) - .46) * smoothstep(.12, .5, texture2D(photo, uv).g);
+  }
+  vec3 c = texture2D(photo, uv + d).rgb;
+  if (m.r > .01) { // two copies that take turns, so it can go on for ever
+    vec2 v = vec2(-way * (.5 + .8 * (1. - uv.y)), .12 * (uv.x - .5)) * .042 * m.r; float p = fract(blown / 15. + noise(uv * 2.5) * .35), q = fract(p + .5);
+    c = mix(texture2D(photo, uv + d + v * (p - .5)).rgb, texture2D(photo, uv + d + v * (q - .5)).rgb, abs(2. * p - 1.));
+  }
+  return c * shine;
+}
+vec3 beam(sampler2D beams, vec2 uv, vec3 sun){ // light in the air: it flickers slowly around its source, as if clouds or leaves passed before it
+  if (sun.z < .01) return vec3(0); vec2 d = (uv - sun.xy) * vec2(1.78, 1.); vec2 a = d / max(length(d), .001); // not the angle, which jumps at one side
+  float gaps = .35 + 1.3 * noise(a * 7. + vec2(40., 20. + blown * .07)) * noise(a * 3.1 + vec2(9. - blown * .05, 13.)) * 2.; return texture2D(beams, uv).rgb * mix(1., gaps, smoothstep(.03, .22, length(d))) * sun.z * (1. - .75 * smoothstep(0., .18, d.y));
+}
+void main(){
+  vec2 uv = vec2(gl_FragCoord.x / size.x, 1. - gl_FragCoord.y / size.y); vec3 c = moved(photo, map, uv, info);
+  if (mixed < 1.) { float l = dot(c, vec3(.3, .6, .1)); c = mix(moved(oldPhoto, oldMap, uv, oldInfo), c, smoothstep(0., 1., clamp(mixed * 1.7 - .7 * (1. - l), 0., 1.))); } // light comes through first
+  float l = dot(c, vec3(.3, .59, .11)); c = mix(vec3(l), c, .62 + .34 * strong) * (.82 + .2 * strong + .24 * free); // quieter parts are paler and darker
+  vec3 air = beam(beams, uv, sun); float still = mixed < 1. ? smoothstep(0., 1., mixed) : 1.; if (mixed < 1.) air = mix(beam(oldBeams, uv, oldSun), air, still);
+  c += air * (1. - .6 * c) * (.2 + .3 * strong + .4 * free);
+  c = mix(c, c * (vec3(.9, .98, 1.12) + .1 * (hot - .5)), (1. - smoothstep(0., .45, l)) * .55) * mix(vec3(1), vec3(1.05, 1.01, .94), smoothstep(.35, .9, l) * (.3 + .7 * strong)); // graded: cool shadows, warm lights
+  c += hot * (.05 * strong + .12 * free) * l * smoothstep(1.1, .1, length((uv - vec2(.5, .35)) * vec2(1.2, 1.)));
+  gl_FragColor = vec4(c + (texture2D(grain, gl_FragCoord.xy / 64.).r - .5) / 255., 1);
+}`;
+
+/** Draws a photo with what moves in it, and one photo melting into the next. */
+class Living {
+  constructor() {
+    const c = this.canvas = document.createElement('canvas'); c.className = 'layer'; const gl = this.gl = c.getContext('webgl', { alpha: false, antialias: false, depth: false, powerPreference: 'low-power' }); if (!gl) return;
+    c.addEventListener('webglcontextlost', e => e.preventDefault()); this.begin(); // Windows takes it away when the graphics driver restarts, and then gives it back empty
+  }
+  begin() {
+    const gl = this.gl;
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+    const make = (type, source) => { const s = gl.createShader(type); gl.shaderSource(s, source); gl.compileShader(s); return s; }, id = gl.createProgram(), pixel = make(gl.FRAGMENT_SHADER, moving);
+    gl.attachShader(id, make(gl.VERTEX_SHADER, 'attribute vec2 p; void main(){ gl_Position = vec4(p, 0, 1); }')); gl.attachShader(id, pixel); gl.bindAttribLocation(id, 0, 'p'); gl.linkProgram(id);
+    if (!gl.getProgramParameter(id, gl.LINK_STATUS)) throw new Error('moving: ' + (gl.getShaderInfoLog(pixel) || gl.getProgramInfoLog(id)));
+    gl.useProgram(id); this.at = {}; for (const n of ['size', 'time', 'blown', 'way', 'much', 'mixed', 'strong', 'free', 'info', 'oldInfo', 'hot', 'sun', 'oldSun']) this.at[n] = gl.getUniformLocation(id, n);
+    ['photo', 'map', 'oldPhoto', 'oldMap', 'grain', 'beams', 'oldBeams'].forEach((n, i) => gl.uniform1i(gl.getUniformLocation(id, n), i)); this.still = this.texture(new ImageData(1, 1));
+    const r = random(7), grain = this.texture(new ImageData(new Uint8ClampedArray(64 * 64 * 4).map(() => r() * 256), 64)); gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, grain); for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, k, gl.REPEAT);
+  }
+  texture(image) {
+    const gl = this.gl, t = gl.createTexture(); gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, image); image.close?.();
+    for (const [k, v] of [[gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE], [gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR]]) gl.texParameteri(gl.TEXTURE_2D, k, v); return t;
+  }
+  free({ photo, map, beams }) { for (const t of [photo, map, beams?.image]) if (t) this.gl.deleteTexture(t); }
+  draw(now, old, mixed, { t, soul, hot, scale }) {
+    const { gl, at, canvas } = this, w = Math.round(now.width * scale), h = Math.round(now.height * scale); if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; gl.viewport(0, 0, w, h); }
+    [now.photo, now.map ?? this.still, (old ?? now).photo, (old ?? now).map ?? this.still, null, now.beams?.image ?? this.still, (old ?? now).beams?.image ?? this.still].forEach((x, i) => { if (!x) return; gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, x); });
+    gl.uniform2f(at.size, w, h); gl.uniform1f(at.time, t % 1000); gl.uniform1f(at.blown, soul.blown(t) % 1500); gl.uniform1f(at.way, soul.way); gl.uniform1f(at.much, soul.calm ? .4 : 1); gl.uniform1f(at.mixed, old ? mixed : 1); gl.uniform1f(at.strong, soul.strength(t)); gl.uniform1f(at.free, soul.breath(t).free);
+    gl.uniform2f(at.info, now.shore, now.fire); gl.uniform2f(at.oldInfo, (old ?? now).shore, (old ?? now).fire); gl.uniform3fv(at.hot, hot); for (const [to, b] of [[at.sun, now.beams], [at.oldSun, (old ?? now).beams]]) gl.uniform3f(to, b?.x ?? 0, b?.y ?? 0, b ? 1 : 0); gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+}
 
 /** The photos. Each is coloured towards the song once, and then only moved, which costs next to nothing. */
 class Pictures {
   constructor(back, front, air) {
-    this.back = back; this.front = front; this.air = air; this.images = {}; this.ready = new Map(); this.shown = null; this.asked = new Map(); this.worker = new Worker('painter.js');
+    this.back = back; this.front = front; this.air = air; this.images = {}; this.ready = new Map(); this.shown = null; this.asked = new Map(); this.worker = new Worker('painter.js'); this.living = new Living(); // without WebGL, the photos stand still
+    this.living.canvas.addEventListener('webglcontextrestored', () => { if (this.files) this.clear(); this.living.begin(); });
     this.worker.onmessage = e => { this.asked.get(e.data.id)?.(e.data); this.asked.delete(e.data.id); }; this.worker.onerror = e => send('error', 'painter: ' + e.message);
   }
   /** Fetches every picture of a montage, still packed; they're inside the exe. Unpacked, one takes 8 MB. */
   async load(montage, colors) {
     const turns = {}; this.files = new Map(); // a scene that comes back shows its next photo
     for (const s of montage.scenes) if (Photos[s.background]) { const sides = Photos[s.background], k = turns[s.background] = (turns[s.background] ?? s.seed) + 1; this.files.set(s, { file: `${s.background.toLowerCase()}_${k % sides.length}`, ...sides[k % sides.length] }); }
-    await Promise.all([...new Set([...this.files.values()].flatMap(f => [f.file, ...f.near ? [f.file + '_near', f.file + '_fill'] : []]))].filter(f => !this.images[f]).map(async f => { this.images[f] = await (await fetch(f + '.webp')).blob(); }));
+    await Promise.all([...new Set([...this.files.values()].flatMap(f => [f.file, ...f.near ? [f.file + '_near', f.file + '_fill'] : [], ...f.move ? [f.file + '_move'] : []]))].filter(f => !this.images[f]).map(async f => { const answer = await fetch(f + '.webp'); if (answer.ok) this.images[f] = await answer.blob(); else send('error', 'missing: ' + f); }));
+    for (const f of this.files.values()) { if (!this.images[f.file + '_near'] || !this.images[f.file + '_fill']) delete f.near; if (!this.images[f.file + '_move']) delete f.move; }
     this.clear(); this.montage = montage; this.colors = colors; this.one = montage.scenes.length > 0 && montage.scenes[0].seed % 3 === 0; // every third cut in one colour
   }
   later = new Map(); // pictures for the scene on screen
-  clear() { for (const [s, picture] of this.later) if (this.files.has(s)) this.files.set(s, picture); this.later.clear(); this.back.textContent = this.front.textContent = ''; for (const s of [...this.ready.keys()]) this.drop(s); this.shown = this.now = null; }
-  drop(scene) { const { layer, smear, near } = this.ready.get(scene); for (const c of [layer, smear, near]) if (c) { c.getContext('bitmaprenderer').transferFromImageBitmap(null); c.width = c.height = 1; } this.ready.delete(scene); } // at once, not when the browser gets to it
+  clear() { for (const [s, picture] of this.later) if (this.files.has(s)) this.files.set(s, picture); this.later.clear(); this.back.textContent = this.front.textContent = ''; for (const s of [...this.ready.keys()]) this.drop(s); this.shown = this.now = this.old = null; }
+  drop(scene) { const { layer, smear, near, live } = this.ready.get(scene); if (live) this.living.free(live); if (this.old?.scene === scene) { this.old.made.near?.remove(); this.old = null; } for (const c of [layer, smear, near]) if (c) { c.getContext('bitmaprenderer').transferFromImageBitmap(null); c.width = c.height = 1; } this.ready.delete(scene); } // at once, not when the browser gets to it
   /** Where a scene's photo has room for words: l, c or r. */
   side(scene) { return this.files?.get(scene)?.side; }
   /** How much of a box (parts of the screen) is behind what is near: as a whole, and where it's most. */
@@ -36,18 +107,19 @@ class Pictures {
     const photo = this.files.get(scene); if (!photo) return true;
     let made = this.ready.get(scene);
     if (!made) {
-      for (const old of [...this.ready.keys()]) if (old !== this.shown) this.drop(old); // only this scene and the next
+      for (const old of [...this.ready.keys()]) if (old !== this.shown && old !== this.old?.scene) this.drop(old); // only this scene and the next
       this.ready.set(scene, made = {});
       const id = this.next = (this.next ?? 0) + 1, width = Math.round(Math.min(1920, innerWidth * devicePixelRatio * 1.05));
-      made.done = new Promise(done => this.asked.set(id, ({ layer, smear, near }) => {
+      made.done = new Promise(done => this.asked.set(id, ({ layer, smear, near, map, shore, beams, error }) => {
+        if (error) { send('error', `${photo.file}: ${error}`); if (this.files.get(scene) === photo) this.files.delete(scene); this.ready.delete(scene); return done(); } // the words go on without it
         const canvas = b => { const c = document.createElement('canvas'); c.width = b.width; c.height = b.height; c.getContext('bitmaprenderer').transferFromImageBitmap(b); return c; };
-        if (this.ready.get(scene) !== made) { layer.close(); smear.close(); near?.close(); } // no longer wanted
-        else { made.layer = canvas(layer); made.smear = canvas(smear); if (near) made.near = canvas(near); }
+        if (this.ready.get(scene) !== made) { layer.close(); smear.close(); near?.close(); map?.close(); beams?.image.close(); } // no longer wanted
+        else { if (this.living.gl) made.live = { width: layer.width, height: layer.height, photo: this.living.texture(layer), map: map && this.living.texture(map), beams: beams && { ...beams, image: this.living.texture(beams.image) }, shore, fire: scene.background === 'Fire' ? 1 : 0 }; else made.layer = canvas(layer); made.smear = canvas(smear); if (near) made.near = canvas(near); }
         done();
       }));
-      this.worker.postMessage({ id, blob: this.images[photo.file], near: photo.near && this.images[photo.file + '_near'], fill: photo.near && this.images[photo.file + '_fill'], width, height: Math.round(width * 9 / 16), side: photo.side, tint: this.colors.hot, one: this.one });
+      this.worker.postMessage({ id, blob: this.images[photo.file], near: photo.near && this.images[photo.file + '_near'], fill: photo.near && this.images[photo.file + '_fill'], move: photo.move && this.images[photo.file + '_move'], width, height: Math.round(width * 9 / 16), side: photo.side, sunny: !['Butterflies', 'Blossom', 'Rain', 'Umbrella', 'Snow', 'Room', 'Lanterns', 'Fire'].includes(scene.background), tint: this.colors.hot, one: this.one });
     }
-    return !!made.layer;
+    return !!made.smear;
   }
   /** A picture made for this song takes the photo's place, unless the scene is on screen: then from its next time. */
   async still({ at, file, side }) {
@@ -58,15 +130,24 @@ class Pictures {
     this.files.set(scene, { file, side }); if (this.ready.has(scene)) this.drop(scene);
   }
   until(scene) { const list = this.montage.scenes, next = list[list.indexOf(scene) + 1]; return next ? next.at : scene.at + 16; }
-  show(scene) {
+  /** soft: the last photo melts into this one instead of a cut. */
+  show(scene, soft) {
     if (this.shown === scene || !this.make(scene)) return; // after a jump, the last picture stays for a moment
-    const old = this.shown; this.back.textContent = this.front.textContent = ''; this.shown = scene; if (old && this.ready.has(old)) this.drop(old); if (this.later.has(old)) { this.files.set(old, this.later.get(old)); this.later.delete(old); } if (!this.files.has(scene)) { this.now = null; return; }
-    const { layer, smear } = this.now = this.ready.get(scene), r = random(scene.seed); layer.className = 'layer'; smear.className = 'smear'; this.back.append(layer);
+    const old = this.shown, before = old && this.ready.get(old); if (this.old) this.drop(this.old.scene); this.back.textContent = this.front.textContent = ''; this.shown = scene;
+    if (soft && before?.live && this.files.has(scene)) { this.old = { scene: old, made: before, way: this.way, closer: this.closer }; if (before.near) this.front.append(before.near); } else if (before) this.drop(old);
+    if (this.later.has(old)) { this.files.set(old, this.later.get(old)); this.later.delete(old); } if (!this.files.has(scene)) { this.now = null; return; }
+    const { smear, live } = this.now = this.ready.get(scene), layer = this.now.layer ??= this.living.canvas, r = random(scene.seed); if (live) this.now.layer = null; this.layer = layer; layer.className = 'layer'; smear.className = 'smear'; this.back.append(layer);
     this.lit = { Fire: 'radial-gradient(55vw 60vh at 50% 82%,#ff7a2050,#ff7a2000)', Stage: `radial-gradient(90vw 80vh at 50% 100%,${this.colors.hot}60,${this.colors.hot}00)` }[scene.background];
     if (this.lit) { this.glow ??= Object.assign(document.createElement('div'), { className: 'glow' }); this.glow.style.background = this.lit; this.back.append(this.glow); }
     this.back.append(smear); this.way = r() < .5 ? -1 : 1; this.closer = r() < .6;
     if (this.now.near) { this.now.near.className = 'near'; this.front.append(this.now.near); }
     this.close(scene, r);
+  }
+  /** What moves in the photo; soul: how strong the song is, and the wind. */
+  live(scene, t, soul, scale) {
+    if (!this.now?.live || this.shown !== scene) return; const mixed = this.old ? part(t, scene.at, 1.5) : 1; if (this.old && (mixed >= 1 || t < scene.at)) this.drop(this.old.scene);
+    if (this.old?.made.near) this.old.made.near.style.opacity = 1 - smooth(mixed); if (this.now.near) this.now.near.style.opacity = smooth(this.old ? part(mixed, .1, .7) : 1);
+    this.hot ??= {}; const hot = this.hot[this.colors.hot] ??= [1, 3, 5].map(i => parseInt(this.colors.hot.slice(i, i + 2), 16) / 255); this.living.draw(this.now.live, this.old?.made.live, mixed, { t, soul, hot, scale });
   }
   /** Something out of focus in a corner, right before the camera: at the side of the words, below them; leaves hang on the other side. */
   close(scene, r) {
@@ -78,31 +159,20 @@ class Pictures {
   }
   /** 0: sharp, 1: only the smear, for a fast pan. */
   rush(much) { this.front.style.opacity = 1 - much; const s = this.now?.smear; if (s) { s.style.opacity = much; s.style.visibility = much ? 'visible' : 'hidden'; } }
+  /** Where the slow camera of a scene is. */
+  pose(scene, t, way, closer, deep, calm) {
+    const length = Math.max(8, this.until(scene) - scene.at), p = Math.min(1.3, Math.max(0, (t - scene.at) / length)), much = Math.min(1, length / 12) * (calm ? .35 : 1), near = closer ? p : 1 - p, x = (p - .5) * way * much;
+    return { much, near, x, shift: x * (deep ? 1.2 : 2.6), scale: 1.045 + (deep ? .06 : .13) * much * near };
+  }
   /** A slow push in or out with a little drift: a still, filmed. */
   move(scene, t, level, calm) {
     if (!this.now || this.shown !== scene) return;
-    const length = Math.max(8, this.until(scene) - scene.at), p = clamp((t - scene.at) / length), much = Math.min(1, length / 12) * (calm ? .35 : 1), near = this.closer ? p : 1 - p;
     // In layers, each moves more the nearer it is, and they come up from below one after the other.
-    const deep = !!this.now.near, x = (p - .5) * this.way * much, come = calm ? 0 : Math.pow(1 - clamp((t - scene.at) / 1.4), 3);
-    this.now.layer.style.transform = `translate(${(x * (deep ? .7 : 1.6)).toFixed(3)}vw,0) scale(${(1.03 + (deep ? .035 : .07) * much * near + level * .008).toFixed(4)})`;
-    if (deep) this.now.near.style.transform = `translate(${(x * 1.3).toFixed(3)}vw,${(come * 5).toFixed(3)}vh) scale(${(1.032 + .06 * much * near + level * .012).toFixed(4)})`;
-    if (this.ahead) { const e = this.ahead, sway = calm ? 0 : Math.sin(t * .9 + scene.seed % 7) * .5; e.style.transform = `translate(${(x * 7 + sway).toFixed(3)}vw,${((e.down ? 1 : -1) * come * 16 + sway * .4).toFixed(3)}vh) scale(${(e.flip * (1 + .16 * much * near)).toFixed(4)},${(1 + .16 * much * near + level * .03).toFixed(4)})`; }
+    const deep = !!this.now.near, come = calm || this.old ? 0 : Math.pow(1 - clamp((t - scene.at) / 1.4), 3), { much, near, x, shift, scale } = this.pose(scene, t, this.way, this.closer, deep, calm), o = this.old, before = o && this.pose(o.scene, t, o.way, o.closer, !!o.made.near, calm), q = o ? smooth(part(t, scene.at, 1.5)) : 1; // one camera goes on through a melt
+    this.layer.style.transform = `translate(${(before ? before.shift + (shift - before.shift) * q : shift).toFixed(3)}vw,0) scale(${((before ? before.scale + (scale - before.scale) * q : scale) + level * .008).toFixed(4)})`;
+    if (deep) this.now.near.style.transform = `translate(${(x * 1.75).toFixed(3)}vw,${(come * 5).toFixed(3)}vh) scale(${(1.047 + .08 * much * near + level * .012).toFixed(4)})`;
+    if (this.ahead) { const e = this.ahead, sway = calm ? 0 : wave(t + scene.seed % 7, .9, 1.4, .5) * (e.down ? .5 : .9); e.style.transform = `translate(${(x * 7 + sway).toFixed(3)}vw,${((e.down ? 1 : -1) * come * 16 + sway * .4).toFixed(3)}vh) scale(${(e.flip * (1 + .16 * much * near)).toFixed(4)},${(1 + .16 * much * near + level * .03).toFixed(4)})`; }
     if (scene.background === 'Fire') this.glow.style.opacity = .5 + .25 * Math.sin(t * 7.3) * Math.sin(t * 3.1) + .15 * Math.sin(t * 12.7); else if (this.lit) this.glow.style.opacity = calm ? .1 : level * .6;
-  }
-  /** Falling snow and rain; each flake's place follows from the time alone. */
-  breathe(scene, t, calm) {
-    const c = this.air, rain = scene.background === 'Rain' || scene.background === 'Umbrella', on = rain || scene.background === 'Snow'; c.style.visibility = on ? 'visible' : 'hidden'; if (!on) return;
-    const w = Math.round(innerWidth * .6), h = Math.round(innerHeight * .6), g = c.getContext('2d'); if (c.width !== w || c.height !== h) { c.width = w; c.height = h; } else g.clearRect(0, 0, w, h);
-    const frac = x => x - Math.floor(x), r = random(scene.seed ^ 77), time = calm ? t * .6 : t;
-    if (rain) { // near drops are longer, faster and out of focus
-      g.lineCap = 'round';
-      for (let i = 0; i < 150; i++) { const a = r(), b = r(), d = .25 + .75 * r() ** 2, y = frac(b + time * (.7 + d)) * 1.3 - .2, x = frac(a - y * .05); g.strokeStyle = `rgba(215,228,245,${(.1 + .2 * d) * (calm ? .7 : 1)})`; g.lineWidth = .5 + 1.3 * d; g.beginPath(); g.moveTo(x * w, y * h); g.lineTo((x - .006 * d) * w, (y + .1 * d) * h); g.stroke(); }
-      return;
-    }
-    for (let i = 0; i < 130; i++) {
-      const a = r(), b = r(), d = .3 + .7 * r(), e = r(), y = frac(b + time * .05 * (.6 + d * 1.6)) * 1.06 - .03, x = frac(a + Math.sin(time * (.6 + e) + i) * .012 + time * .006 * d);
-      g.fillStyle = `rgba(235,240,250,${.2 + .4 * d * e})`; g.beginPath(); g.arc(x * w, y * h, .7 + d * d * 3.2 * (e > .9 ? 1.8 : 1), 0, 7); g.fill();
-    }
   }
 }
 

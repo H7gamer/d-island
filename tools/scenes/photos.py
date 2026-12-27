@@ -3,13 +3,14 @@
 """Makes music mode's pictures from whole photos: MusicMode/<scene>_<n>.webp and photos.js. Needs Pillow and numpy.
 py tools/scenes/photos.py --fetch <folder>   gets the photos from Wikimedia Commons (all CC0) into a folder outside the project
 py tools/scenes/photos.py <folder> [scenes]  cuts them to 16:9 and gives them one look
+py tools/scenes/photos.py --table           only writes photos.js again
 photos.json: per scene, each photo's file, author and page; at: the middle of the cut (parts of the width and height);
 size: how much of the largest possible cut; side: where words have room (l, c, r); light: brightness, 1 as it is;
 near: what stands in front of the words (layers.py); close: what passes right before the camera (CLOSE)."""
 import json, os, sys
 import numpy as np
 from PIL import Image, ImageFilter
-import layers
+import layers, motion
 
 HERE = os.path.dirname(os.path.abspath(__file__)); OUT = os.path.join(HERE, '..', '..', 'MusicMode')
 TABLE = json.load(open(os.path.join(HERE, 'photos.json'), encoding='utf-8'))
@@ -65,13 +66,16 @@ def closest(folder):
 
 if __name__ == '__main__':
     if sys.argv[1] == '--fetch': fetch(sys.argv[2]); sys.exit()
-    jobs = [(os.path.join(sys.argv[1], p['name'] + '.img'), os.path.join(OUT, f'{scene.lower()}_{n}'), p) for scene, photos in TABLE.items() if not sys.argv[2:] or scene in sys.argv[2:] for n, p in enumerate(photos)]
+    jobs = [] if sys.argv[1] == '--table' else [(os.path.join(sys.argv[1], p['name'] + '.img'), os.path.join(OUT, f'{scene.lower()}_{n}'), p) for scene, photos in TABLE.items() if not sys.argv[2:] or scene in sys.argv[2:] for n, p in enumerate(photos)]
     from concurrent.futures import ProcessPoolExecutor
     with ProcessPoolExecutor(2) as pool: nears = list(pool.map(make, jobs))
-    if not sys.argv[2:]: closest(sys.argv[1])
+    if jobs and not sys.argv[2:]: closest(sys.argv[1])
     path = os.path.join(HERE, 'near.json'); known = json.load(open(path)) if os.path.exists(path) else {}
     known.update({j[2]['name']: n for j, n in zip(jobs, nears)}); json.dump(known, open(path, 'w', newline='\n'), indent=0)
-    table = {s: [{'side': p['side'], **({'near': known[p['name']]} if known.get(p['name']) else {}), **({'close': p['close']} if 'close' in p else {})} for p in ph] for s, ph in TABLE.items()}
+    table = {s: [{'side': p['side'], **({'near': known[p['name']]} if 'near' in p and known.get(p['name']) else {}), **({'close': p['close']} if 'close' in p else {}), **({'move': 1} if motion.MOVES.get(f'{s.lower()}_{n}') else {})} for n, p in enumerate(ph)] for s, ph in TABLE.items()}
     with open(os.path.join(OUT, 'photos.js'), 'w', encoding='utf-8', newline='\n') as f:
         f.write("// D-Island - Copyright 2026 h7 (ibuildrigs) and contributors.\n// Licensed under the D-Island License 1.0; see LICENSE.txt and NOTICE.txt.\n// Written by tools/scenes/photos.py. side: where words have room; near: how much of each of 32 x 18 fields is in\n// front of the words, 0 to 9; close: what passes right before the camera.\n'use strict';\nconst Photos = {\n" + ',\n'.join(f' {s}: {json.dumps(p)}' for s, p in table.items()) + '\n};\n')
+    for s, ph in table.items():  # a scene whose files aren't there would never appear
+        for n, p in enumerate(ph):
+            for end in ['', *(['_near', '_fill'] if 'near' in p else []), *(['_move'] if 'move' in p else [])]: assert os.path.exists(os.path.join(OUT, f'{s.lower()}_{n}{end}.webp')), (s, n, end)
     print(len(jobs), 'pictures')

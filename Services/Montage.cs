@@ -32,12 +32,18 @@ public enum MontageLayout
     Spread, // letters moving apart, for held words
     Drift,  // the line, floating
     Quiet,  // the line, small, in a corner
+    Flight, // the words hang in space, and the camera flies from one to the next
+    Block,  // words of different kinds locked into one block
     Title,  // no words: the song's name
     Empty,  // no words: only the background
 }
 
 [JsonConverter(typeof(JsonStringEnumConverter))]
-public enum MontageEnter { Cut, Punch, Whip, Fade }
+public enum MontageEnter
+{
+    Cut, Punch, Whip, Fade,
+    Through, // the words before rush past the camera, and these are behind them
+}
 
 [JsonConverter(typeof(JsonStringEnumConverter))]
 public enum MontageEffect
@@ -73,26 +79,28 @@ public static class MontageDirector
     private const double Linger = 2.5;   // a line stays this long after its last word began
     private const double Bright = 1;     // at least this long between flashes and swaps: well under three a second (WCAG 2.3.1)
 
-    /// <param name="Scene">Another scene after this long, if the words don't ask for one.</param>
+    /// <param name="Words">How many words a shot should have, and at most.</param>
+    /// <param name="Scene">About how long a scene lasts, shorter where the song is strong.</param>
     /// <param name="Least">No scene is shorter.</param>
+    /// <param name="Whole">How often a line stays in one piece, for the shots that travel along it.</param>
     /// <param name="Backgrounds">For songs, or parts of them, with nothing to picture.</param>
-    private sealed record Taste(int Words, double Scene, double Least, MontageBackground[] Backgrounds, MontageLayout[] Layouts, MontageEnter[] Enters);
+    private sealed record Taste(double Words, int Most, double Scene, double Least, double Whole, MontageBackground[] Backgrounds, MontageLayout[] Layouts, MontageEnter[] Enters);
 
     private static readonly Dictionary<MontageStyle, Taste> Tastes = new()
     {
-        [MontageStyle.Cinematic] = new(3, 14, 3.5,
+        [MontageStyle.Cinematic] = new(2.6, 4, 9, 3, .3,
             new[] { MontageBackground.Field, MontageBackground.Clouds, MontageBackground.Mountains, MontageBackground.Road, MontageBackground.Sea, MontageBackground.Night },
             new[] { MontageLayout.Lead },
             new[] { MontageEnter.Fade }),
-        [MontageStyle.Hype] = new(4, 8, 3,
+        [MontageStyle.Hype] = new(2.4, 5, 5, 2.2, .4,
             new[] { MontageBackground.Stage, MontageBackground.Rays, MontageBackground.City, MontageBackground.Rings, MontageBackground.Planes, MontageBackground.Road },
-            new[] { MontageLayout.Slam, MontageLayout.Slam, MontageLayout.Poster, MontageLayout.Stack, MontageLayout.Split, MontageLayout.Echo },
-            new[] { MontageEnter.Cut, MontageEnter.Punch, MontageEnter.Whip }),
-        [MontageStyle.Clean] = new(5, 13, 5,
+            new[] { MontageLayout.Slam, MontageLayout.Slam, MontageLayout.Poster, MontageLayout.Stack, MontageLayout.Split, MontageLayout.Echo, MontageLayout.Block },
+            new[] { MontageEnter.Cut, MontageEnter.Punch, MontageEnter.Whip, MontageEnter.Through }),
+        [MontageStyle.Clean] = new(4, 6, 10, 4, .3,
             new[] { MontageBackground.Planes, MontageBackground.Contours, MontageBackground.Desert, MontageBackground.Rings },
-            new[] { MontageLayout.Poster, MontageLayout.Stack, MontageLayout.Drift, MontageLayout.Split, MontageLayout.Quiet },
+            new[] { MontageLayout.Poster, MontageLayout.Stack, MontageLayout.Drift, MontageLayout.Split, MontageLayout.Quiet, MontageLayout.Block },
             new[] { MontageEnter.Cut, MontageEnter.Cut, MontageEnter.Punch }),
-        [MontageStyle.Dreamy] = new(9, 18, 8,
+        [MontageStyle.Dreamy] = new(7, 10, 13, 6, 0,
             new[] { MontageBackground.Haze, MontageBackground.Clouds, MontageBackground.Blossom, MontageBackground.Night },
             new[] { MontageLayout.Drift, MontageLayout.Drift, MontageLayout.Quiet, MontageLayout.Stack },
             new[] { MontageEnter.Fade }),
@@ -111,6 +119,7 @@ public static class MontageDirector
         var pictured = hits.Where(h => h.Line < lines.Count && Views.ContainsKey(h.What)).Select(h => (h.Line, Word: WordAt(lines[h.Line], h.At))).ToHashSet();
         var repeats = lines.Where(l => l.Text.Length > 0).GroupBy(l => Key(l.Text)).Where(g => g.Count() > 1).Select(g => g.Key).ToHashSet();
         var remembered = new Dictionary<string, int>(); // a repeated line gets the same shots again
+        if (!(seconds > 0) && lines.Count == 0) seconds = 600; // a live stream, or the player sends the length a moment later
         var end = Math.Max(seconds, lines.Count > 0 ? lines[^1].Start.TotalSeconds + Linger : 0);
         var at = 0.0;
         MontageLayout? last = null;
@@ -134,12 +143,14 @@ public static class MontageDirector
             var own = new Random(seed);
             var lastWord = line.Words is { Count: > 0 } w ? Math.Max((w[^1].End ?? w[^1].Start).TotalSeconds, w[^1].Start.TotalSeconds) : start + 2;
             var until = next - lastWord > (line.Guessed ? Gap + 2 : Gap) ? Math.Min(lastWord + (line.Guessed ? Linger + 1.5 : Linger), next) : next; // it may be sung slower than estimated
-            foreach (var (from, count) in Phrases(line, line.Guessed ? Math.Max(taste.Words, 5) : taste.Words)) // fewer cuts that rest on an estimate
+            // Some lines stay whole, and the camera travels along them.
+            var travels = !calm && line.Words is { Count: >= 3 and <= 8 } && until - start >= 1.4 && own.NextDouble() < taste.Whole;
+            foreach (var (from, count) in travels ? new() { (0, line.Words!.Count) } : line.Words is { Count: > 0 } sung ? MontagePlanner.Phrases(sung, until, line.Guessed ? Math.Max(taste.Words, 5) : taste.Words, taste.Most) : new() { (0, 0) }) // fewer cuts that rest on an estimate
             {
                 var begins = from == 0 ? start : line.Words![from].Start.TotalSeconds;
                 var ends = line.Words is { } words && from + count < words.Count ? words[from + count].Start.TotalSeconds : until;
                 if (ends - begins < 0.05) continue;
-                var layout = Layout(line, from, count, ends - begins, taste, last, own);
+                var layout = travels ? own.NextDouble() < (last == MontageLayout.Flight ? 0 : last == MontageLayout.Block ? 1 : .6) ? MontageLayout.Flight : MontageLayout.Block : Layout(line, from, count, ends - begins, taste, last, own);
                 last = layout;
                 shots.Add(new MontageShot(begins, ends, i, from, count, layout, taste.Enters[own.Next(taste.Enters.Length)],
                     calm ? Array.Empty<MontageEffect>() : Effects(style, layout, own), own.Next(1 << 20), LeadWord(line, from, count, k => pictured.Contains((i, k)))));
@@ -148,7 +159,7 @@ public static class MontageDirector
         }
         Without(at, end);
         LimitFlashes(shots);
-        return new Montage(3, style, calm, Scenes(), shots);
+        return new Montage(4, style, calm, Scenes(), shots);
 
         // Between the singing: the title at the start, and otherwise only the scene. (The album art used to come up
         // in these breaks, which looked random.)
@@ -173,52 +184,28 @@ public static class MontageDirector
         List<MontageScene> Scenes()
         {
             var views = hits.Where(h => Views.ContainsKey(h.What)).ToLookup(h => h.Line, h => Views[h.What]);
-            var about = views.SelectMany(g => g).GroupBy(v => v.Scene)
-                .OrderByDescending(g => g.Sum(v => v.Weight)).Select(g => g.Key).ToArray();
-            var pool = taste.Backgrounds.OrderBy(_ => random.Next()).ToArray();
-            var scenes = new List<MontageScene>();
-            var ofLine = new Dictionary<string, MontageBackground>(); // a chorus comes back with its scene
-            var turn = 0;
-            (MontageBackground Scene, double At)? missed = null; // wanted, but too soon after the last cut
-            foreach (var shot in shots)
+            var about = views.SelectMany(g => g).GroupBy(v => v.Scene).ToDictionary(g => g.Key, g => g.Sum(v => v.Weight));
+            var titled = views[lines.Count].Select(v => (v.Scene, v.Weight)).ToArray();
+            // A scene never changes in the middle of a line.
+            var starts = Enumerable.Range(0, shots.Count).Where(k => shots[k].Line < 0 || shots[k].From == 0).ToArray();
+            var paces = starts.Select(Pace).ToArray();
+            var usual = paces.Where(x => x > 0).DefaultIfEmpty(1).OrderBy(x => x).ToArray() is var sorted ? sorted[sorted.Length / 2] : 1;
+            var spots = new List<MontagePlanner.Spot>();
+            for (var k = 0; k < starts.Length; k++)
             {
-                if (shot.Line >= 0 && shot.From > 0) continue; // never in the middle of a line
-                var since = scenes.Count == 0 ? double.MaxValue : shot.At - scenes[^1].At;
-                var wanted = shot.Line >= 0 ? Of(shot.Line) : null;
-                if (wanted is null && missed is { } late && shot.At - late.At < 6) wanted = late.Scene;
+                var shot = shots[starts[k]];
                 var key = shot.Line >= 0 ? Key(lines[shot.Line].Text) : "";
-                if (wanted is null && key.Length > 0 && repeats.Contains(key) && ofLine.TryGetValue(key, out var before) && since >= taste.Scene / 2) wanted = before;
-
-                if (scenes.Count == 0) Start(shot.At, wanted ?? Ahead(shot) ?? Of(lines.Count) ?? (about.Length > 0 ? about[0] : pool[turn++ % pool.Length]));
-                else if (wanted is { } scene && scene != scenes[^1].Background)
-                {
-                    if (since >= taste.Least) Start(shot.At, scene);
-                    else missed = (scene, shot.At);
-                }
-                else if (since >= (wanted is null ? taste.Scene : taste.Scene * 2)) Start(shot.At, Another());
-                if (key.Length > 0) ofLine.TryAdd(key, scenes[^1].Background);
+                var chorus = key.Length > 3 && repeats.Contains(key);
+                var wanted = shot.Line >= 0 ? views[shot.Line].Select(v => (v.Scene, v.Weight)).ToArray() : k == 0 ? titled : Array.Empty<(MontageBackground, int)>();
+                spots.Add(new(shot.At, Until(k), key, wanted,
+                    shot.Line < 0 ? 0.2 : Math.Clamp(0.45 + 0.25 * (paces[k] / usual - 1) + (chorus ? 0.3 : 0), 0.2, 1),
+                    chorus && !(k > 0 && spots[k - 1].Key is { Length: > 3 } before && repeats.Contains(before))));
             }
-            if (scenes.Count == 0) Start(0, pool[0]);
-            return scenes;
+            return MontagePlanner.Scenes(spots, taste.Scene, taste.Least, about, taste.Backgrounds, random)
+                .Select(s => new MontageScene(s.At, s.Scene, random.Next(1 << 20))).ToList();
 
-            MontageBackground? Of(int line) => views[line].OrderByDescending(v => v.Weight).Select(v => (MontageBackground?)v.Scene).FirstOrDefault();
-
-            MontageBackground? Ahead(MontageShot shot) => shots.Where(s => s.Line >= 0 && s.At - shot.At < 20).Select(s => Of(s.Line)).FirstOrDefault(s => s is not null);
-
-            void Start(double at, MontageBackground background)
-            {
-                scenes.Add(new MontageScene(at, background, random.Next(1 << 20)));
-                missed = null;
-            }
-
-            // Nothing to picture for a while: something else the song is about, or else a scene of the style.
-            MontageBackground Another()
-            {
-                var known = about.Take(5).Where(b => b != scenes[^1].Background && (scenes.Count < 2 || b != scenes[^2].Background)).ToArray();
-                if (known.Length > 0 && random.NextDouble() < 0.7) return known[random.Next(known.Length)];
-                var background = pool[turn++ % pool.Length];
-                return background == scenes[^1].Background ? pool[turn++ % pool.Length] : background;
-            }
+            double Until(int k) => k + 1 < starts.Length ? shots[starts[k + 1]].At : shots[^1].Until;
+            double Pace(int shot, int k) => shots[shot].Line < 0 ? 0 : Math.Max(1, lines[shots[shot].Line].Words?.Count ?? 4) / Math.Max(0.4, Until(k) - shots[shot].At);
         }
     }
 
@@ -268,38 +255,6 @@ public static class MontageDirector
         return time > 0 && words / time >= 3 ? MontageStyle.Hype : MontageStyle.Cinematic;
     }
 
-    /// <summary>Cuts a line where the singer pauses longest, until each part is short enough. Lines without word times stay whole.</summary>
-    private static List<(int From, int Count)> Phrases(LyricLine line, int most)
-    {
-        var parts = new List<(int, int)>();
-        if (line.Words is not { Count: > 0 } words)
-        {
-            parts.Add((0, 0));
-            return parts;
-        }
-        Cut(0, words.Count);
-        return parts;
-
-        void Cut(int from, int count)
-        {
-            if (count <= most)
-            {
-                parts.Add((from, count));
-                return;
-            }
-            var (best, longest) = (count / 2, double.MinValue);
-            for (var k = 1; k < count; k++)
-            {
-                if (count > 3 && (k == 1 || k == count - 1)) continue; // no single words left over
-                var pause = (words[from + k].Start - (words[from + k - 1].End ?? words[from + k - 1].Start)).TotalSeconds
-                            - 0.15 * Math.Abs(k - count / 2.0) / count; // else near the middle
-                if (pause > longest) (best, longest) = (k, pause);
-            }
-            Cut(from, best);
-            Cut(from + best, count - best);
-        }
-    }
-
     private static MontageLayout Layout(LyricLine line, int from, int count, double length, Taste taste, MontageLayout? last, Random random)
     {
         if (taste.Layouts is [MontageLayout.Lead]) return MontageLayout.Lead;
@@ -313,6 +268,7 @@ public static class MontageDirector
         {
             // A word needs time to be read, and one alone on the screen most of all.
             MontageLayout.Slam => !line.Guessed && length / count >= 0.22 && texts.All(t => t.Length <= 12),
+            MontageLayout.Block => count is >= 2 and <= 6 && texts.All(t => t.Length <= 14),
             MontageLayout.Stack or MontageLayout.Poster => count <= 6 && texts.All(t => t.Length <= 16),
             MontageLayout.Split => count is >= 2 and <= 6 && texts.All(t => t.Length <= 12),
             MontageLayout.Echo => count <= 3 && letters <= 16 && length >= 0.7,

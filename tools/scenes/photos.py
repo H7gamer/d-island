@@ -1,7 +1,7 @@
 # D-Island - Copyright 2026 h7 (ibuildrigs) and contributors.
-# Licensed under the D-Island License 1.0; see LICENSE.txt and NOTICE.txt.
+# Licensed under the D-Island License 1.1; see LICENSE.txt and NOTICE.txt.
 """Makes music mode's pictures from whole photos: MusicMode/<scene>_<n>.webp and photos.js. Needs Pillow and numpy.
-py tools/scenes/photos.py --fetch <folder>   gets the photos from Wikimedia Commons (all CC0) into a folder outside the project
+py tools/scenes/photos.py --fetch <folder>   gets the photos from Wikimedia Commons (all CC0 or public domain) and NASA (url) into a folder outside the project
 py tools/scenes/photos.py <folder> [scenes]  cuts them to 16:9 and gives them one look
 py tools/scenes/photos.py --table           only writes photos.js again
 photos.json: per scene, each photo's file, author and page; at: the middle of the cut (parts of the width and height);
@@ -22,7 +22,7 @@ def fetch(folder):
     for p in (p for photos in TABLE.values() for p in photos):
         path = os.path.join(folder, p['name'] + '.img')
         if os.path.exists(path): continue
-        url = 'https://commons.wikimedia.org/wiki/Special:FilePath/' + urllib.parse.quote(p['file']) + '?width=1920'
+        url = p.get('url') or 'https://commons.wikimedia.org/wiki/Special:FilePath/' + urllib.parse.quote(p['file']) + '?width=1920'
         with urllib.request.urlopen(urllib.request.Request(url, headers={'User-Agent': 'image-finder/1.0'}), timeout=60) as r: data = r.read()
         open(path, 'wb').write(data); print(p['name'], len(data) // 1024, 'KB', flush=True); time.sleep(2)
 
@@ -74,7 +74,7 @@ if __name__ == '__main__':
     known.update({j[2]['name']: n for j, n in zip(jobs, nears)}); json.dump(known, open(path, 'w', newline='\n'), indent=0)
     table = {s: [{'side': p['side'], **({'near': known[p['name']]} if 'near' in p and known.get(p['name']) else {}), **({'close': p['close']} if 'close' in p else {}), **({'move': 1} if motion.MOVES.get(f'{s.lower()}_{n}') else {})} for n, p in enumerate(ph)] for s, ph in TABLE.items()}
     with open(os.path.join(OUT, 'photos.js'), 'w', encoding='utf-8', newline='\n') as f:
-        f.write("// D-Island - Copyright 2026 h7 (ibuildrigs) and contributors.\n// Licensed under the D-Island License 1.0; see LICENSE.txt and NOTICE.txt.\n// Written by tools/scenes/photos.py. side: where words have room; near: how much of each of 32 x 18 fields is in\n// front of the words, 0 to 9; close: what passes right before the camera.\n'use strict';\nconst Photos = {\n" + ',\n'.join(f' {s}: {json.dumps(p)}' for s, p in table.items()) + '\n};\n')
+        f.write("// D-Island - Copyright 2026 h7 (ibuildrigs) and contributors.\n// Licensed under the D-Island License 1.1; see LICENSE.txt and NOTICE.txt.\n// Written by tools/scenes/photos.py. side: where words have room; near: how much of each of 32 x 18 fields is in\n// front of the words, 0 to 9; close: what passes right before the camera.\n'use strict';\nconst Photos = {\n" + ',\n'.join(f' {s}: {json.dumps(p)}' for s, p in table.items()) + '\n};\n')
     for s, ph in table.items():  # a scene whose files aren't there would never appear
         for n, p in enumerate(ph):
             for end in ['', *(['_near', '_fill'] if 'near' in p else []), *(['_move'] if 'move' in p else [])]: assert os.path.exists(os.path.join(OUT, f'{s.lower()}_{n}{end}.webp')), (s, n, end)

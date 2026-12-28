@@ -1,5 +1,5 @@
 // D-Island - Copyright 2026 h7 (ibuildrigs) and contributors.
-// Licensed under the D-Island License 1.0; see LICENSE.txt and NOTICE.txt.
+// Licensed under the D-Island License 1.1; see LICENSE.txt and NOTICE.txt.
 
 #if DEBUG // the maintainer's numbers: Release builds don't contain any of this
 using System.IO;

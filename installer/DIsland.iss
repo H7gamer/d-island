@@ -1,5 +1,5 @@
 ; D-Island - Copyright 2026 h7 (ibuildrigs) and contributors.
-; Licensed under the D-Island License 1.0; see LICENSE.txt and NOTICE.txt.
+; Licensed under the D-Island License 1.1; see LICENSE.txt and NOTICE.txt.
 
 ; D-Island installer (Inno Setup 6). Build with tools\build-installer.ps1, which publishes the app and
 ; passes AppVersion, PublishDir and IconFile.
@@ -27,11 +27,11 @@ AppPublisher=ibuildrigs
 AppPublisherURL=https://ibuildrigs.com
 AppSupportURL=https://github.com/H7gamer/d-island/issues
 AppUpdatesURL=https://github.com/H7gamer/d-island/releases
-AppCopyright=Copyright (c) 2026 h7 (ibuildrigs). Licensed under the D-Island License 1.0.
+AppCopyright=Copyright (c) 2026 h7 (ibuildrigs). Licensed under the D-Island License 1.1.
 AppComments=A Dynamic Island for Windows. Built by h7.
 AppContact=https://ibuildrigs.com
 VersionInfoCompany=ibuildrigs
-VersionInfoCopyright=Copyright (c) 2026 h7 (ibuildrigs). Licensed under the D-Island License 1.0.
+VersionInfoCopyright=Copyright (c) 2026 h7 (ibuildrigs). Licensed under the D-Island License 1.1.
 VersionInfoDescription=D-Island setup
 ; The D-Island License, which the user must accept; NOTICE.txt (official sources, required credit) is
 ; installed next to it and linked from Settings > About.

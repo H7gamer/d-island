@@ -1,5 +1,5 @@
 # D-Island - Copyright 2026 h7 (ibuildrigs) and contributors.
-# Licensed under the D-Island License 1.0; see LICENSE.txt and NOTICE.txt.
+# Licensed under the D-Island License 1.1; see LICENSE.txt and NOTICE.txt.
 """Splits a photo in two, so words can go behind what is near: people, trees, mountains. Used by photos.py.
 near, in photos.json: a number: what is darker than that and reaches the ground (silhouettes); "sky": all but the
 sky, by its colours; "0.36 down": as a number, and all below it. A list adds the part of the photo to look in (left, top, right, bottom)."""

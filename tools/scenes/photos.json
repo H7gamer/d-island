@@ -185,5 +185,38 @@
   {"name": "moon_c", "file": "Moonlit Moments (Unsplash).jpg", "by": "Linda Xu", "page": "https://commons.wikimedia.org/wiki/File:Moonlit_Moments_(Unsplash).jpg", "side": "l", "close": "leaves"},
   {"name": "moon_b", "file": "Full moon over Mainz (Unsplash).jpg", "by": "Fabian Oelkers", "page": "https://commons.wikimedia.org/wiki/File:Full_moon_over_Mainz_(Unsplash).jpg", "side": "r", "at": [0.62, 0.5], "size": 0.8, "close": "pine"},
   {"name": "moon_d", "file": "Moon at dawn over trees (Unsplash).jpg", "by": "Brandon Morgan", "page": "https://commons.wikimedia.org/wiki/File:Moon_at_dawn_over_trees_(Unsplash).jpg", "side": "l", "at": [0.5, 0], "near": 0.09}
+ ],
+ "Hall": [
+  {"name": "hall", "file": "Empty concert hall in Katowice (Unsplash).jpg", "by": "Radek Grzybowski", "page": "https://commons.wikimedia.org/wiki/File:Empty_concert_hall_in_Katowice_(Unsplash).jpg", "side": "c", "at": [0.5, 0.3], "size": 0.86}
+ ],
+ "Nebula": [
+  {"name": "nebula_a", "url": "https://images-assets.nasa.gov/image/PIA23121/PIA23121~large.jpg", "by": "NASA/JPL-Caltech", "page": "https://images.nasa.gov/details/PIA23121", "side": "r", "at": [0.55, 0.5]},
+  {"name": "nebula_b", "file": "Barnard 11 and Thor's Lightning in O3 RGB.jpg", "by": "Gianni.lacroce", "page": "https://commons.wikimedia.org/wiki/File:Barnard_11_and_Thor's_Lightning_in_O3_RGB.jpg", "side": "l"},
+  {"name": "nebula_c", "file": "Colorful galaxy (Unsplash).jpg", "by": "Jeremy Thomas", "page": "https://commons.wikimedia.org/wiki/File:Colorful_galaxy_(Unsplash).jpg", "side": "c"}
+ ],
+ "Galaxy": [
+  {"name": "galaxy_a", "url": "https://images-assets.nasa.gov/image/PIA13440/PIA13440~orig.jpg", "by": "NASA/JPL-Caltech/UCLA", "page": "https://images.nasa.gov/details/PIA13440", "side": "c"},
+  {"name": "galaxy_b", "url": "https://images-assets.nasa.gov/image/GSFC_20171208_Archive_e000278/GSFC_20171208_Archive_e000278~orig.jpg", "by": "NASA", "page": "https://images.nasa.gov/details/GSFC_20171208_Archive_e000278", "side": "c"},
+  {"name": "galaxy_c", "file": "Milky Way (Unsplash).jpg", "by": "Billy Huynh", "page": "https://commons.wikimedia.org/wiki/File:Milky_Way_(Unsplash).jpg", "side": "r"}
+ ],
+ "Earth": [
+  {"name": "earth_a", "url": "https://images-assets.nasa.gov/image/STS052-23-022/STS052-23-022~large.jpg", "by": "NASA", "page": "https://images.nasa.gov/details/STS052-23-022", "side": "c", "at": [0.5, 0.5]},
+  {"name": "earth_b", "url": "https://images-assets.nasa.gov/image/STS047-54-018/STS047-54-018~large.jpg", "by": "NASA", "page": "https://images.nasa.gov/details/STS047-54-018", "side": "c"},
+  {"name": "earth_c", "url": "https://images-assets.nasa.gov/image/iss072e618284/iss072e618284~large.jpg", "by": "NASA", "page": "https://images.nasa.gov/details/iss072e618284", "side": "c"}
+ ],
+ "Planet": [
+  {"name": "saturn_a", "file": "Saturn from Cassini Orbiter (2004-10-06).jpg", "by": "NASA/JPL/Space Science Institute", "page": "https://commons.wikimedia.org/wiki/File:Saturn_from_Cassini_Orbiter_(2004-10-06).jpg", "side": "l", "at": [0.4, 0.5]},
+  {"name": "saturn_b", "file": "Saturn eclipse.jpg", "by": "NASA/JPL/Space Science Institute", "page": "https://commons.wikimedia.org/wiki/File:Saturn_eclipse.jpg", "side": "c"},
+  {"name": "moon_near", "url": "https://images-assets.nasa.gov/image/art002e020922/art002e020922~large.jpg", "by": "NASA", "page": "https://images.nasa.gov/details/art002e020922", "side": "r", "light": 1.1},
+  {"name": "jupiter", "file": "Jovian Tempest.tif", "by": "NASA/JPL-Caltech/SwRI/MSSS", "page": "https://commons.wikimedia.org/wiki/File:Jovian_Tempest.tif", "side": "c"}
+ ],
+ "Aurora": [
+  {"name": "aurora_a", "file": "Colorful aurora borealis (Unsplash).jpg", "by": "Alan Labisch", "page": "https://commons.wikimedia.org/wiki/File:Colorful_aurora_borealis_(Unsplash).jpg", "side": "c"},
+  {"name": "aurora_b", "file": "Green and red polar lights (Unsplash).jpg", "by": "Nelly Volkovich", "page": "https://commons.wikimedia.org/wiki/File:Green_and_red_polar_lights_(Unsplash).jpg", "side": "c"},
+  {"name": "aurora_c", "file": "Green Northern Lights Tromsø (Unsplash).jpg", "by": "Adithya Ananth", "page": "https://commons.wikimedia.org/wiki/File:Green_Northern_Lights_Troms%C3%B8_(Unsplash).jpg", "side": "r", "light": 1.3}
+ ],
+ "Trails": [
+  {"name": "trails_a", "file": "Longmont star trails (Unsplash).jpg", "by": "Jeremy Thomas", "page": "https://commons.wikimedia.org/wiki/File:Longmont_star_trails_(Unsplash).jpg", "side": "r", "light": 0.75},
+  {"name": "trails_b", "file": "Black Mountain Rd (Unsplash).jpg", "by": "Austin Schmid", "page": "https://commons.wikimedia.org/wiki/File:Black_Mountain_Rd_(Unsplash).jpg", "side": "c"}
  ]
 }

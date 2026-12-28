@@ -1,5 +1,5 @@
 // D-Island - Copyright 2026 h7 (ibuildrigs) and contributors.
-// Licensed under the D-Island License 1.0; see LICENSE.txt and NOTICE.txt.
+// Licensed under the D-Island License 1.1; see LICENSE.txt and NOTICE.txt.
 
 using System.Windows;
 using System.Windows.Controls;
@@ -65,6 +65,7 @@ public partial class MainWindow
         _lyricTimer.Stop();
         _lyricLookup.Stop();
         _lyricsCancel?.Cancel();
+        StopCheckingLyrics();
         _lyricsService.Dispose();
         _playerLyrics.Dispose();
     }
@@ -174,12 +175,13 @@ public partial class MainWindow
         var own = PlayerLyrics.For(song.AppId, _settings) is { } player
             ? await _playerLyrics.GetAsync(player, song.Title, song.Artist, song.Duration, cancel)
             : null;
-        if (own is { Synced: true }) return own;
+        if (own is { Synced: true }) return own; // the player's own are this song's
 
         Lyrics? other = null;
         Exception? failed = null;
         try { other = await _lyricsService.GetAsync(song.Title, song.Artist, song.Duration, cancel); }
         catch (Exception ex) when (!cancel.IsCancellationRequested) { failed = ex; }
+        if (failed is null && (_settings.WiderLyrics || _settings.CheckLyrics)) other = await BetterLyricsAsync(song, other, cancel);
         if (other is { Synced: true }) return other;
 
         // YouTube Music has no times, so it only helps now; asked earlier, it would open its browser for nothing.
@@ -413,12 +415,12 @@ public partial class MainWindow
 
         if (_state.IsExpanded) Glow(index >= 0 ? _lyricRows[index] : null, LyricsGlow, _lyricWords, line, heldUntil is null ? -1 : sung - 1, heldUntil - position);
 
-        if (!media.IsPlaying || _scrubbing) return;
+        if (!media.IsPlaying || media.Rate <= 0 || _scrubbing) return;
         TimeSpan? next = index + 1 < lyrics.Lines.Count ? lyrics.Lines[index + 1].Start : null;
         if (sung < (line?.Words?.Count ?? 0) && line!.Words![sung].Start is var word && !(next < word)) next = word;
         if (heldUntil is { } stops && !(next < stops)) next = stops;
         if (next is not { } until) return;
-        var wait = until - position;
+        var wait = (until - position) / media.Rate;
         // Players drift from the estimate, so look again now and then during long lines.
         _lyricTimer.Interval = TimeSpan.FromMilliseconds(Math.Clamp(wait.TotalMilliseconds + 5, 20, 5000));
         _lyricTimer.Start();

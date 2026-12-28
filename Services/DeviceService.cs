@@ -1,5 +1,5 @@
 // D-Island - Copyright 2026 h7 (ibuildrigs) and contributors.
-// Licensed under the D-Island License 1.0; see LICENSE.txt and NOTICE.txt.
+// Licensed under the D-Island License 1.1; see LICENSE.txt and NOTICE.txt.
 
 using System.Windows.Threading;
 using Windows.Devices.Enumeration;
@@ -23,7 +23,8 @@ public enum DeviceKind
 }
 
 /// <summary>A device connected or disconnected; <see cref="Battery"/> in percent when the device reports it.</summary>
-public sealed record DeviceEvent(string Name, DeviceKind Kind, bool Connected, int? Battery = null);
+/// <param name="Before">How often it already came or went in the last five minutes.</param>
+public sealed record DeviceEvent(string Name, DeviceKind Kind, bool Connected, int? Battery = null, int Before = 0);
 
 /// <summary>
 /// Watches device containers (one per physical device, the unit "Devices and Printers" shows) and
@@ -40,6 +41,7 @@ public sealed class DeviceService : IDisposable
     private readonly Dictionary<string, (string Name, DeviceKind Kind, bool Connected)> _devices = new();
     private readonly Dictionary<string, DateTime> _recent = new();
     private readonly HashSet<string> _batteryReported = new();
+    private readonly Dictionary<string, List<DateTime>> _changes = new(); // by name
     private DeviceWatcher? _watcher;
     private bool _ready;
 
@@ -148,9 +150,11 @@ public sealed class DeviceService : IDisposable
         // a repeat that brings the battery the first report lacked goes through (updating the alert).
         var key = $"{name}|{connected}";
         var now = DateTime.UtcNow;
-        if (_recent.TryGetValue(key, out var last) && now - last < TimeSpan.FromSeconds(4)
-            && (battery is null || _batteryReported.Contains(key)))
-            return;
+        var again = _recent.TryGetValue(key, out var last) && now - last < TimeSpan.FromSeconds(4);
+        if (again && (battery is null || _batteryReported.Contains(key))) return;
+        if (!_changes.TryGetValue(name, out var changes)) _changes[name] = changes = new();
+        changes.RemoveAll(t => now - t > TimeSpan.FromMinutes(5));
+        if (!again) changes.Add(now);
         _recent[key] = now;
         if (battery is not null) _batteryReported.Add(key);
         else _batteryReported.Remove(key);
@@ -160,7 +164,7 @@ public sealed class DeviceService : IDisposable
                 _recent.Remove(old);
         }
 
-        Changed?.Invoke(new DeviceEvent(name, kind, connected, battery));
+        Changed?.Invoke(new DeviceEvent(name, kind, connected, battery, Math.Max(0, changes.Count - 1)));
     }
 
     /// <summary>Printers (network ones come and go) and virtual print queues aren't worth an alert.</summary>

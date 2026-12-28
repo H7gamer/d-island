@@ -1,5 +1,5 @@
 // D-Island - Copyright 2026 h7 (ibuildrigs) and contributors.
-// Licensed under the D-Island License 1.0; see LICENSE.txt and NOTICE.txt.
+// Licensed under the D-Island License 1.1; see LICENSE.txt and NOTICE.txt.
 
 using System.Diagnostics;
 using System.IO;
@@ -26,7 +26,7 @@ public sealed class MusicMode : IDisposable
 
     public bool IsOpen => _process is not null;
 
-    /// <summary>What the user did there: close, play, next, previous, remix or style (with its name).</summary>
+    /// <summary>What the user did there: close, play, next, previous, remix or style (with its name). Or ready, with the number of the song that can be shown now.</summary>
     public event Action<string, string?>? Command;
 
     public event Action? Closed;
@@ -70,17 +70,32 @@ public sealed class MusicMode : IDisposable
 
     private int _set; // which song message a still belongs to
 
+    /// <summary>The number of the song sent last.</summary>
+    public string Song => _set.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+    /// <summary>A new song waits for its lyrics: the page shows its name meanwhile.</summary>
+    public void SendWait(MediaInfo media) => Send(new JsonObject { ["type"] = "wait", ["title"] = media.Title, ["artist"] = media.Artist });
+
     /// <summary>A picture for a scene of the song sent last.</summary>
     public void SendStill(AiStill still) => Send(new JsonObject { ["type"] = "still", ["set"] = _set, ["at"] = still.At, ["file"] = still.File, ["side"] = still.Side });
 
-    public void SendSong(MediaInfo media, Lyrics? lyrics, Montage montage, MontageStyle chosen) => Send(new JsonObject
+    /// <param name="cover">Null if there's no picture of the song itself.</param>
+    public void SendSong(MediaInfo media, Artwork? cover, Lyrics? lyrics, Montage montage, MontageStyle chosen) => Send(Message(++_set, media, cover, lyrics, montage, chosen));
+
+#if DEBUG
+    /// <summary>What the player would get for made-up lyrics, for tests of its page.</summary>
+    public static string TestMessage(Lyrics lyrics, Montage montage) => Message(1, new MediaInfo("test", "test", default, "A song", "Somebody", "", null, true, false, false, false,
+        TimeSpan.Zero, TimeSpan.FromMinutes(4), DateTimeOffset.Now), null, lyrics, montage, montage.Style).ToJsonString();
+#endif
+
+    private static JsonObject Message(int set, MediaInfo media, Artwork? cover, Lyrics? lyrics, Montage montage, MontageStyle chosen) => new()
     {
         ["type"] = "song",
-        ["set"] = ++_set,
+        ["set"] = set,
         ["title"] = string.IsNullOrWhiteSpace(media.Title) ? "Unknown title" : media.Title,
         ["artist"] = media.Artist,
         ["chosen"] = chosen.ToString(),
-        ["colors"] = JsonSerializer.SerializeToNode(Palette(media), Json),
+        ["colors"] = JsonSerializer.SerializeToNode(Palette(cover), Json),
         ["montage"] = JsonSerializer.SerializeToNode(montage, Json),
         ["lines"] = new JsonArray((lyrics is { Synced: true } ? lyrics.Lines : Array.Empty<LyricLine>()).Select(line => (JsonNode)new JsonObject
         {
@@ -90,21 +105,25 @@ public sealed class MusicMode : IDisposable
                 ? new JsonArray(words.Select(w => (JsonNode)new JsonObject { ["text"] = w.Text, ["at"] = w.Start.TotalSeconds, ["end"] = w.End?.TotalSeconds }).ToArray())
                 : null,
         }).ToArray()),
-    });
+    };
 
     public void SendClock(MediaInfo media) => Send(new JsonObject
     {
         ["type"] = "clock",
         ["position"] = media.EstimatePosition(DateTimeOffset.Now).TotalSeconds,
         ["playing"] = media.IsPlaying,
+        ["rate"] = media.Rate,
+        ["sent"] = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), // it takes a moment to get there
     });
 
-    /// <summary>The album art gives the colours; the art itself isn't shown.</summary>
-    private static Dictionary<string, string> Palette(MediaInfo media)
+    /// <summary>The album art gives the colours; the art itself isn't shown. Without any, warm white: a player's own colour says nothing about a song.</summary>
+    private static Dictionary<string, string> Palette(Artwork? cover)
     {
-        var (hot, second) = (media.Art is null ? null : ColorTools.Pair(media.Art.Still)) ?? ColorTools.Pair(media.Accent);
+        var (hot, second) = (cover is null ? null : ColorTools.Pair(cover.Still)) ?? ColorTools.Plain;
+        var plain = (hot, second) == ColorTools.Plain;
         return new Dictionary<string, string>
         {
+            ["plain"] = plain ? "1" : "",
             ["hot"] = Text(hot),
             ["second"] = Text(second),
             ["lead"] = Text(ColorTools.Brighten(hot, 0.66)), // hand-lettered words over a bright sky

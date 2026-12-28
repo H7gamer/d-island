@@ -1,5 +1,5 @@
 // D-Island - Copyright 2026 h7 (ibuildrigs) and contributors.
-// Licensed under the D-Island License 1.0; see LICENSE.txt and NOTICE.txt.
+// Licensed under the D-Island License 1.1; see LICENSE.txt and NOTICE.txt.
 
 using System.IO;
 using System.Text.Json;
@@ -296,6 +296,15 @@ public sealed class AppSettings
     [JsonConverter(typeof(JsonStringEnumConverter))]
     public MontageStyle MusicModeStyle { get; set; } = MontageStyle.Auto;
 
+    /// <summary>Listens to a song in music mode to learn when its words are sung (<see cref="Services.LyricAligner"/>). Opt-in; the sound stays in memory.</summary>
+    public bool LearnWordTimes { get; set; }
+
+    /// <summary>Searches LRCLIB for other spellings and parts of a video's title when the usual search finds no timed lyrics. Opt-in.</summary>
+    public bool WiderLyrics { get; set; }
+
+    /// <summary>Checks a song's lyrics by listening to half a minute of it (<see cref="Services.LyricsCheck"/>). Opt-in; needs <see cref="Services.Whisper"/>'s download.</summary>
+    public bool CheckLyrics { get; set; }
+
     /// <summary>Pictures made for each song by an image model, with the user's own free Cloudflare account (<see cref="Services.AiStills"/>). Opt-in; the key isn't in this file.</summary>
     public bool AiStills { get; set; }
 
@@ -380,6 +389,17 @@ public sealed class AppSettings
     public bool RealWaveform { get; set; } = true;
 
     public List<Alarm> Alarms { get; set; } = new();
+
+    // ---- sounds: a name AlertSounds knows, or "" for none
+    public string AlarmSound { get; set; } = "Daybreak";
+    public string TimerSound { get; set; } = "Marimba";
+    /// <summary>None at first: Windows plays its own sound with its pop-ups.</summary>
+    public string NotificationSound { get; set; } = "";
+    public string ReminderSound { get; set; } = "";
+    /// <summary>Volume of alarms and timers (0-1), on top of the PC's.</summary>
+    public double AlarmVolume { get; set; } = 0.8;
+    /// <summary>Volume of notifications and calendar reminders (0-1).</summary>
+    public double NotificationVolume { get; set; } = 0.6;
 
     /// <summary>Microphone muted, Energy Saver, Wi-Fi / VPN connected or disconnected.</summary>
     public bool StatusAlerts { get; set; } = true;
@@ -539,6 +559,10 @@ public sealed class AppSettings
             alarm.Label ??= "";
             alarm.Time = $"{alarm.TimeOfDay:hh\\:mm}";
         }
+        AlarmSound ??= d.AlarmSound;
+        TimerSound ??= d.TimerSound;
+        NotificationSound ??= d.NotificationSound;
+        ReminderSound ??= d.ReminderSound;
         TopOffset = Math.Clamp(TopOffset, 0, 200);
         OsdSeconds = Math.Clamp(OsdSeconds, 0.5, 60);
         AlertSeconds = Math.Clamp(AlertSeconds, 0.5, 60);

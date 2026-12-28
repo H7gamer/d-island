@@ -18,7 +18,7 @@
     <Description>A Dynamic Island for Windows</Description>
     <Authors>h7</Authors>
     <Company>ibuildrigs</Company>
-    <Copyright>Copyright (c) 2026 h7 (ibuildrigs). Licensed under the D-Island License 1.0.</Copyright>
+    <Copyright>Copyright (c) 2026 h7 (ibuildrigs). Licensed under the D-Island License 1.1.</Copyright>
     <PackageProjectUrl>https://github.com/H7gamer/d-island</PackageProjectUrl>
     <!-- WinForms' DPI analyzer; WPF owns DPI here and reads it from app.manifest. -->
     <NoWarn>$(NoWarn);WFAC010</NoWarn>
@@ -62,6 +62,7 @@
     <None Remove="MusicMode\**" />
     <EmbeddedResource Include="MusicMode\*" LogicalName="DIsland.MusicMode.%(Filename)%(Extension)" />
     <EmbeddedResource Include="Services\SceneWords.txt" LogicalName="DIsland.SceneWords.txt" />
+    <EmbeddedResource Include="Services\LyricModel.bin" LogicalName="DIsland.LyricModel.bin" Condition="Exists('Services\LyricModel.bin')" />
   </ItemGroup>
 
   <!-- Licence, privacy statement and third-party notices travel with every build (Settings > About links them). -->

@@ -1,5 +1,5 @@
 # D-Island - Copyright 2026 h7 (ibuildrigs) and contributors.
-# Licensed under the D-Island License 1.0; see LICENSE.txt and NOTICE.txt.
+# Licensed under the D-Island License 1.1; see LICENSE.txt and NOTICE.txt.
 
 # Checks that the running D-Island window stays above other windows that overlap it
 # (a normal activated window, and an always-on-top one). Start the island first.

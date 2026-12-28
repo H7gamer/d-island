@@ -55,7 +55,7 @@ dotnet run -c Release              # everyday use
       `DISLAND_PROGRESS=Line|Thick|Wave` sets the progress bar style for the run.
     - `DISLAND_MUSIC=<style>` opens music mode after 1 s (`button`: only shows its button); give `DISLAND_MEDIA` an eighth part,
       the position. `DISLAND_MUSIC_SHOTS=<folder>|<s>,<s>,…` saves those moments as PNGs and closes it;
-      `DISLAND_MUSIC_STATS=<txt>` writes its frame rate every 5 s.
+      `DISLAND_MUSIC_STATS=<txt>` writes its frame rate every 5 s. `DISLAND_PICTURES=<folder>` replaces the picture pack folder.
     - `DISLAND_AI_SERVER=http://localhost:<port>` replaces Cloudflare for AI pictures and switches them on with `DISLAND_MUSIC`; `DISLAND_AI_DATA=<folder>` keeps their key and pictures there.
       A third part of `DISLAND_MUSIC_SHOTS` (`|14`) waits that many seconds first.
   - **Performance:**
@@ -129,15 +129,23 @@ dotnet run -c Release              # everyday use
 | `Interop/` | P/Invoke and Core Audio COM declarations, with vtable order matching the SDK headers. |
 | `Services/AppSettings.cs` | All settings, enums, `ResetToDefaults` and the migrations in `Load()`. |
 | `Services/MediaService.cs` | GSMTC: picks the playing session, splits Apple Music's "Artist — Album", timeline, seeking and accents. |
+| `Services/AppleMusicSlider.cs` | Seeking in the Apple Music app through its window's slider (see Decisions). |
+| `Services/WholeSecondsClock.cs` | Where a song really is in the Apple Music app, from its late, whole-second reports (see Decisions). |
 | `MainWindow.Lyrics.cs`, `Services/LyricsService.cs` | Lyrics on the music card with click-to-seek; the lookup on LRCLIB, matching, LRC parsing and the cache (see Decisions). |
 | `Services/PlayerLyrics.cs`, `PlayerSignInWindow.cs` | Lyrics from Spotify, Apple Music and YouTube Music (opt-in, unofficial): their web players in a hidden WebView2 (see Decisions). |
 | `Services/Montage.cs` | Music mode's montage format and `MontageDirector`, which makes a montage for any song. No UI, no lyrics text in the format. |
+| `Services/MusicHold.cs` | Pauses a song until music mode has its lyrics and pictures. |
 | `Services/MontagePlanner.cs` | The parts of a montage that depend on each other, decided for the whole song: scenes (beam search) and where lines are cut (dynamic programming). |
 | `MainWindow.MusicMode.cs`, `Services/MusicMode.cs` | Music mode in the island: song, lyrics and clock to the player, the island out of the way, alerts over it. |
-| `MusicModeWindow.cs`, `MusicMode/` | The full-screen player (`--music-mode`, a second process) and its page: `player.js` (shots), `scenes.js` (living photos in layers, one shader for the drawn backgrounds), `soul.js` (the song's feeling, the wind, the companion, what's in the air), `photos.js` (generated), `painter.js` (worker). |
+| `MusicModeWindow.cs`, `MusicMode/` | The full-screen player (`--music-mode`, a second process) and its page: `player.js` (shots), `scenes.js` (living photos in layers, one shader for the drawn backgrounds), `effects.js` (the ways words come, stay and go, and when), `effects.own.js` (those that belong to one style only), `soul.js` (the song's feeling, the wind, the companion, what's in the air), `photos.js` (generated), `painter.js` (worker). |
+| `Services/MontageWorlds.cs`, `MusicMode/worlds.js` | The styles with a world of their own, Theatre and Cosmos: their scenes, and their look and words. |
+| `MusicMode/collage.js` | The Collage style: its own renderer (table, posters, camera), the poster designs and the mood that chooses them. |
+| `Services/PicturePack.cs`, `tools/scenes/pack.py` | Thousands of photos for music mode in a zip of their own, chosen by word; the script that makes it (see Decisions). |
 | `Services/AiStills.cs` | Optional pictures for music mode from the user's own free Cloudflare account (see Decisions). |
 | `Services/SceneWords.cs`, `.txt`, `tools/scenes/` | What the lyrics sing about, in any language; the scripts that make the pictures and the dictionary. |
-| `Services/WordTimes.cs` | Estimated word times for lyrics that only have line times (music mode only). |
+| `Services/WordTimes.cs` | Finds impossible word times; estimates them where there are none (music mode only). |
+| `Services/LyricModel.cs` + `.bin`, `LyricAligner.cs`, `SongListener.cs`, `MainWindow.LearnWords.cs` | Experimental: our own small network places the words of known lyrics by listening to the song (see Decisions). |
+| `Services/LyricsService.Wider.cs`, `LyricsCheck.cs`, `Whisper.cs`, `MainWindow.CheckLyrics.cs` | Wider lyrics search, and checking lyrics by listening with Whisper (see Decisions). |
 | `Services/MotionArtworkService.cs` | Apple Music motion artwork (opt-in, unofficial): lookup, token, HLS download, transcode and cache. |
 | `Services/MotionPlayer.cs` | Plays motion artwork from a file of JPEG frames, converted once from the MP4 (see Decisions). |
 | `Services/SafeFile.cs` | Saves a file whole or not at all (flushed to disk, then swapped in). Use it for anything of the user's: killed mid-save, plain `WriteAllText` emptied the settings in 25 of 73 tries, this in none. |
@@ -156,6 +164,7 @@ dotnet run -c Release              # everyday use
 | `Services/StatusService.cs` | Mic mute, Energy Saver, Wi-Fi / VPN / offline; `CurrentWifi()` for the Controls page. |
 | `Services/AudioMeter.cs` | Output peak levels for the real waveform. |
 | `Services/StopwatchService.cs`, `AlarmService.cs`, `TimerService.cs` | Activities. |
+| `Services/AlertSounds.cs` | Sounds of alarms, timers, notifications and reminders: built in, or added by the user (see Decisions). |
 | `Services/WeatherService.cs` | Open-Meteo forecast and geocoding, Windows `Geolocator`. |
 | `Services/ShelfService.cs` | File shelf list (paths, persisted). The drag UI is in `MainWindow`. |
 | `Services/NotificationService.cs` | Other apps' notifications (`UserNotificationListener`); needs identity. |
@@ -172,7 +181,7 @@ dotnet run -c Release              # everyday use
 | `Services/UpdateService.cs` | In-app updater: checks GitHub's latest release, downloads, verifies the SHA-256 and installs silently (see Decisions). |
 | `Services/UserStats.cs`, `SettingsWindow.UserStats.cs` | Debug builds only: Settings > System > Users estimates users from GitHub's public download counts (`.sha256` downloads = updates, the rest = by hand) and saves them daily in `%LocalAppData%\DIsland\downloads.json`. No telemetry; the whole files are inside `#if DEBUG`. |
 | `installer/`, `tools/build-installer.ps1` | Inno Setup installer, guide, wizard art generation, `.sha256` file. |
-| `LICENSE.txt`, `NOTICE.txt`, `PRIVACY.txt`, `THIRD-PARTY-NOTICES.txt` | The D-Island License 1.0; required credit, official-distribution and trademark notice; privacy statement; third-party licenses. **Keep `PRIVACY.txt` in sync with any new data source.** Write these one line per paragraph (the installer re-wraps text). |
+| `LICENSE.txt`, `NOTICE.txt`, `PRIVACY.txt`, `THIRD-PARTY-NOTICES.txt` | The D-Island License 1.1; required credit, official-distribution and trademark notice; privacy statement; third-party licenses. **Keep `PRIVACY.txt` in sync with any new data source.** Write these one line per paragraph (the installer re-wraps text). |
 | `CLA.md`, `.github/pull_request_template.md` | Contributor License Agreement, accepted through the PR checkbox. |
 
 ### How `MainWindow` works
@@ -560,6 +569,13 @@ dotnet run -c Release              # everyday use
     Always 58 high, so it doesn't change size with every line; the title before the first line and while looking. No timing or no
     lyrics: the plain music pill. It costs no more than the music pill (3.4% against 3.6% of a core). With a timer or stopwatch in the pill, no line and no lookup.
   - `MediaService.Seek` assumes the seek worked until the player reports, so the lit line and the bar don't jump back.
+  - **The Apple Music app's position is 1 to 2 s old** (`WholeSecondsClock`, December 2026): about every 1.03 s it reports the position at the report *before*, cut to whole seconds. Measured against the recorded sound of one song
+    (restarts, a pause): lyrics 1.07 s late on average, 2.13 at most; with the clock 0.07 and 0.16, and 0.3 at first when joined mid-song. Simulated: 0.03 s after half a minute.
+    - **A jump is reported at once and lands on a whole second,** heard 0.22 s later, so it tells the exact position; an old position or two still come within 0.9 s and are ignored. Measured after jumps: 0.01-0.06 s.
+    - **Seeking** (`AppleMusicSlider`): the app ignores it through Windows (`CanSeek` false), but its window's position slider (`LCDScrubber`, UI Automation) can be set, also while paused: 2 ms, 0.2 s the first time. Whole seconds only.
+      The slider's own value is as late as what Windows gets, so it's no better clock. If it isn't found, no seeking for a minute.
+    - Apple's web player has no better way: it reads its own audio element's time. Its code may not be copied or adapted. The desktop app's lyrics are compiled code.
+    - Not yet: in the running island (a click on a line, music mode beginning a song again), the app minimized, a change to the next song, several songs by ear, the web player, Bluetooth headphones (their delay adds to all of this).
   - **Held words glow** (`LyricLine.HeldUntil`: 1 to 8 s; `Glow`): until the word's own end if the source has one, else the next word's start. A last word without an end
     gets none, as its length would be a guess. The word is blurred once into a picture behind the text, and only its opacity animates (30 fps; no animation in Battery
     saver or without Windows' animations; none in High contrast). Cost with two held words in every 4 s line, on battery: 15.0% of a core against 11.7% without held words
@@ -582,6 +598,7 @@ dotnet run -c Release              # everyday use
 - **Music mode** (`MusicMode`, off by default; the whole plan, with video, editor and sharing, is in `MONTAGE-PLAN.md`):
   - **A second process of the same exe,** as WebView2 and the graphics driver take 290-390 MB; ending it gives all of it back. JSON lines over
     stdin/stdout. It leaves when its input ends, so also when the island crashes (0.2-0.4 s).
+  - **`loaded` waits for `DOMContentLoaded`:** `player.js` isn't the last script, and a song that came before the others stopped the page ("World is not defined"): black for the whole song, once in some runs.
   - **The page is inside the exe** and every request is answered from there or refused, so nothing in it reaches the internet.
   - **Everything drawn follows from the song's position alone** (`draw(t)`), so pause, seek and test pictures need no state. Keep it so.
   - **The director is deterministic** (own hash, not `GetHashCode`): the same song and remix number give the same montage. Flashes and
@@ -595,15 +612,17 @@ dotnet run -c Release              # everyday use
     names the language of each script in the song; else the language that knows most words. Without it, German "see" (lake) would match English.
     Endings (Turkish, Tamil, Korean …), stems (Slavic …), glued prefixes (Arabic, Hebrew) and unspaced scripts each have their own rule. Single words only: no figures of
     speech, no negation. Romanised lyrics are known for Hindi and Tamil only. `Views` in `Montage.cs` maps a thing to a scene. The pictured word is also the big one.
+    **Spoken forms:** songs sing "kaathu" where the dictionary has "kaatru" (wind). `WHOLE` in `words.py` holds such Tamil forms, written with "!" in the file: only the whole word counts, as "kaathu" also begins
+    "waited". One real Tamil song went from 2 things found (love, heart) to 7. Other languages' spoken forms: not yet.
     Test a change to it with real-looking lines in many languages: a too-general rule (a stem of 3 letters) quickly matches everyday words.
-  - **Scenes are whole photos** (`tools/scenes/photos.json`: 123, all CC0, from Wikimedia Commons; `photos.py --fetch <folder>`, then `photos.py <folder> [scenes]`, only at development
-    time), 16 MB together; `words.py` makes the dictionary. Painted scenery looked rigid, and people cut out of one photo and pasted on another looked weird (maintainer): **never paste**.
+  - **Scenes are whole photos** (`tools/scenes/photos.json`: 142, all CC0 or public domain, from Wikimedia Commons and NASA; `photos.py --fetch <folder>`, then `photos.py <folder> [scenes]`, only at development
+    time), 20 MB together; `words.py` makes the dictionary. Painted scenery looked rigid, and people cut out of one photo and pasted on another looked weird (maintainer): **never paste**.
     Commons' search answers "too busy" as an empty result: try again, one request at a time. The best ones have "(Unsplash)" in their name (add the word to the search). Read the author's field too: one
     photo tagged CC0 asked for credit there, so it was left out. No recognisable faces up close, shop signs or writing.
     After adding photos: `photos.py`, then `motion.py`, then `photos.py --table`. Birds, balloons and wings before a drifting sky need `still`, or they smear.
   - **Depth** (`layers.py`): `near` in photos.json says what stands before the words. The photo gets a shape (`_near`) and a filling for the hole behind it (`_fill`); `painter.js` takes them apart. Only for
     photos with a clean edge: fine leaves left ghosts, so trees stay whole. Look at every new one. `Pictures.covered` keeps words readable: at most 15-20% hidden, no letter more than about half.
-  - **Living photos** (`motion.py`, `Living`): a small map per photo (`_move`, 89 of 123) says where clouds drift (red), water ripples (green) and leaves or flames sway (blue); one WebGL
+  - **Living photos** (`motion.py`, `Living`): a small map per photo (`_move`, 93 of 142) says where clouds drift (red), water ripples (green) and leaves or flames sway (blue); one WebGL
     shader bends the photo there and melts one photo into the next. People, houses and the shore must stay still: check a new map by comparing two moments. Without WebGL the photos
     stand still. When the graphics driver restarts, Windows takes the canvas away: `webglcontextrestored` paints it again.
   - **Beams and grade:** `beamsOf` in `painter.js` draws a photo's brightest place (a sun, a stage lamp) outwards once, so it costs one more texture read a frame; none if there's no single light, or it's low
@@ -623,11 +642,24 @@ dotnet run -c Release              # everyday use
     Medians of the real edits (quartiles): 15 cuts a minute (0-30), 2.3 word changes a second (0.8-3.4), words at 0.49 of the height, brightness 42 of 255 (24-77), movement 51 (5-132; mean change of a
     36 x 36 grid per second). They spread widely, so aim for the range, not the number. Ours, 10 s of one made-up song: Hype 31 movement,
     2.5 word changes, brightness 80; Cinematic 12, 1.6 and 56.
-  - **Estimated word times** (`WordTimes`): a word lasts (letters + 2) x the song's pace, at most 80% of the line's gap together. On 12 songs with real word times, 0.33 s off on average; all words at once was 1.25 s off.
+  - **Estimated word times** (`WordTimes`): a word lasts (letters + 2) x the song's pace, at most 75% of the line's gap together, and all but a line's first word come 0.1 s early, as late looks worse than early. On 20 songs with real word times: 0.36 s off on average, 15% of the words over 0.3 s late (24% when it aimed at the middle), 26% over 0.3 s early; all words at once was 1.25 s off.
     `LyricLine.Guessed` marks them: no glow, no held letters, no hard hits on them.
     `painter.js` colours them in a worker, `Pictures` only moves them. `dim` keeps the sky at about 0.13 relative luminance, for light words.
   - **Memory is the pitfall:** drawing pictures into a GPU canvas kept every source (740 MB); a CSS blur of changing size over the whole screen kept
     every size, hence the prepared smear for pans. Now 450-600 MB private, but under half of the graphics part in RAM; it still creeps up over a song, cause not found.
+  - **Watched with a real song** (December 2026; the sound recorded on this PC and drawn as a spectrogram against the word times): D-Island's clock and LRCLIB's line starts were right to about 0.1 s, but its
+    word times inside a line are off by up to half a second, and one line's were impossible (one word 5.5 s, the other eight 1.3 s). `WordTimes.Check` drops such times (1 of 599 lines in 17 songs), also for the
+    lyrics card, which then lights the whole line; `Fill` takes them from the same line elsewhere (the middle of all repeats, word by word), else estimates. The half seconds stay: nothing here can hear the song.
+    Words must be there as they're sung: written out letter by letter over 0.6-0.8 s they looked late, and the last word of a shot was already fading. The clock message carries the time it was sent.
+  - **Colours only from a real cover:** browsers first send their own logo and swap the picture in under the same name, which `MediaService` never noticed (`_artMayDiffer`), so a whole song came out mustard.
+    `ColorTools.IsIcon` spots a logo that stays. Without a cover: warm white (`Plain`), and never the one-colour cut.
+  - **The song waits for its lyrics** (`MusicHold`): paused when music mode opens or a new song comes, until its lyrics are looked up and the page says `ready` (12 s for the lyrics, 20 s in all, at most). Opened, it then
+    begins again, also if it was paused; closed too early, it goes on where it was. Play pressed meanwhile wins. The paused session stays the one shown (`_held`): with a second app playing, the wrong one was restarted.
+  - **`PlaybackRate` is 0 while a browser waits for data,** though it still says "playing": ignored, the words ran 4.2 s ahead in a 4.7 s stall. 0 only counts for apps that gave a real speed before (`_rated`). And a player says that it plays
+    before it says where: an unchanged report means going on from our own position (`_reported`). Checked with a test page in Edge against its real position: within 0.13 s through a stall, 1.5x speed and song changes.
+    Tests that pause or seek must check that no other app plays, and only touch their own player: one restarted the maintainer's song.
+  - **Songs change while the last one still loads:** `Pictures.load` keeps its files to itself until all are there, and gives up when a newer load began. Two at once deleted each other's pictures.
+  - **Breaks** show what the song is most about, a new scene about every 8 s. No animals unless a line names them: `a` in a pack's index (1: one is in it, 2: it fills the picture or looks odd; 227 photos, marked by eye).
   - **Scripts:** letters are animated one by one only where they may stand apart (`separable`); Arabic, Hindi or Tamil words stay whole and get
     taller lines, or their marks were cut off.
   - **Not always on top,** so Alt+Tab works. The island is hidden with `_musicHid`: `OnMusicAlert` brings it back for alerts only.
@@ -635,6 +667,83 @@ dotnet run -c Release              # everyday use
     `FocusService.IsUserDnd` no longer changes under it, which announced "Do Not Disturb On" after every full-screen app.
   - **Cost** (Intel UHD, 1080p, one run each): Cinematic 58-60 fps, 52% of a core, GPU 19%, 490 MB; the hidden island up to 4% in Debug. Another made-up song, player alone, same PC: 47% and GPU 27% before the living photos,
     48-49% and 27% with them, 50-59 fps, 460-570 MB.
+- **Theatre and Cosmos** (`MontageWorlds`, `worlds.js`; December 2026): styles the user picks, never Auto. They don't picture each line: places belong to verse, chorus and break (repeated lines = chorus; parts
+  too short join the one before), and a chorus brings its own back with the same photos. No place twice running.
+  - **Theatre** follows the look of a lyric video the maintainer sent (ideas only, nothing taken from it): one colour at a time (`Tones`; each line of a chorus the next), photos of silhouettes in that colour (`duo`),
+    moons and seats as cut-out objects (no people), film frame, chalk, a grey window before a chorus. Words are uncovered along their letters by a mask, so joined scripts stay whole.
+  - **Cosmos:** NASA and night-sky photos. From the packs only star and moon photos without towns or animals (`Skies`). It never cuts hard. `Orbit` isn't used right to left: browsers set such text along a path in the wrong order.
+  - **Pitfalls:** twinkling must follow small bright points only; over whole bright areas it showed as blocks. So compare the photo with itself, never with the moved or melting picture (`star` in `scenes.js`): that made whole areas count as stars, in every change of scene. The film frame needs `will-change` and no blend mode: 85 -> 59% of a core. Words keep clear of the large blurred moon (`Worlds.near`).
+  - **Checked:** 681,000 checks of the director; pictures in Tamil, Hindi, Arabic, Japanese and English, calm, without word times, without lyrics. 53-59 fps, GPU 38% (Theatre) and 43% (Cosmos, 73% of a core), 610-680 MB;
+    Cinematic the same day: 54%, GPU 30%, 584 MB. Not yet: watched live by a person, a real song.
+- **Collage** (`collage.js`, December 2026): a style the user picks, never Auto. Every line is a poster on a table of cut paper in 3D; words are printed faintly and inked as they're sung. After four reels the maintainer sent (ideas only; nothing of theirs is copied).
+  - **Its own renderer:** `draw` in `player.js` hands over to it. The director gives one layout (`Sheet`); `Enter` says how the next poster comes: a flight over the table, a hole, a tear, or laid on top. Calm: only fades.
+  - **18 posters in four looks** (`Looks`): prints, copies (negatives, wall, colour patches, kaleidoscope), comics, seventies. **The mood chooses** (maintainer): `moodOf` is sad-happy and quiet-lively, from what the lines name (any language), the pace and the cover; the sound isn't heard.
+    A line moves it a little, looks take turns in proportion, no poster returns within two lines, a repeated line keeps its own. The papers follow the cover, else the mood; grey "photocopies" for colourless covers and sad songs.
+  - **A poster is canvases plus words in the page.** Drawn a piece per frame (`later`, each with its own random numbers); all at once froze it for 100-180 ms. Photos are printed in dots by the worker (`printed` in `painter.js`).
+  - **Pitfall:** word effects set `visibility` themselves, which shows through a hidden parent: after jumping back, a later poster's words lay over the current one. Hidden sheets also get opacity 0.
+  - **Missing blocks** (reported by the maintainer): a `clip-path` that changes every frame is a full-screen mask drawn anew each time. Three at once (the poster and its two torn edges) filled the graphics memory, and
+    blocks or the whole next poster went missing for 0.3 s, live only: test pictures wait until all is there. Now the edges are one canvas, and `--force-gpu-mem-available-mb` is 384 (with 128 and 256 it happened before the canvas; at 256 not after it).
+  - **To find such faults, record the player's own window while it runs** (`PrintWindow` with flag 2, about 15 pictures a second) and look for blocks that change and are back within 0.6 s. Never grab the screen: it shows what the user is doing.
+  - **Checked:** pictures of every poster, Latin, Tamil, Arabic, Hindi, Japanese, calm, no lyrics, no word times, four moods, jumping back (same picture); at most 2 poster changes a second with fast lyrics; 745,592 checks of the director. 51-58 fps, longest frame usually 50-85 ms,
+    50-65% of a core, GPU 26-30%, 730-1,065 MB, more than the other styles. One freeze of 1.7 s in one run, not seen again in three (1 GB of RAM free). One real song seen in recorded pictures (three stretches of about 30 s). Not yet: by ear, a lower memory use.
+- **Word effects** (`effects.js`, `effects.own.js`, December 2026): 631. Of these, 50-59 belong to one style only (the maintainer asked for that); with the shared ones Cinematic has 169, Hype 179, Clean 173, Dreamy 171,
+  Theatre 197, Cosmos 168, Collage 174. For Arabic, Hindi or Tamil, whose letters stay together, 148-178 of them. Ideas from about 640 YouTube videos and 340 Instagram reels, mostly seen as a few still pictures each, 26 watched in motion; ideas only.
+  - **Readable as it's sung** (`timing`, `reads`, `clear`; `sung` in `player.js` for what a layout reveals itself): effects used to *begin* at the word's time and last as long as the word, so with slow singing a word could be read up to 1 s late
+    (Dreamy: 31-56% of the words over 0.3 s late in the maintainer's songs). Now the part until a word can be read is done 0.12 s after its time, which is on time, as the page draws 0.1 s ahead (`LEAD`). It starts up to 0.35 s early
+    if its shot is already there, else it goes faster; the rest keeps its own pace. 67-92% of the words don't have to rush, 3% at most go over 3 times faster; `cast` avoids slow effects where there's no room.
+    The test fails any effect that is late. It can't see layouts: for those, look at pictures 0.12 s after a word's time. Strips of a torn word must nearly touch to count as readable. Masks count from 80%, shapes from 76%, by estimate.
+  - **Adding one:** `effect`, `wipe`, `veil`, `filled`, `copies`, `sketch` or `plate`, then `node tools/scenes/effects.test.js [montage.json ...]`: counts per style, look-alikes, broken numbers, the choosing. Names are shared by all of the
+    page's scripts: a second top-level `drawn` kept the whole file from loading, silently.
+  - **Choosing** (`cast`): points for each shot: what its words name (`MontageShot.Names`, `Means`), the song's strength there, the time the word has, its length and the layout; nothing again within 6 shots, but a repeated line
+    keeps its effect, and about half of the words get one of the style's own. 1,310 shots (made-up songs and four real ones), shuffled -> chosen: named things shown by a fitting effect 4 -> 80%, too slow for the word 35 -> 13%, distance from the song's strength 0.33 -> 0.14, same kind twice running 15 -> 2%.
+  - In small layouts the word that matters is larger and coloured. Echo, Spread, Orbit and the title keep their own movement. The calm version uses 24 quiet effects.
+  - **Memory:** a blurred word starting six times its size took 150 MB for one second; `pose` now stops at about 2.4 times. The same 26 s of Cosmos at their highest: 691 MB without effects, 815 with.
+  - **Checked:** each effect in still pictures, in Latin and once in Tamil or Arabic; the player with four real Tamil songs in still pictures, calm, seeking back (same picture). 16 s live: Theatre 54-58 fps, 66-81% of a core, GPU 36-41%;
+    Cosmos 56-60 fps, 82% and 55%; Hype 85% and 31%, once 43-52 fps. 516-691 MB; one run of Theatre read 1,231 MB, which five more didn't repeat: cause not found. Not yet: watched with sound, by ear or by a person, every effect in every script.
+- **Learned word times** (`LearnWordTimes`, off by default, December 2026; experimental, **not to be released until the maintainer is satisfied**): in music mode, a song whose lyrics have no word times is
+  recorded in memory (WASAPI loopback), and after it `LyricModel` (2.77 M values, trained by us on freely licensed speech, FLEURS, on Colab) and `LyricAligner` place the words. Used from the next time the song plays.
+  - **It tests itself on each song:** every second line's known time is hidden and has to be found. Only if its error is at most 0.8 of the letter count's are the times used (`Guessed`, so no held letters).
+  - **Hidden lines, mean error (model / letter count):** 40 held-out English sentences (speech, no music) 0.12 / 0.63 s; one real Tamil song 0.55 / 0.64 s, so not used
+    (English-only model 0.18 and 0.84 s; half-trained English + Tamil 0.48 s on the song: one song's result swings a lot). The goal of 0.15 s isn't met on singing. No English song was tested yet.
+  - **One switch for all of it** (maintainer): off, music mode must work exactly as before. Checked against a build without any of this: 840 made-up montages identical, no different effect in 490 shots.
+    That earlier version, with its source, is in `artifacts/before-lyric-model` (not in git).
+  - **Impact** (`LyricWord.Impact`, `MontageShot.Impact`; nothing sets it yet): picks the main word and large or small layouts, sizes the words (`loudness` in `player.js`, 66-100%) and counts 0.7 of the strength
+    `cast` matches effects to. First worked out from loudness, length and sudden starts; dropped, as loud doesn't mean important (maintainer): a trained model is to decide.
+  - The C# network gives exactly the numbers of the Python one (10,716 moments). 7-8 s for a 214 s song in Release, 38 s in Debug, on a lowest-priority thread; up to 100 MB for a moment.
+  - `DISLAND_WORDS_TEST="wav|lrc|offset|result[|live]"` (16 kHz mono) places a recording's words and ends; `live` plays it and listens. `DISLAND_LYRIC_MODEL=<bin>` tries another model, `DISLAND_WORDS_LOG=<txt>` logs each song.
+    Training code and weights: `artifacts/lyrics-model` (not in git); `pack.py` makes the `.bin`.
+- **Wider lyrics search** (`WiderLyrics`) and **checking by listening** (`CheckLyrics`), both off by default, December 2026: off, lookups are as before. The player's own lyrics are never checked.
+  - **Search:** up to 7 requests, kept in `<song>.wide.json`: parts of a video's title, the title alone, respellings (LRCLIB finds whole words only, and not by lyric text). Names are compared by sound (`Sound`). Shown unchecked only if
+    title, artist and length fit. 5 titles tried: a video title and "Kaathal Rojaave" for "Kadhal Rojave" now find timed lyrics, a made-up song nothing; Tamil letters don't find a title in Latin ones, and with an unknown channel as artist it's unsure.
+  - **Check:** Whisper large-v3-turbo (q5_0, whisper.cpp b5907) hears 28 s; `LyricsCheck.Score` is the share of its four-letter pieces, by sound, that are in the lyrics. One Tamil song, one English reading: right lyrics 0.53-1.00, the best of
+    47 others 0.37. One part of the Tamil song had too few words to say anything; the same part with the language guessed (as for lyrics in Latin letters) was taken for Hindi: 0.21, hence `Wrong` = 0.15, and only if two parts say so.
+  - **Whisper can't write lyrics:** on that song 81% of the words were wrong with `-mc 0 -sns`, 115% without. `-mc 0` stops most loops; `-sns` made one short part run for over 8 minutes, so it isn't used.
+  - **Pitfall:** with sound from a pipe (`-f -`) whisper-cli prints nothing unless `-otxt` is given. 28 s take 40-60 s on this PC and 1.4 GB; "auto" twice that. A job object ends it with the island.
+  - `DISLAND_WHISPER=<folder>`, `DISLAND_CHECK_LOG=<txt>`, `DISLAND_CHECK_TEST` (see `TestCheck`). Not yet: a whole check while a song plays, the download button, wrong lyrics for a real song, other languages.
+- **Picture packs** (`PicturePack`; Settings > Music & Activities > Add picture pack): zips of photos in `%LocalAppData%\DIsland\Pictures`, read without unpacking, any number side by side, no restart.
+  - **A file of its own,** as 4,848 photos in four packs take about 840 MB (some 170 KB each). Made in batches, each batch a pack that works alone. Never upload one without the maintainer's word.
+  - **Inside:** `index.json` (`{f, w: words, main one first, s: scene, r: side for the words, m?: motion map, n: how many of the words, from the first, a person checked, k: its look, a?: an animal, by, page, licence}`) and `CREDITS.txt`.
+  - **Choosing** (`Choose`, December 2026): every photo gets points: its main word (7), a word a person checked (6, `n` in the index), what is close to it (`Kin`, up to 3) or only its title says it (3.5: a sky
+    "at night" once got a campfire), other things its lines name, minus what contradicts them or the song (`Clashes`), minus what looks like an earlier photo (`k`: the colours of 4 x 3 fields). Strong parts get
+    brighter ones. No repeats until all are used. A scene whose later lines name something its photo doesn't show is cut there, never shorter than the style's `Least`. Deterministic.
+    300 made-up songs, 2,011 photos, before -> after: sung things on screen while they're sung 68 -> 75%, photos that show a second sung thing 5 -> 27%, repeats 6 -> 0; 2 -> 4 ms a song. A minimum of three quarters of
+    `Least` gave 1.3 points more: not worth the hurry. Counted from the photos' words, not by eye.
+  - **Rays** only from photos whose words name a light (`Lights`): the brightest place of a photo can be a white swan.
+  - **Sources** (December 2026), CC0 or public domain only: Wikimedia Commons (one request at a time, 4-6 s apart), WordPress Photo Directory, NASA (without people or logos), Negative Space, ISO
+    Republic, Picography. Left out: Unsplash, Pexels and Pixabay (their own licences forbid collections like this), StockSnap, Rawpixel, Openverse.
+  - **Tests of it need `DISLAND_PICTURES`** set to a scratch folder: `PicturePack.Remove` deletes every pack, and a test run without it once deleted the maintainer's (put back from `artifacts\pictures`). Have them stop at once without it.
+  - **Every photo was looked at** on contact sheets: no recognisable faces, signs, logos or writing, and the word must be what one sees. About a quarter to a third go. Titles alone mislead
+    ("bed" found flower beds, breakfast and railway beds).
+  - **Words checked by hand** (December 2026, all four batches): for every photo, is the main word right, and what else does it clearly show? 242 new main words, some 8,000 words added, 330 taken away, 16 photos
+    out; 2.6 checked words a photo. 300 made-up songs, counted with the checked words: sung things on screen while they're sung 70% (three packs before) -> 86% (four packs now), photos that show a second sung thing 32 -> 67%, no
+    repeats, 15 ms a song (9 before). Fewest photos: angel 13, kiss 25, lightning 31, dance 31, umbrella 32.
+    The lists, corrections and scripts are in `artifacts\pictures\lists` (not in git): `wsheet.py` draws the sheets, `fix.py` applies `fix<batch>.txt`, `mapleft.py` shows the maps in use and marks wrong ones.
+    The numbers in the corrections belong to `order<batch>.json`: don't draw the sheets again before changing them.
+  - **Motion maps are made by `automap.py`** from colour, texture, place and the photo's words. Against the hand-made ones, mean difference per pixel (0-1), wrong / missed: drifts 0.048 / 0.081, ripples 0.007 / 0.045, sways 0.007 / 0.071.
+    It mistook petals, balloons, people and roads for sky or water, hence `DRY` and `WHOLE`. Look at every map; `still: true` in the list leaves a wrong one out
+    (looked at twice; still because of it: 105 of batch 1's photos, 238 of batch 2's, 380 of batch 3's, 149 of batch 4's; 1,832 photos move).
+  - **Mist, sun glitter, rush blur** (`scenes.js`): seen in a reel the maintainer sent. Mist must never be cut off at a limit: `min(.62, ...)` showed as grey blobs with hard edges over dark photos.
+    Cost with mist: 65% of a core, GPU 37% (29% before), 56-57 fps, 583 MB.
 - **AI pictures in music mode** (`AiStills`, off by default; `Services/AiStills.cs`): the built-in photos play until a scene's picture is there.
   - **Why Cloudflare Workers AI** (checked December 2026): its free plan gives 10,000 units a day on the user's own account. FLUX.2 klein 4B costs 104.2 for up to
     a megapixel, so about 95 pictures; `PerDay` stops at 90, so a paid plan isn't charged either (unless the account is used elsewhere). OpenAI's API is paid, Hugging Face's
@@ -644,7 +753,9 @@ dotnet run -c Release              # everyday use
   - **Only fixed phrases are sent** (`Places`, `Details`, `Lights`), so no lyric can slip into a request. Keep it so. The name is a hash of model and phrase: songs share pictures.
   - Asked for one at a time, 5 s after the song starts and once its lyrics were looked up; a request that was sent is finished and saved, as it has used up units.
   - The key is encrypted by Windows (`cloudflare.key`), not in settings.json, which people share. Never log a request: it holds the token.
-- **License:** from 1.1.0, the custom, source-available D-Island License 1.0 (not OSI-approved).
+- **License:** from 1.1.0, the custom, source-available D-Island License (not OSI-approved): 1.0 up to 1.5.0, 1.1 after it.
+  - **1.1** (December 2026) adds separate terms for the word emphasis model: no commercial use, because the maintainer chose to train it
+    with all of FMA's music, much of it non-commercial. The model file must stay removable. The lyric timing model isn't covered.
   - **Terms:** visible credit ("Based on D-Island by h7 (ibuildrigs) - https://github.com/H7gamer/d-island"),
     no malware or monitoring without consent, and modified versions need a different name and icon.
   - **Contributions:** under `CLA.md`, so the maintainer can relicense them.
@@ -692,6 +803,14 @@ dotnet run -c Release              # everyday use
   stopwatch. Always make families with `FontLibrary.Get`. Add font copies files to a new folder per family (WPF
   remembers a folder's fonts, so adding a weight later moves the family to a fresh one); a folder still in use
   is marked `.removed` and deleted at the next start, never at once: WPF reads font tables late, and text drawn with a deleted font throws. Titles use `{DynamicResource Strong}` / `StrongWeight`.
+- **Alert sounds** (`AlertSounds`; Settings > Alerts > Sounds): the built-in ones are worked out from notes when played (1-130 ms, on a worker), so there are no files or licences.
+  - **Added sounds** are converted once with Windows' `MediaTranscoder` to 44.1 kHz stereo WAV in `%LocalAppData%\DIsland\Sounds`, the first minute at most. Not `MediaPlayer`: it costs about 100 MB.
+  - **Played** with `PlaySound` from our own unmanaged buffer (the garbage collector could move an array while Windows reads it), with the volume already in the samples. One sound at a time, so a
+    notification stays silent while an alarm rings. A missing or damaged file falls back to a built-in sound, as an alarm must ring.
+  - A timer now rings for as long as its alert shows (8 s); it was one beep. Notifications and reminders have no sound by default, because Windows plays its own with its pop-ups.
+    They stay quiet during Do Not Disturb, in full-screen apps and in music mode.
+  - **Checked** (build 26300): 29 checks (every sound, loop seams, mp3, m4a, flac, wma and wav, files that aren't audio, damaged ones); the Settings page in a picture. Not yet: by ear, in the
+    running island, ogg and opus, whether Windows still plays its sound under "only in the island".
 - **Emojis in colour** (`EmojiText`): WPF draws colour fonts as outlines, so Direct2D (in software, no driver) draws each emoji to a picture.
   Show any text that comes from the user or another app with `block.SetText(…)` or `new TextBlock { … }.WithEmoji()`, not `.Text =`. A text box
   can't hold pictures: `EmojiOverlay` cuts the outlines out of it and draws the pictures there. Flags stay letters: Windows' font has none.
@@ -776,7 +895,7 @@ dotnet run -c Release              # everyday use
 
 **Releasing** (GitHub Actions, `.github/workflows/release.yml`):
 1. Bump `<Version>` in `DIsland.csproj`. Add the version's `WhatsNew.Releases` entry, update the
-   "Included with D-Island <x.y.z>" line at the top of `LICENSE.txt` (the license's own version, 1.0,
+   "Included with D-Island <x.y.z>" line at the top of `LICENSE.txt` (the license's own version, 1.1,
    changes only when its terms do), and update the "What's new" part of `.github/release-notes.md`
    and `PRIVACY.txt` if anything changed.
 2. Commit and push `main`, then push the tag `v<x.y.z>`, which must match `<Version>`.
@@ -891,8 +1010,8 @@ What the installer contains and does:
   with the depth layers (57-60 fps, photos with depth and flat AI pictures in turn). Not yet: a real
   Cloudflare account, so how the pictures look, how long one takes and the real answers; Save, Remove and Delete in Settings.
 - **Music mode, checked** (build 26300, 125%, made-up songs): 500,000 checks of the director; made-up lines in 35 languages; pictures of Cinematic and Hype, of Tamil, Hindi, Arabic and
-  Japanese, of lines without word times, no lyrics and no cover; on screen an alert over it, remix, style, pause and Esc. Not yet: a real song
-  and player (their clocks differ), the picture swelling with real sound, a real notification over it, battery, other GPUs and PCs, several
+  Japanese, of lines without word times, no lyrics and no cover; on screen an alert over it, remix, style, pause and Esc. Not yet: other players
+  than Chrome (their clocks differ), the picture swelling with real sound, a real notification over it, battery, other GPUs and PCs, several
   monitors (primary only), a PC without WebView2; the layers in motion by eye (only pictures and frame rates).
   **Planner, Flight, Block, Through, lights and beams, checked:** 466,356 checks; pictures of all of them, in Tamil, Hindi, Arabic and mixed songs, book lettering, calm; 50-59 fps, 41-55% of a core, GPU 29-32%,
   560-580 MB (Hype costs most). Not yet: watched live by a person, a real song, right-to-left flights by eye.

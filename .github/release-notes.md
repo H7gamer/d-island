@@ -57,4 +57,4 @@ Check it in PowerShell: `Get-FileHash .\D-Island-Setup-{VERSION}.exe`
 ### Privacy
 No accounts, analytics or tracking. See [PRIVACY.txt](https://github.com/H7gamer/d-island/blob/main/PRIVACY.txt) for exactly what D-Island reads and sends.
 
-Built by h7 · [ibuildrigs.com](https://ibuildrigs.com) · [D-Island License 1.0](https://github.com/H7gamer/d-island/blob/main/LICENSE.txt)
+Built by h7 · [ibuildrigs.com](https://ibuildrigs.com) · [D-Island License 1.1](https://github.com/H7gamer/d-island/blob/main/LICENSE.txt)

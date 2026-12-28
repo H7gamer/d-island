@@ -1,5 +1,5 @@
 # D-Island - Copyright 2026 h7 (ibuildrigs) and contributors.
-# Licensed under the D-Island License 1.0; see LICENSE.txt and NOTICE.txt.
+# Licensed under the D-Island License 1.1; see LICENSE.txt and NOTICE.txt.
 
 # Measures D-Island: idle CPU, animation CPU (expand/collapse loop) and memory.
 # Needs a Debug build (the DISLAND_BENCH hook is compiled only in Debug). Uses the real settings file.

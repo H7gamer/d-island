@@ -1,5 +1,5 @@
 // D-Island - Copyright 2026 h7 (ibuildrigs) and contributors.
-// Licensed under the D-Island License 1.0; see LICENSE.txt and NOTICE.txt.
+// Licensed under the D-Island License 1.1; see LICENSE.txt and NOTICE.txt.
 
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -89,7 +89,7 @@ public static class ColorTools
     public static (Color Hot, Color Second)? Pair(BitmapSource source)
     {
         var found = Vibrant(source, 2).Where(IsVivid).ToList();
-        if (found.Count == 0) return (Color.FromRgb(0xE4, 0xDC, 0xCB), Color.FromRgb(0x5E, 0x6B, 0x74)); // a black and white cover
+        if (found.Count == 0) return Plain; // a black and white cover
         if (found.Count == 1) return Pair(found[0]);
         // The warmer one for the words and the flowers, the cooler one for the sky.
         var (a, b) = (found[0], found[1]);
@@ -101,6 +101,37 @@ public static class ColorTools
     public static (Color Hot, Color Second) Pair(Color color) => Warmth(color) > 0
         ? (Bright(color), Quiet(195))
         : (Color.FromRgb(0xF0, 0xA8, 0x3C), Quiet(ToHsl(color).H));
+
+    /// <summary>Warm white and a quiet grey-blue.</summary>
+    public static (Color Hot, Color Second) Plain { get; } = (Color.FromRgb(0xE4, 0xDC, 0xCB), Color.FromRgb(0x5E, 0x6B, 0x74));
+
+    /// <summary>Whether a picture is this icon, whatever is behind it: browsers send their own logo for pages without a picture.</summary>
+    public static bool IsIcon(BitmapSource picture, BitmapSource icon)
+    {
+        if (Math.Abs(picture.PixelWidth / (double)picture.PixelHeight - 1) > 0.05) return false;
+        try
+        {
+            var (a, b) = (Small(picture), Small(icon));
+            double off = 0, n = 0;
+            for (var i = 0; i < b.Length; i += 4)
+            {
+                if (b[i + 3] < 200) continue;
+                for (var k = 0; k < 3; k++) off += Math.Abs(a[i + k] - b[i + k]);
+                n += 3;
+            }
+            return n > 90 && off / n < 26;
+        }
+        catch (Exception) { return false; }
+
+        static byte[] Small(BitmapSource source)
+        {
+            const int size = 16;
+            var scaled = new FormatConvertedBitmap(new TransformedBitmap(source, new ScaleTransform((double)size / source.PixelWidth, (double)size / source.PixelHeight)), PixelFormats.Bgra32, null, 0);
+            var bytes = new byte[size * size * 4];
+            scaled.CopyPixels(new System.Windows.Int32Rect(0, 0, Math.Min(size, scaled.PixelWidth), Math.Min(size, scaled.PixelHeight)), bytes, size * 4, 0);
+            return bytes;
+        }
+    }
 
     private static double Warmth(Color c) => Math.Cos((ToHsl(c).H - 35) * Math.PI / 180);
 

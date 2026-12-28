@@ -1,5 +1,5 @@
 // D-Island - Copyright 2026 h7 (ibuildrigs) and contributors.
-// Licensed under the D-Island License 1.0; see LICENSE.txt and NOTICE.txt.
+// Licensed under the D-Island License 1.1; see LICENSE.txt and NOTICE.txt.
 
 using System.Globalization;
 using System.IO;
@@ -39,6 +39,9 @@ public static class SceneWords
         ["ta-latn"] = Set("naan nan nee ni en un enna ennai unnai oru intha indha antha andha illai ille illa ennoda unnoda enakku unakku thaan than da di vaa poda yen naam namma"),
     };
 
+    // "Rose" alone is left out of the dictionary: "I rose" isn't a flower.
+    private static readonly HashSet<string> BeforeRose = Set("a the my your her his this that one every single red white pink blue black yellow golden wild little sweet desert");
+
     private static readonly string[] Particles =
         { "이", "가", "은", "는", "을", "를", "에", "의", "도", "와", "과", "로", "으로", "만", "들", "들이", "들은", "들을", "처럼", "에서", "에도", "에는", "이여", "아", "야", "보다", "까지", "부터", "마저", "같은", "같이" };
 
@@ -54,8 +57,14 @@ public static class SceneWords
         foreach (var part in parts)
         {
             var books = part.Languages.Where(Words.Value.ContainsKey).Select(l => (Name: l, Words: Words.Value[l])).ToArray();
-            foreach (var (line, at, text) in part.Tokens)
+            for (var i = 0; i < part.Tokens.Count; i++)
             {
+                var (line, at, text) = part.Tokens[i];
+                if (text == "rose" && i > 0 && part.Tokens[i - 1].Line == line && part.Languages.Contains("en") && BeforeRose.Contains(part.Tokens[i - 1].Text))
+                {
+                    hits.Add(new SceneHit(line, at, "rose"));
+                    continue;
+                }
                 foreach (var (name, words) in books)
                 {
                     var before = hits.Count;
@@ -70,7 +79,7 @@ public static class SceneWords
 
     private static string? Match(Dictionary<string, string> words, string language, string text)
     {
-        if (words.TryGetValue(text, out var what)) return what;
+        if (words.TryGetValue(text, out var what) || words.TryGetValue("!" + text, out what)) return what; // with "!": only this form, as its beginning is also another word's
         if (language == "ko")
             foreach (var particle in Particles)
                 if (text.Length > particle.Length && text.EndsWith(particle, StringComparison.Ordinal) && words.TryGetValue(text[..^particle.Length], out what)) return what;
@@ -199,7 +208,7 @@ public static class SceneWords
                 foreach (var word in part[(cut + 1)..].Split('|'))
                 {
                     words.TryAdd(word, part[..cut]);
-                    if (word.Length > 4 && Stems.Contains(parts[0]) && !char.IsHighSurrogate(word[^2]) && IsVowel(word[^1])) words.TryAdd(word[..^1] + "~", part[..cut]);
+                    if (word.Length > 4 && word[0] != '!' && Stems.Contains(parts[0]) && !char.IsHighSurrogate(word[^2]) && IsVowel(word[^1])) words.TryAdd(word[..^1] + "~", part[..cut]);
                 }
             }
         }

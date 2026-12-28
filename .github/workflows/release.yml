@@ -1,5 +1,5 @@
 # D-Island - Copyright 2026 h7 (ibuildrigs) and contributors.
-# Licensed under the D-Island License 1.0; see LICENSE.txt and NOTICE.txt.
+# Licensed under the D-Island License 1.1; see LICENSE.txt and NOTICE.txt.
 
 # Builds the installer on a Windows runner and publishes the GitHub release with BOTH assets the
 # in-app updater needs: D-Island-Setup-<v>.exe and D-Island-Setup-<v>.exe.sha256.

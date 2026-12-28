@@ -1,5 +1,5 @@
 // D-Island - Copyright 2026 h7 (ibuildrigs) and contributors.
-// Licensed under the D-Island License 1.0; see LICENSE.txt and NOTICE.txt.
+// Licensed under the D-Island License 1.1; see LICENSE.txt and NOTICE.txt.
 
 // Refractive Liquid Glass: bends the captured background near the pill's edges like a lens, with
 // slight colour fringing and a rim highlight towards the light. Compiled at runtime (GlassLensEffect)

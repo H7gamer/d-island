@@ -1,5 +1,5 @@
 // D-Island - Copyright 2026 h7 (ibuildrigs) and contributors.
-// Licensed under the D-Island License 1.0; see LICENSE.txt and NOTICE.txt.
+// Licensed under the D-Island License 1.1; see LICENSE.txt and NOTICE.txt.
 
 using System.Globalization;
 using System.IO;
@@ -13,7 +13,11 @@ using System.Text.RegularExpressions;
 namespace DIsland.Services;
 
 /// <summary>A word, with the space after it, when it begins and, if known, ends.</summary>
-public sealed record LyricWord(TimeSpan Start, string Text, TimeSpan? End = null);
+public sealed record LyricWord(TimeSpan Start, string Text, TimeSpan? End = null)
+{
+    /// <summary>How much it stands out in the song, 0 to 1; null if not known (<see cref="LyricAligner"/>).</summary>
+    public double? Impact { get; init; }
+}
 
 /// <summary>A line and when it's sung. An empty text is a break in the singing. Only some songs have <paramref name="Words"/>.</summary>
 public sealed record LyricLine(TimeSpan Start, string Text, IReadOnlyList<LyricWord>? Words = null)
@@ -404,7 +408,7 @@ public sealed partial class LyricsService : IDisposable
 
     private static Lyrics? ToLyrics(Entry entry)
     {
-        if (entry.Words is { } file && ParseLyricsfile(file) is { } withWords && withWords.Any(l => l.Words is not null)) return new Lyrics(withWords, true);
+        if (entry.Words is { } file && ParseLyricsfile(file) is { } withWords && withWords.Any(l => l.Words is not null)) return new Lyrics(WordTimes.Check(withWords), true);
         if (entry.Lrc is { } lrc && ParseLrc(lrc) is { Count: > 0 } synced && synced.Any(l => l.Text.Length > 0)) return new Lyrics(synced, true);
         if (entry.Plain is { } plain)
         {

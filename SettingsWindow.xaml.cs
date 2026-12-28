@@ -1,5 +1,5 @@
 // D-Island - Copyright 2026 h7 (ibuildrigs) and contributors.
-// Licensed under the D-Island License 1.0; see LICENSE.txt and NOTICE.txt.
+// Licensed under the D-Island License 1.1; see LICENSE.txt and NOTICE.txt.
 
 using System.Windows;
 using System.Windows.Controls;
@@ -241,6 +241,12 @@ public partial class SettingsWindow : Window
             "these lines don't follow the song. No sign-in; the title and artist (in a browser, of any video) are sent to YouTube Music through " +
             "the same kind of hidden browser. Also unofficial.");
 
+        Check(media, "Search more widely for lyrics", () => s.WiderLyrics, v => s.WiderLyrics = v);
+        Note(media,
+            "When the usual search finds no timed lyrics, D-Island also asks LRCLIB for other spellings and for the parts of a video's title: up to 7 more " +
+            "requests per song, once. Lyrics show only if title, artist and length fit, or if the check below confirms them.");
+        WhisperOptions(media);
+
         Check(media, "Music mode", () => s.MusicMode, v => s.MusicMode = v);
         Choice(media, "Music mode style", new[]
         {
@@ -249,12 +255,21 @@ public partial class SettingsWindow : Window
             (MontageStyle.Hype, "Hype"),
             (MontageStyle.Clean, "Clean"),
             (MontageStyle.Dreamy, "Dreamy"),
+            (MontageStyle.Theatre, "Theatre"),
+            (MontageStyle.Cosmos, "Cosmos"),
+            (MontageStyle.Collage, "Collage"),
         }, () => s.MusicModeStyle, v => s.MusicModeStyle = v);
         Note(media,
             "Adds a full-screen button to the music card. It plays the song's words as a montage, over pictures of what it sings about, in the colors of the " +
             "album art. Move the mouse for the controls, press R for another cut, S for another style and Esc to close. While it's open, lyrics are looked up as " +
-            "described above, even if Lyrics is off; songs without timed lyrics get the title and its scenes. It uses 450 to 600 MB of memory until it closes. " +
+            "described above, even if Lyrics is off; songs without timed lyrics get the title and its scenes. It uses 450 to 800 MB of memory until it closes. Theatre and Cosmos play in a world of their own instead: a hall with red seats and moons, or the night sky. In Collage, every line is a poster of cut paper on one large table. " +
             "With Windows' animation effects off, or the Battery saver preset, it leaves out shaking and flashes.");
+        Check(media, "Learn when words are sung", () => s.LearnWordTimes, v => s.LearnWordTimes = v);
+        Note(media,
+            "An experiment; off, music mode works as it did without it. For songs whose lyrics have no times for their words, D-Island listens to what your PC plays while music mode is open (never to the " +
+            "microphone) and works the times out after the song, for the next time you play it. It first checks itself on each song, and keeps the usual estimate " +
+            "where it does no better. Everything happens on this PC; the sound is never saved, only the times.");
+        PicturePackOptions(media);
         AiStillsOptions(media);
 
         var activities = Section("ACTIVITIES");
@@ -354,6 +369,8 @@ public partial class SettingsWindow : Window
         Slider(alerts, "Volume / brightness", 1, 5, 0.5, () => s.OsdSeconds, v => s.OsdSeconds = v, v => $"{v:0.0} s");
         Slider(alerts, "Battery & device alerts", 1, 8, 0.5, () => s.AlertSeconds, v => s.AlertSeconds = v, v => $"{v:0.0} s");
 
+        SoundOptions(Section("SOUNDS"));
+
         Category("System", "");
         var system = Section("SYSTEM");
         HotkeyRow(system);
@@ -395,7 +412,7 @@ public partial class SettingsWindow : Window
         about.Children.Add(new TextBlock { Text = $"D-Island {AppVersion}", FontSize = 15, FontWeight = FontWeights.SemiBold });
         about.Children.Add(new TextBlock { Text = "A Dynamic Island for Windows", Foreground = Secondary, Margin = new Thickness(0, 2, 0, 0) });
         about.Children.Add(new TextBlock { Text = "Built by h7  ·  ibuildrigs", FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 8, 0, 0) });
-        about.Children.Add(new TextBlock { Text = "© 2026 h7 (ibuildrigs). Licensed under the D-Island License 1.0.", Foreground = Secondary, Margin = new Thickness(0, 2, 0, 0) });
+        about.Children.Add(new TextBlock { Text = "© 2026 h7 (ibuildrigs). Licensed under the D-Island License 1.1.", Foreground = Secondary, Margin = new Thickness(0, 2, 0, 0) });
         Note(about, "You may use, modify and share D-Island if you credit its author, respect people's privacy and never " +
                     "use it to harm anyone. Official releases come only from github.com/H7gamer/d-island and " +
                     "ibuildrigs.com; copies downloaded anywhere else are not authorised by h7 and are used at your own " +
@@ -582,7 +599,8 @@ public partial class SettingsWindow : Window
     /// <summary>Alarms: time (HH:mm), daily or once, on/off, label; plus "Add alarm".</summary>
     private void AlarmList(Panel panel)
     {
-        Note(panel, "Alarms ring in the island (with sound) while D-Island is running. Click the island to stop one.");
+        Note(panel, "Alarms ring in the island (with sound) while D-Island is running. Click the island to stop one. " +
+                    "Choose the ringtone in Alerts > Sounds.");
         var list = new StackPanel();
         panel.Children.Add(list);
 
@@ -1789,6 +1807,210 @@ public partial class SettingsWindow : Window
             box.IsEnabled = true;
         };
         panel.Children.Add(box);
+    }
+
+    // ---------------------------------------------------------------- sounds
+
+    /// <summary>A sound for each kind of alert (a click plays it), their volumes, and the user's own sounds.</summary>
+    private void SoundOptions(Panel panel)
+    {
+        var s = _settings;
+        var d = new AppSettings();
+        var rows = new StackPanel();
+        panel.Children.Add(rows);
+        Fill();
+        Slider(panel, "Alarm & timer volume", 0.05, 1, 0.05, () => s.AlarmVolume, v => s.AlarmVolume = v, v => $"{v * 100:0}%");
+        Slider(panel, "Notification volume", 0.05, 1, 0.05, () => s.NotificationVolume, v => s.NotificationVolume = v, v => $"{v * 100:0}%");
+
+        var status = new TextBlock { Foreground = Secondary, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 4), Visibility = Visibility.Collapsed };
+        var add = new Button { Style = (Style)FindResource("ChipButton"), Content = "Add sound…", Margin = new Thickness(0, 4, 8, 4) };
+        var stop = new Button { Style = (Style)FindResource("ChipButton"), Content = "Stop playing", Margin = new Thickness(0, 4, 0, 4) };
+        stop.Click += (_, _) => AlertSounds.Stop();
+        add.Click += async (_, _) =>
+        {
+            var dialog = new Microsoft.Win32.OpenFileDialog
+            {
+                Title = "Add sounds to D-Island",
+                Filter = "Audio and video|*.mp3;*.wav;*.m4a;*.aac;*.flac;*.wma;*.ogg;*.opus;*.mp4|All files|*.*",
+                Multiselect = true,
+            };
+            if (dialog.ShowDialog(this) != true) return;
+            add.IsEnabled = false;
+            Say("Adding…");
+            var failed = new List<string>();
+            foreach (var file in dialog.FileNames)
+                if (await AlertSounds.AddAsync(file) is null) failed.Add(System.IO.Path.GetFileName(file));
+            add.IsEnabled = true;
+            Fill();
+            Say(failed.Count > 0 ? "Windows couldn't read: " + string.Join(", ", failed) : "Added. Choose it for any alert above.");
+        };
+        panel.Children.Add(new WrapPanel { Children = { add, stop } });
+        panel.Children.Add(status);
+        Note(panel, "Click a sound to hear it. Your own sounds are copied into D-Island's folder; of a longer file, the first minute. " +
+                    "Alarms and timers repeat theirs until you stop them or the alert goes away.");
+        Note(panel, "Windows plays its own sound with its notification pop-ups, so a notification sound here suits " +
+                    "\"Only in the island\" best (Pages > Notifications). Notifications and reminders stay quiet during Do Not Disturb, in " +
+                    "full-screen apps and in music mode.");
+
+        void Say(string text)
+        {
+            status.Text = text;
+            status.Visibility = Visibility.Visible;
+        }
+
+        void Fill()
+        {
+            rows.Children.Clear();
+            Row("Alarm", AlertSounds.Ringtones, () => s.AlarmSound, v => s.AlarmSound = v, () => s.AlarmVolume);
+            Row("Timer", AlertSounds.Ringtones, () => s.TimerSound, v => s.TimerSound = v, () => s.AlarmVolume);
+            Row("Notification", AlertSounds.Short, () => s.NotificationSound, v => s.NotificationSound = v, () => s.NotificationVolume);
+            Row("Calendar reminder", AlertSounds.Short, () => s.ReminderSound, v => s.ReminderSound = v, () => s.NotificationVolume);
+        }
+
+        void Row(string label, string[] builtIn, Func<string> get, Action<string> set, Func<double> volume)
+        {
+            var row = new Grid { Margin = new Thickness(0, 2, 0, 6) };
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(150) });
+            row.ColumnDefinitions.Add(new ColumnDefinition());
+            row.Children.Add(new TextBlock { Text = label, Margin = new Thickness(0, 6, 0, 0) });
+            var wrap = new WrapPanel();
+            Grid.SetColumn(wrap, 1);
+            row.Children.Add(wrap);
+            rows.Children.Add(row);
+
+            var group = $"g{_groupId++}";
+            foreach (var sound in builtIn.Prepend("").Concat(AlertSounds.Added))
+            {
+                var name = sound.Length == 0 ? "None" : AlertSounds.IsAdded(sound) ? sound[..^4] : sound;
+                var radio = new RadioButton
+                {
+                    GroupName = group,
+                    Content = new TextBlock { Text = name, MaxWidth = 170, TextTrimming = TextTrimming.CharacterEllipsis },
+                    ToolTip = name.Length > 20 ? name : null,
+                    IsChecked = string.Equals(sound, get(), StringComparison.OrdinalIgnoreCase),
+                };
+                radio.Click += (_, _) => // not Checked: a click on the chosen one plays it again
+                {
+                    var was = get();
+                    if (sound != was) Update(() => set(sound));
+                    AlertSounds.Play(sound, volume(), loop: false, seconds: 6);
+                    if (sound != was && (AlertSounds.IsAdded(sound) || AlertSounds.IsAdded(was))) Fill(); // Remove belongs to the chosen one
+                };
+                wrap.Children.Add(radio);
+            }
+            if (!AlertSounds.IsAdded(get())) return;
+            var remove = new Button { Style = (Style)FindResource("ChipButton"), Content = "Remove sound", ToolTip = $"Remove {get()[..^4]} from D-Island" };
+            remove.Click += (_, _) =>
+            {
+                var gone = get();
+                AlertSounds.Stop();
+                AlertSounds.Remove(gone);
+                Update(() =>
+                {
+                    if (Same(s.AlarmSound)) s.AlarmSound = d.AlarmSound;
+                    if (Same(s.TimerSound)) s.TimerSound = d.TimerSound;
+                    if (Same(s.NotificationSound)) s.NotificationSound = d.NotificationSound;
+                    if (Same(s.ReminderSound)) s.ReminderSound = d.ReminderSound;
+                });
+                Fill();
+                bool Same(string sound) => string.Equals(sound, gone, StringComparison.OrdinalIgnoreCase);
+            };
+            wrap.Children.Add(remove);
+        }
+    }
+
+    private CancellationTokenSource? _whisperDownload;
+
+    private void WhisperOptions(Panel panel)
+    {
+        var group = new StackPanel();
+        Check(group, "Check lyrics by listening", () => _settings.CheckLyrics, v => _settings.CheckLyrics = v);
+        var status = new TextBlock { Foreground = Secondary, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 4) };
+        var button = new Button { Style = (Style)FindResource("ChipButton"), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 4, 0, 4) };
+        var megabytes = Whisper.DownloadSize / 1_000_000;
+        button.Click += async (_, _) =>
+        {
+            if (_whisperDownload is { } running)
+            {
+                running.Cancel();
+                return;
+            }
+            var said = "";
+            try
+            {
+                if (Whisper.Installed) await Task.Run(Whisper.Remove);
+                else
+                {
+                    _whisperDownload = new CancellationTokenSource();
+                    button.Content = "Cancel";
+                    status.Text = "Downloading…";
+                    await Whisper.DownloadAsync(new Progress<long>(n => { if (_whisperDownload is not null) status.Text = $"Downloading… {n / 1_000_000} of {megabytes} MB"; }), _whisperDownload.Token);
+                }
+            }
+            catch (OperationCanceledException) { said = "Stopped; it goes on from there next time. "; }
+            catch (Exception ex)
+            {
+                App.LogError(ex);
+                said = $"That didn't work: {ex.Message} ";
+            }
+            _whisperDownload = null;
+            Show(said);
+        };
+        group.Children.Add(button);
+        group.Children.Add(status);
+        panel.Children.Add(group);
+        Note(panel,
+            $"Needs a download of {megabytes} MB: Whisper, a free speech recognizer by OpenAI. The first time a song plays with lyrics on, D-Island listens to what your PC plays " +
+            "(never to the microphone), up to three times for half a minute, and compares it with the lyrics. Wrong ones are hidden, or replaced if the wider search " +
+            "found better ones. Each time takes about a minute of computing and 1.4 GB of memory, at low priority; it's left out when memory is short. Everything " +
+            "happens on this PC, and the sound is never saved. It can be mistaken, most of all with songs that have few words.");
+        Show("");
+
+        void Show(string said)
+        {
+            button.Content = Whisper.Installed ? "Remove Whisper" : "Download Whisper";
+            status.Text = said + (Whisper.Installed ? "Whisper is ready." : "Whisper isn't downloaded yet, so nothing is checked.");
+        }
+    }
+
+    private void PicturePackOptions(Panel panel)
+    {
+        var group = new StackPanel { Margin = new Thickness(0, 4, 0, 0) };
+        var status = new TextBlock { Foreground = Secondary, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 4) };
+        var add = new Button { Style = (Style)FindResource("ChipButton"), Content = "Add picture pack…", Margin = new Thickness(0, 0, 8, 0) };
+        var remove = new Button { Style = (Style)FindResource("ChipButton"), Content = "Remove picture packs" };
+        add.Click += async (_, _) =>
+        {
+            var dialog = new Microsoft.Win32.OpenFileDialog { Title = "Add picture pack", Filter = "Picture packs|*.zip" };
+            if (dialog.ShowDialog(this) != true) return;
+            (add.IsEnabled, status.Text) = (false, "Copying the pack…");
+            await Work(() => PicturePack.Add(dialog.FileName), "This isn't a picture pack, or it couldn't be copied");
+        };
+        remove.Click += async (_, _) => await Work(PicturePack.Remove, "The packs couldn't be removed");
+        var buttons = new WrapPanel { Margin = new Thickness(0, 4, 0, 4) };
+        buttons.Children.Add(add);
+        buttons.Children.Add(remove);
+        group.Children.Add(buttons);
+        group.Children.Add(status);
+        panel.Children.Add(group);
+        Note(panel,
+            "A picture pack adds thousands of photos to music mode, so each word gets its own and songs repeat less. It's a file of several hundred MB that comes " +
+            "separately from D-Island and stays on this PC. Without one, the built-in photos play.");
+        _ = Work(() => { }, "");
+
+        async Task Work(Action action, string problem)
+        {
+            var said = "";
+            try { await Task.Run(action); }
+            catch (Exception ex) when (PicturePack.IsBroken(ex))
+            {
+                App.LogError(ex);
+                said = $"{problem}: {ex.Message} ";
+            }
+            var count = await Task.Run(() => PicturePack.Photos().Count);
+            (add.IsEnabled, remove.IsEnabled) = (true, count > 0);
+            status.Text = said + (count > 0 ? $"{count:N0} photos added." : "No picture pack yet.");
+        }
     }
 
     private void AiStillsOptions(Panel panel)

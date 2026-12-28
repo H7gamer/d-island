@@ -1,5 +1,5 @@
 # D-Island - Copyright 2026 h7 (ibuildrigs) and contributors.
-# Licensed under the D-Island License 1.0; see LICENSE.txt and NOTICE.txt.
+# Licensed under the D-Island License 1.1; see LICENSE.txt and NOTICE.txt.
 
 # Visual check of Liquid Glass: puts a striped, text-covered window behind the running island
 # (which must be at TopOffset 0, Liquid Glass, blur > 0), screenshots, moves the window, screenshots

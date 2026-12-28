@@ -1,5 +1,5 @@
 // D-Island - Copyright 2026 h7 (ibuildrigs) and contributors.
-// Licensed under the D-Island License 1.0; see LICENSE.txt and NOTICE.txt.
+// Licensed under the D-Island License 1.1; see LICENSE.txt and NOTICE.txt.
 
 using System.Globalization;
 using System.IO;
@@ -59,8 +59,9 @@ public sealed class MusicModeWindow : Window
         try
         {
             var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DIsland", "MusicMode");
-            // It would keep hundreds of MB of old pictures in the graphics driver; a scene and the next need under 100.
-            var options = new CoreWebView2EnvironmentOptions("--force-gpu-mem-available-mb=128");
+            // It would keep hundreds of MB of old pictures in the graphics driver. A scene and the next need under 100, but Collage more:
+            // with 128, blocks of a poster went missing for a third of a second while the next one came.
+            var options = new CoreWebView2EnvironmentOptions("--force-gpu-mem-available-mb=384");
             await _web.EnsureCoreWebView2Async(await CoreWebView2Environment.CreateAsync(null, folder, options));
             var web = _web.CoreWebView2;
             (web.Settings.AreDefaultContextMenusEnabled, web.Settings.IsZoomControlEnabled, web.Settings.IsStatusBarEnabled) = (false, false, false);
@@ -105,6 +106,14 @@ public sealed class MusicModeWindow : Window
         if (name.StartsWith("ai/", StringComparison.Ordinal) && AiStills.Read(name[3..]) is { } still) // made for the user's songs, and on disk
         {
             e.Response = environment.CreateWebResourceResponse(new MemoryStream(still.Bytes), 200, "OK", "Content-Type: " + still.Type);
+            return;
+        }
+        if (name.StartsWith("pack/", StringComparison.Ordinal))
+        {
+            var picture = PicturePack.Read(Uri.UnescapeDataString(name[5..]));
+            e.Response = picture is null
+                ? environment.CreateWebResourceResponse(null, 404, "Not Found", "")
+                : environment.CreateWebResourceResponse(new MemoryStream(picture), 200, "OK", "Content-Type: image/webp");
             return;
         }
         var type = Path.GetExtension(name) switch { ".html" => "text/html; charset=utf-8", ".js" => "text/javascript; charset=utf-8", ".ttf" => "font/ttf", ".webp" => "image/webp", _ => null };
@@ -155,7 +164,7 @@ public sealed class MusicModeWindow : Window
 #if DEBUG
                 _ = DebugAsync();
 #endif
-                break;
+                goto default; // the music waits for it
             case "close":
                 Close();
                 break;
@@ -207,11 +216,11 @@ public sealed class MusicModeWindow : Window
         }
         if (Environment.GetEnvironmentVariable("DISLAND_MUSIC_STATS") is { Length: > 0 } stats)
         {
-            await web.ExecuteScriptAsync("window.f=[];let q=0;(function n(s){requestAnimationFrame(n);if(q)f.push(s-q);q=s})()");
+            await web.ExecuteScriptAsync("window.f=[];window.slow=[];let q=0;(function n(s){requestAnimationFrame(n);if(q){f.push(s-q);if(s-q>45)slow.push(now().toFixed(1)+':'+Math.round(s-q))}q=s})()");
             while (IsVisible)
             {
                 await Task.Delay(5000);
-                var line = await web.ExecuteScriptAsync("(()=>{const a=f.splice(0).sort((x,y)=>x-y);return `${(1000*a.length/a.reduce((x,y)=>x+y,0)).toFixed(1)} fps, 99% within ${a[Math.floor(a.length*.99)].toFixed(1)} ms, longest ${a.at(-1).toFixed(1)}, quality ${quality.toFixed(2)}, ${last(song.montage.scenes,now()).background} ${shown.shot.layout}`})()");
+                var line = await web.ExecuteScriptAsync("(()=>{const a=f.splice(0).sort((x,y)=>x-y);return `${(1000*a.length/a.reduce((x,y)=>x+y,0)).toFixed(1)} fps, 99% within ${a[Math.floor(a.length*.99)].toFixed(1)} ms, longest ${a.at(-1).toFixed(1)}, quality ${quality.toFixed(2)}, ${last(song.montage.scenes,now()).background} ${shown?.shot.layout ?? ''}, ${song.style === 'Collage' ? collage.mood.map(x => x.toFixed(2)).join('/') + ' ' + collage.items.map(i => i.design).join(' ') : ''}, slow frames at ${slow.splice(0).join(' ')}`})()");
                 await File.AppendAllTextAsync(stats, line + "\n");
             }
         }

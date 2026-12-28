@@ -1,5 +1,5 @@
 // D-Island - Copyright 2026 h7 (ibuildrigs) and contributors.
-// Licensed under the D-Island License 1.0; see LICENSE.txt and NOTICE.txt.
+// Licensed under the D-Island License 1.1; see LICENSE.txt and NOTICE.txt.
 
 using System.IO;
 using System.Windows.Media;
@@ -25,7 +25,8 @@ public sealed record MediaInfo(
     bool CanSeek,
     TimeSpan Position,
     TimeSpan Duration,
-    DateTimeOffset PositionUpdatedAt)
+    DateTimeOffset PositionUpdatedAt,
+    double Rate = 1) // 0 while it says it plays but waits for data
 {
     /// <summary>Apps only report position on changes; extrapolate while playing.</summary>
     public TimeSpan EstimatePosition(DateTimeOffset now)
@@ -34,7 +35,7 @@ public sealed record MediaInfo(
         if (IsPlaying)
         {
             var elapsed = now - PositionUpdatedAt;
-            if (elapsed > TimeSpan.Zero && elapsed < Duration) position += elapsed;
+            if (elapsed > TimeSpan.Zero && elapsed < Duration) position += elapsed * Rate;
         }
         if (position < TimeSpan.Zero) return TimeSpan.Zero;
         return position > Duration ? Duration : position;
@@ -56,9 +57,16 @@ public sealed class MediaService : IDisposable
     private readonly List<Session> _watched = new();
     private GlobalSystemMediaTransportControlsSessionManager? _manager;
     private Session? _session;
+    private Session? _held; // paused by us for a moment: another app that plays doesn't take its place
     private string? _artKey;
+    private byte[]? _artBytes;
+    private bool _artMayDiffer;
     private Artwork? _art;
     private int _version;
+    private (TimeSpan Position, DateTimeOffset Updated)? _reported; // the player's last word on the position
+    private WholeSecondsClock? _appleClock; // while the Apple Music app is shown
+    private DateTimeOffset _appleSeekFailed; // its slider wasn't found: no seeking for a minute
+    private readonly HashSet<string> _rated = new(); // apps that have given a real speed: only then does 0 mean waiting
 
     public MediaInfo? Current { get; private set; }
 
@@ -86,6 +94,51 @@ public sealed class MediaService : IDisposable
         try { await s.TryTogglePlayPauseAsync(); } catch (Exception) { }
     }
 
+    public async Task PlayAsync()
+    {
+#if DEBUG
+        if (_debugFake) DebugFake(Current! with { IsPlaying = true, PositionUpdatedAt = DateTimeOffset.Now });
+#endif
+        if (_session is not { } s) return;
+        try { await s.TryPlayAsync(); } catch (Exception) { }
+    }
+
+    /// <summary>The user took over from <see cref="PauseAsync"/>.</summary>
+    public void LetGo() => _held = null;
+
+    /// <summary>Pauses the player. Returns what lets the same player go on, or null if it can't be paused.</summary>
+    public async Task<Func<Task>?> PauseAsync()
+    {
+#if DEBUG
+        if (_debugFake && Current is { } fake)
+        {
+            DebugFake(fake with { IsPlaying = false, Position = fake.EstimatePosition(DateTimeOffset.Now), PositionUpdatedAt = DateTimeOffset.Now });
+            return () =>
+            {
+                DebugFake(Current! with { IsPlaying = true, PositionUpdatedAt = DateTimeOffset.Now });
+                return Task.CompletedTask;
+            };
+        }
+#endif
+        if (_session is not { } s) return null;
+        _held = s;
+        var paused = false;
+        try { paused = await s.TryPauseAsync() || !IsPlaying(s); }
+        catch (Exception) { }
+        if (!paused)
+        {
+            _held = null;
+            return null;
+        }
+        return async () =>
+        {
+            // The session shown is the same app's, maybe a newer one.
+            try { await (_session ?? s).TryPlayAsync(); } catch (Exception) { }
+            await Task.Delay(500); // until it says so itself
+            _held = null;
+        };
+    }
+
     public async void Next()
     {
         if (_session is not { } s) return;
@@ -98,7 +151,39 @@ public sealed class MediaService : IDisposable
         try { await s.TrySkipPreviousAsync(); } catch (Exception) { }
     }
 
-    public async void Seek(TimeSpan position)
+    /// <summary>The task ends once the song may go on: only the Apple Music app has to be waited for.</summary>
+    public Task Seek(TimeSpan position)
+    {
+        if (_session is not null && _appleClock is not null && Current is { } song && IsAppleMusicApp(song.AppId)) return SeekAppleMusicAsync(song, position);
+        SeekSession(position);
+        return Task.CompletedTask;
+    }
+
+    private async Task SeekAppleMusicAsync(MediaInfo song, TimeSpan position)
+    {
+        var second = (int)Math.Clamp(position.TotalSeconds, 0, Math.Max(0, song.Duration.TotalSeconds - 1));
+        Moved(); // assume it works, as below
+        if (await AppleMusicSlider.SetAsync(second, song.Duration))
+        {
+            if (Current?.Title == song.Title) Moved();
+            return;
+        }
+        _appleSeekFailed = DateTimeOffset.Now;
+        _appleClock = null; // back to what the app says
+        _reported = null;
+        _ = RefreshAsync();
+
+        void Moved()
+        {
+            var now = DateTimeOffset.Now;
+            if (_appleClock is null || Current is not { } media) return;
+            _appleClock.Jump(second, now);
+            Current = media with { Position = _appleClock.Now, PositionUpdatedAt = now };
+            TimelineChanged?.Invoke();
+        }
+    }
+
+    private async void SeekSession(TimeSpan position)
     {
         // Players report the new position a moment later: until then, assume it worked.
         if (Current is { } media)
@@ -110,7 +195,9 @@ public sealed class MediaService : IDisposable
         try
         {
             var start = s.GetTimelineProperties()?.StartTime ?? TimeSpan.Zero;
-            if (!await s.TryChangePlaybackPositionAsync((start + position).Ticks)) _ = RefreshAsync();
+            if (await s.TryChangePlaybackPositionAsync((start + position).Ticks)) return;
+            _reported = null; // it didn't: back to what the player says
+            _ = RefreshAsync();
         }
         catch (Exception) { }
     }
@@ -179,6 +266,7 @@ public sealed class MediaService : IDisposable
     {
         var sessions = _manager!.GetSessions().Where(s => !IsIgnored(s)).ToList();
         if (sessions.Count == 0) return null;
+        if (_held is { } held && sessions.FirstOrDefault(s => s.SourceAppUserModelId == held.SourceAppUserModelId) is { } waiting) return waiting;
 
         var current = _manager.GetCurrentSession();
         if (current is not null && IsIgnored(current)) current = null;
@@ -213,7 +301,11 @@ public sealed class MediaService : IDisposable
     }
 
     private void OnSelectedChanged(Session sender, MediaPropertiesChangedEventArgs args) =>
-        _ui.InvokeAsync(() => _ = RefreshAsync());
+        _ui.InvokeAsync(() =>
+        {
+            _artMayDiffer = true;
+            _ = RefreshAsync();
+        });
 
     /// <summary>
     /// Timeline updates can be frequent (browsers send them constantly), so they only update the
@@ -231,11 +323,18 @@ public sealed class MediaService : IDisposable
             {
                 var timeline = sender.GetTimelineProperties();
                 var duration = timeline.EndTime - timeline.StartTime;
+                _reported = (timeline.Position, timeline.LastUpdatedTime);
+                var (position, updated) = (timeline.Position - timeline.StartTime, timeline.LastUpdatedTime);
+                if (_appleClock is not null && IsAppleMusicApp(Current.AppId))
+                {
+                    var now = DateTimeOffset.Now;
+                    (position, updated) = (_appleClock.Follow(position, updated, IsPlaying(sender), now), now);
+                }
                 Current = Current with
                 {
-                    Position = timeline.Position - timeline.StartTime,
+                    Position = position,
                     Duration = duration > TimeSpan.Zero ? duration : TimeSpan.Zero,
-                    PositionUpdatedAt = timeline.LastUpdatedTime,
+                    PositionUpdatedAt = updated,
                 };
                 TimelineChanged?.Invoke();
             }
@@ -302,17 +401,50 @@ public sealed class MediaService : IDisposable
             // Apps often publish the title first and the thumbnail a moment later, so it's part of the key.
             var key = $"{appId}|{title}|{artist}|{album}|{props.Thumbnail is not null}";
             var art = _art;
-            if (key != _artKey)
+            if (key != _artKey || _artMayDiffer)
             {
-                art = await LoadThumbnailAsync(props.Thumbnail);
+                // Browsers send their own logo first and swap the real picture in later, under the same name.
+                var bytes = await ReadThumbnailAsync(props.Thumbnail);
                 if (version != _version) return;
-                _art = art;
-                _artKey = key;
+                if (bytes is null ? key != _artKey : _artBytes is null || !bytes.AsSpan().SequenceEqual(_artBytes))
+                {
+                    art = bytes is null ? null : await DecodeAsync(bytes);
+                    if (version != _version) return;
+                    (_art, _artBytes) = (art, bytes);
+                }
+                (_artKey, _artMayDiffer) = (key, false);
             }
 
             var controls = playback?.Controls;
             var duration = timeline is null ? TimeSpan.Zero : timeline.EndTime - timeline.StartTime;
             var position = timeline is null ? TimeSpan.Zero : timeline.Position - timeline.StartTime;
+
+            var updated = timeline?.LastUpdatedTime ?? DateTimeOffset.Now;
+
+            // Players say that they play or pause before they say where. Until then their last position is old, and counting
+            // on from it would add the whole pause: go on from where the song was here, or from the start of a new one.
+            var now = DateTimeOffset.Now;
+            var report = timeline is null ? default : (timeline.Position, timeline.LastUpdatedTime);
+            if (!IsAppleMusicApp(appId)) _appleClock = null;
+            else if (timeline is not null)
+            {
+                _appleClock ??= new WholeSecondsClock();
+                var place = _appleClock.Follow(position, updated, playback?.PlaybackStatus == PlaybackStatus.Playing, now);
+                if (Current is { } last && last.AppId == appId && _reported == report && (last.Title != title || last.Artist != artist))
+                {
+                    _appleClock.Start(now); // the new song's name came before its position
+                    place = TimeSpan.Zero;
+                }
+                (position, updated) = (place, now);
+            }
+            if (_appleClock is null && Current is { } before && before.AppId == appId && _reported == report)
+                (position, updated) = (before.Title == title && before.Artist == artist ? before.EstimatePosition(now) : TimeSpan.Zero, now);
+            _reported = report;
+
+            // Browsers stay "playing" while they wait for data, at a speed of 0: the lyrics once ran seconds ahead.
+            var rate = playback?.PlaybackRate ?? 1;
+            if (rate > 0) _rated.Add(appId);
+            else if (!_rated.Contains(appId)) rate = 1;
 
             Current = new MediaInfo(
                 appId,
@@ -325,10 +457,11 @@ public sealed class MediaService : IDisposable
                 playback?.PlaybackStatus == PlaybackStatus.Playing,
                 controls?.IsPreviousEnabled ?? false,
                 controls?.IsNextEnabled ?? false,
-                controls?.IsPlaybackPositionEnabled ?? false,
+                (controls?.IsPlaybackPositionEnabled ?? false) || (IsAppleMusicApp(appId) && now - _appleSeekFailed > TimeSpan.FromMinutes(1)),
                 position,
                 duration > TimeSpan.Zero ? duration : TimeSpan.Zero,
-                timeline?.LastUpdatedTime ?? DateTimeOffset.Now);
+                updated,
+                rate > 0 ? rate : 0);
             Changed?.Invoke();
         }
         catch (Exception)
@@ -342,6 +475,9 @@ public sealed class MediaService : IDisposable
     private static bool IsAppleMusic(string appId) =>
         appId.Contains("AppleMusic", StringComparison.OrdinalIgnoreCase)
         || appId.Contains("iTunes", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>The app from the Microsoft Store.</summary>
+    private static bool IsAppleMusicApp(string appId) => appId.Contains("AppleMusicWin", StringComparison.OrdinalIgnoreCase);
 
     private static Color AccentFor(string appId) =>
         IsSpotify(appId) ? SpotifyGreen
@@ -367,7 +503,7 @@ public sealed class MediaService : IDisposable
         return name.Length > 0 ? name : "Media";
     }
 
-    private static async Task<Artwork?> LoadThumbnailAsync(IRandomAccessStreamReference? reference)
+    private static async Task<byte[]?> ReadThumbnailAsync(IRandomAccessStreamReference? reference)
     {
         if (reference is null) return null;
         try
@@ -376,12 +512,17 @@ public sealed class MediaService : IDisposable
             using var stream = winStream.AsStreamForRead();
             var buffer = new MemoryStream();
             await stream.CopyToAsync(buffer);
-            var bytes = buffer.ToArray();
-            return await Artwork.DecodeAsync(bytes, maxSize: 480); // widest use: the expanded banner
+            return buffer.ToArray();
         }
         catch (Exception)
         {
             return null;
         }
+    }
+
+    private static async Task<Artwork?> DecodeAsync(byte[] bytes)
+    {
+        try { return await Artwork.DecodeAsync(bytes, maxSize: 480); } // widest use: the expanded banner
+        catch (Exception) { return null; }
     }
 }

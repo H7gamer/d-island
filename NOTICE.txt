@@ -2,7 +2,7 @@ D-Island
 Copyright 2026 h7 (ibuildrigs) and the D-Island contributors.
 Created by h7 (ibuildrigs) - https://ibuildrigs.com - https://github.com/H7gamer/d-island
 
-D-Island 1.1.0 and later are licensed under the D-Island License 1.0 (see LICENSE.txt). Versions before 1.1.0 were released under the Apache License 2.0.
+D-Island versions after 1.5.0 are licensed under the D-Island License 1.1 (see LICENSE.txt), and versions 1.1.0 to 1.5.0 under the D-Island License 1.0. Versions before 1.1.0 were released under the Apache License 2.0.
 
 
 REQUIRED CREDIT
@@ -21,6 +21,11 @@ Official D-Island releases are published only at:
 Copies of D-Island, its installer or modified versions downloaded from anywhere else, including other GitHub repositories, forks, mirrors, download sites, app stores and package managers, are not authorised, checked or supported by h7 or ibuildrigs. They may have been changed, for example to include malware. Anyone who downloads, installs or uses such a copy does so entirely at their own risk.
 
 Because D-Island can read notifications, the clipboard, calendars and media information on a computer, only install it from the official sources above. D-Island's built-in updater only installs official releases from GitHub, and checks each download against the checksum published with it.
+
+
+THE WORD EMPHASIS MODEL AND COMMERCIAL PROJECTS
+
+The word emphasis model for music mode may not be used in commercial projects (see the separate terms at the end of LICENSE.txt). Any commercial project that uses it is unauthorised. To the extent permitted by law, h7, ibuildrigs, the contributors and affiliates of D-Island are not responsible for such a project breaking the licenses of the training recordings or the terms of service of third-party services, nor for what follows from it.
 
 
 NAMES AND TRADEMARKS

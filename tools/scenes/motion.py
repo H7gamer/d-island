@@ -1,5 +1,5 @@
 # D-Island - Copyright 2026 h7 (ibuildrigs) and contributors.
-# Licensed under the D-Island License 1.0; see LICENSE.txt and NOTICE.txt.
+# Licensed under the D-Island License 1.1; see LICENSE.txt and NOTICE.txt.
 """What moves in a photo, for music mode: MusicMode/<scene>_<n>_move.webp. Red: drifts (clouds, mist, smoke), green: ripples
 (water, reflections), blue: sways or flickers (plants, curtains, flames). Reads the finished photos, so it runs after photos.py.
 py tools/scenes/motion.py [scenes]      MOVES: per photo, [kind, left, top, right, bottom, how], in parts of the photo;
@@ -28,6 +28,7 @@ MOVES = {
  'boat_1': [sky(.5), water(.56)], 'boat_2': [water(.55)], 'boat_3': [sky(.5), water(.56)], 'balloon_1': [], 'ship_1': [sky(.4), water(.52)], 'ship_2': [sky(.72), water(.88)], 'ship_3': [sky(.38), water(.48, .78)],
  'car_2': [sky(.3)], 'car_4': [sky(.33)], 'umbrella_2': [], 'birds_2': [sky(.4), still(.04, .04, .66, .42)], 'birds_3': [sky(.5), water(.56, .68), still(.33, .33, .72, .54)], 'sea_4': [water(.2)], 'couple_6': [sway(.64, 1, .25, .75)],
  'boat_4': [sky(.2), water(.5, .72)], 'plane_2': [sky(.34)], 'plane_3': [sky(.26)], 'birds_4': [sky(.8), still(.09, .08, .33, .36)], 'stage_2': [['drift', .1, .1, .9, .55]], 'stage_3': [['drift', .05, .05, .95, .75, .2]],
+ 'aurora_0': [['drift', 0, 0, 1, .6, .1], water(.8)], 'aurora_1': [['drift', 0, 0, 1, .55, .1]], 'aurora_2': [['drift', .2, 0, 1, .45, .12]], 'planet_3': [['drift', 0, 0, 1, 1]],
  'butterflies_0': [sway(0, 1, .55)], 'butterflies_1': [sway(.1)], 'butterflies_2': [sway(0)], 'plane_0': [sky(.8)], 'plane_1': [sky(.7)], 'moon_0': [['drift', 0, 0, 1, 1]], 'moon_1': [['drift', 0, 0, .7, 1], ['drift', .6, 0, 1, .4]], 'moon_3': [sway(.45)],
 }
 

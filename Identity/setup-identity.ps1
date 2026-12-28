@@ -1,5 +1,5 @@
 # D-Island - Copyright 2026 h7 (ibuildrigs) and contributors.
-# Licensed under the D-Island License 1.0; see LICENSE.txt and NOTICE.txt.
+# Licensed under the D-Island License 1.1; see LICENSE.txt and NOTICE.txt.
 
 # Gives DIsland.exe a package identity (needed for reading notifications and the Windows calendar) by
 # registering a *sparse* package: only a manifest, whose "external location" is the folder holding the

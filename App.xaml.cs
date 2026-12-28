@@ -1,5 +1,5 @@
 // D-Island - Copyright 2026 h7 (ibuildrigs) and contributors.
-// Licensed under the D-Island License 1.0; see LICENSE.txt and NOTICE.txt.
+// Licensed under the D-Island License 1.1; see LICENSE.txt and NOTICE.txt.
 
 using System.IO;
 using System.Windows;
@@ -26,6 +26,18 @@ public partial class App : Application
 
     protected override void OnStartup(StartupEventArgs e)
     {
+#if DEBUG
+        if (Environment.GetEnvironmentVariable("DISLAND_CHECK_TEST") is { Length: > 0 } check)
+        {
+            foreach (var one in check.Split('\n')) DIsland.MainWindow.TestCheck(one);
+            Environment.Exit(0);
+        }
+        if (Environment.GetEnvironmentVariable("DISLAND_WORDS_TEST") is { Length: > 0 } words)
+        {
+            DIsland.MainWindow.TestWords(words);
+            Environment.Exit(0);
+        }
+#endif
         if (e.Args.Contains("--restore-banners", StringComparer.OrdinalIgnoreCase)) // the uninstaller
         {
             WindowsBanners.Restore();

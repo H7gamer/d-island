@@ -1,5 +1,5 @@
 # D-Island - Copyright 2026 h7 (ibuildrigs) and contributors.
-# Licensed under the D-Island License 1.0; see LICENSE.txt and NOTICE.txt.
+# Licensed under the D-Island License 1.1; see LICENSE.txt and NOTICE.txt.
 """Makes Services/SceneWords.txt: words for things that can be pictured, in every language Wikidata has them in (CC0).
    py tools/scenes/words.py <folder for the downloads>      downloads what's missing there; slowly, as Wikidata asks"""
 import collections, json, os, re, sys, time, unicodedata, urllib.parse, urllib.request
@@ -76,6 +76,11 @@ def usable(w, lang):
     if lang == 'ko': return 0xac00 <= ord(w[0]) <= 0xd7a3
     return len(w) >= (3 if latin(w) else 2)
 
+# Spoken and changed forms that only count as whole words ("!" in the file): Tamil songs say "kaathu" for wind, but "kaathu" also begins "waited".
+WHOLE = {
+    'ta': 'sky:விண் விண்ணு விண்ணில் விண்ணில விண்ணுல விண்ணுக்கு விண்ணுக்குள்ள விண்ணோடு விண்ணை வானத்துல;beach:கரையில் கரையில கரையிலே கரையோரம் கரையோர;night:இரவா இரவில் இரவில இரவின் இரவை இரவே இரவும் இரவோடு இரவெல்லாம் ராவுல ராவெல்லாம்;wind:காத்து காத்தா காத்துல காத்தாக காத்தோட காற்றா காற்றாக காற்றில் காற்றில காற்றின் காற்றே காற்றை காற்றோடு;road:வழி வழியில் வழியில வழியிலே வழியெல்லாம் ரோட்டுல;heart:உள்ளம் உள்ளமே உள்ளத்தில் உள்ளத்தில மனசில் மனசில மனசோட மனசே;moon:நிலவே நிலவின் நிலவில் நிலவை நிலவோடு நிலவா நெலா;dream:கனவே கனவில் கனவில கனவின் கனவா கனவோடு கனவெல்லாம் கனா;river:ஆத்துல ஆற்றில் ஆற்றங்கரை;boat:படகில் படகில;home:வீட்டில் வீட்டில வீட்டுல வீட்டுக்கு வீட்டை;forest:காட்டில் காட்டுல காட்டுக்குள்ள;tree:மரத்தில் மரத்துல மரத்தடியில;sun:வெயில் வெயிலு வெயிலில் வெயிலுல;fire:தீயா தீயாய் தீயில் தீயில தீயே நெருப்பா நெருப்பில் நெருப்பே;flower:பூவே பூவா பூவில் பூவின் பூவாய் பூவும் பூவை பூவோடு பூக்கும்;love:அன்பே அன்பில் அன்பின் அன்பா அன்போடு லவ் லவ்வு;sleep:தூக்கம் தூக்கமே தூக்கத்தில் தூக்கத்துல உறக்கம் உறக்கமே;kiss:முத்தம் முத்தமே முத்தங்கள் முத்தத்தில்;light:ஒளி ஒளியே ஒளியில் ஒளியாய் ஒளியும் வெளிச்சம் வெளிச்சமே விளக்கு;song:பாட்டு பாட்டே பாட்டுல பாடல்',
+    'ta-latn': 'sky:vinnil vinnukulla vinnukkulla;beach:karaiyil karaiyila;night:iravaa iravile;wind:kaathula kaathaa;road:vazhi vazhiyil vazhiyila;heart:ullam ullame ullathil nenjula nenjukulla manasil;home:veetula;forest:kaatula;sun:veyil;light:velicham oli;kiss:mutham;sleep:thookam urakkam;song:paattu paadal',
+}
 ids = list(THINGS.values()); ents = {}
 for i in range(0, len(ids), 40):
     r = cached(f'names-{i}.json', 'https://www.wikidata.org/w/api.php?' + urllib.parse.urlencode(dict(action='wbgetentities', ids='|'.join(ids[i:i + 40]), props='labels|aliases', format='json')), lambda r: r['entities'])
@@ -103,6 +108,11 @@ for thing, q in THINGS.items():
     for lang, vs in ents[q].get('aliases', {}).items():
         if lang.split('-')[0] in UNSPACED or not latin(vs[0]['value']): # other alphabets rarely have chance look-alikes
             for v in vs: add(lang, v['value'], thing)
+for w in [w for w in books['ta'] if w.startswith(('ஊட்டி', 'ஒளி'))]: del books['ta'][w] # a town, and light, not rain and lightning
+for lang, text in WHOLE.items():
+    for part in text.split(';'):
+        for w in map(normal, part.split(':')[1].split()):
+            if w not in books[lang]: add2(lang, '!' + w, part.split(':')[0])
 lines = ['# Words for things to picture, by language. Made by tools/scenes/words.py from Wikidata (CC0) and a list of our own.']
 for lang in sorted(books):
     by = collections.defaultdict(list)

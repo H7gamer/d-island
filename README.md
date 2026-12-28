@@ -119,6 +119,8 @@ Thanks to everyone who reported problems and ideas on GitHub:
   and a button that opens the app. Pick a Line, Thick or Wave progress bar.
 - **Controls page:** volume and brightness sliders, plus tiles for mic mute, Do Not Disturb, Snip,
   Lock, Wi-Fi and Bluetooth.
+- **Alert sounds:** ringtones for alarms and timers, short sounds for notifications and calendar reminders, or your
+  own audio files, each with its volume (Settings > Alerts > Sounds).
 - **Buttons on alerts:** a finished timer offers +1 min or Done, an alarm Snooze or Stop, and a
   calendar reminder Snooze or Join.
 - **New Settings window:** pages by topic, a search box (Ctrl+F), one-click looks and a live preview
@@ -274,6 +276,10 @@ them. Versions of another length (a music video with an intro, say) show the wor
 default because the title, artist and length of what's playing are sent to LRCLIB while the lyrics are on.
 LRCLIB's results are kept in `%LocalAppData%\DIsland\Lyrics`.
 
+Two more options, both off by default: **Search more widely for lyrics** also tries other spellings and the parts of a video's
+title. **Check lyrics by listening** compares the lyrics with half a minute of the song on your PC and hides or replaces wrong
+ones. It needs a 583 MB download (Whisper) and about a minute of computing per check, and it can be mistaken.
+
 ### Music mode
 
 Switch on Settings > Music & Activities > "Music mode", then click the full-screen button on the music card. The song's
@@ -282,7 +288,7 @@ words play over the whole screen like a fan edit, while the music keeps playing 
 - **Made for each song, on your PC:** D-Island cuts the shots from the times of the words and takes the colors from the
   album art. Repeated lines come back with the same shots, and held words stretch or glow.
 - **Pictures of what the song sings about:** rain brings a street in the rain, the sea a sunset and a boat, love two people under
-  the moon. There are 123 real photos (public domain) of 32 kinds of scene. Many are split into layers that move apart: words rise from behind mountains
+  the moon. There are 142 real photos (public domain) of 39 kinds of scene. Many are split into layers that move apart: words rise from behind mountains
   and people, and out-of-focus leaves pass in front. D-Island knows the words for about 80 things in
   over 300 languages, and Hindi and Tamil in Latin letters too. It reads the lyrics on your PC and sends them nowhere. Single words
   are all it knows, so a figure of speech can bring up a real picture.
@@ -293,16 +299,24 @@ words play over the whole screen like a fan edit, while the music keeps playing 
   flow softly into each other, and the chorus opens up.
 - **Shots like in fan edits:** the camera flies from word to word through the scene, words lock into a block, the next words come
   from behind the last ones, and a scene can flicker up out of the dark. Some songs get hand lettering, others a fat serif with a thin italic.
+- **578 word effects,** at least 168 in each style, 50 or more of them found in no other: words are written, unfold, burn, drip, light up or fall apart. They follow what the word
+  means, how strong the song is there and how long the word lasts, and every word can be read by the time it's sung.
 - **Styles:** Cinematic (lettered words in the scenes, with fast camera pans), Hype (big words, hard cuts), Clean,
-  Dreamy, or Auto, which picks by how fast the song is sung.
+  Dreamy, or Auto, which picks by how fast the song is sung. Two more play in a world of their own: Theatre (red seats under a
+  blue sky, moons, a crowd on old film) and Cosmos (night skies, planets and nebulas, words along orbits and constellations).
+  Collage lays every line out as a poster of cut paper on one large table: prints, comic pages, film negatives, labels on a wall or
+  lettering of the seventies, chosen by the song's mood.
 - **Controls** appear when you move the mouse. Keys: Space plays or pauses, the arrow keys change the song, R makes
   another cut, S changes the style, Esc closes.
-- **Songs without word times** get estimated ones, from the length of each word and the pace of the song (about a third of a second off on average); songs without timed lyrics get the title and scenes that suit it.
+- **Songs without word times** get estimated ones, from the length of each word and the pace of the song (about a third of a second off on average, rather early than late); songs without timed lyrics get the title and scenes that suit it.
 - **The island** steps aside, but its alerts still show.
 - **Less movement:** with Windows' animation effects off, or the Battery saver preset, there's no shaking, flashing or fast movement.
 
-It needs Microsoft Edge WebView2 (part of Windows 11) and uses about 450-600 MB of memory, all given back when it closes. It's off by
+It needs Microsoft Edge WebView2 (part of Windows 11) and uses about 450-800 MB of memory, all given back when it closes. It's off by
 default because it looks lyrics up like the Lyrics option does, but only while it's open.
+
+**Picture packs (optional).** Thousands more free photos, sorted by word, so "rose" brings a rose and songs repeat less. In many of them clouds drift, water
+ripples or leaves sway. They're separate files, as together they have hundreds of MB: add them with Settings > Music & Activities > "Add picture pack". They work without the internet.
 
 **AI pictures (optional, free).** Settings > Music & Activities > "AI pictures in music mode" has pictures made for each song
 with your own free [Cloudflare](https://developers.cloudflare.com/workers-ai/) account: 10,000 units a day, about 95 pictures, and
@@ -606,10 +620,11 @@ To build the installer: `.\tools\build-installer.ps1` (needs Inno Setup 6:
 - `Services/WindowEventWatcher.cs`: debounced WinEvent hooks for top-level window changes.
 - `Services/LyricsService.cs`: lyrics lookup on LRCLIB, matching, the LRC format and the cache.
 - `Services/PlayerLyrics.cs`, `PlayerSignInWindow.cs`: lyrics from Spotify, Apple Music and YouTube Music through their web players, and the sign-in.
+- `Services/PicturePack.cs`: thousands of photos for music mode in a separate file, chosen by word.
 - `Services/AiStills.cs`: optional AI pictures for music mode, from the user's own Cloudflare account.
 - `Services/Montage.cs`: the montage format and the automatic montages of music mode.
 - `Services/SceneWords.cs`, `SceneWords.txt`: finds what lyrics sing about, in any language.
-- `tools/scenes/`: makes music mode's pictures from photos (`photos.py`, `layers.py`, `motion.py`, `things.py`) and makes its dictionary (`words.py`).
+- `tools/scenes/`: makes music mode's pictures from photos (`photos.py`, `layers.py`, `motion.py`, `things.py`), makes picture packs (`pack.py`, `automap.py`) and makes its dictionary (`words.py`).
 - `Services/MusicMode.cs`, `MusicModeWindow.cs`, `MusicMode/`: music mode's full-screen player, a process of its own, and its page.
 - `Services/MotionArtworkService.cs`: Apple Music motion artwork lookup, download, conversion and cache.
 - `Services/BackgroundDetector.cs`: detects whether an app window or only the desktop is behind the island.
@@ -640,6 +655,9 @@ You may use it (including commercially), study it, modify it and redistribute it
 - **Never use it to harm or deceive.** No malware, spyware or stalkerware, no monitoring people
   without their consent, no bypassing privacy protections, no impersonation.
 - **Don't present a modified version as official.** Use a different name and icon.
+
+One exception to commercial use: the word emphasis model for music mode (not part of a release yet)
+is for non-commercial use only, because of the music it's trained with. The end of the license has its terms.
 
 Breaking these terms ends your rights under the license. Versions before 1.1.0 were released under
 the Apache License 2.0, and copies of those versions stay under it. Because of these conditions,

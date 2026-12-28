@@ -1,5 +1,5 @@
 // D-Island - Copyright 2026 h7 (ibuildrigs) and contributors.
-// Licensed under the D-Island License 1.0; see LICENSE.txt and NOTICE.txt.
+// Licensed under the D-Island License 1.1; see LICENSE.txt and NOTICE.txt.
 'use strict';
 
 // What makes a montage more than words on pictures: it knows how strong the song is at any moment, one wind blows through
@@ -117,7 +117,7 @@ class Air {
     this.spots ??= {}; return this.spots[color] ??= (() => { const c = document.createElement('canvas'), g = c.getContext('2d'); c.width = c.height = 64; const f = g.createRadialGradient(32, 32, 0, 32, 32, 32); f.addColorStop(0, '#fff'); f.addColorStop(.12, color); f.addColorStop(.35, color + '55'); f.addColorStop(1, color + '00'); g.fillStyle = f; g.fillRect(0, 0, 64, 64); return c; })();
   }
   draw(scene, t, soul) {
-    const c = this.canvas, kind = InTheAir[scene.background]; c.style.visibility = kind ? 'visible' : 'hidden'; if (!kind) return;
+    const c = this.canvas, kind = World[soul.song.style] ? soul.song.style === 'Cosmos' ? 'space' : { Crowd: 'motes', Pair: 'motes', Hall: 'motes' }[scene.background] : InTheAir[scene.background]; c.style.visibility = kind ? 'visible' : 'hidden'; if (!kind) return;
     const w = Math.round(innerWidth * .6), h = Math.round(innerHeight * .6), g = c.getContext('2d'); if (c.width !== w || c.height !== h) { c.width = w; c.height = h; } else { g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, w, h); }
     const strong = .5 + .5 * soul.strength(t) + .5 * soul.breath(t).free, first = smooth(part(t, scene.at, .8));
     this[kind](g, w, h, soul.calm ? t * .6 : t, soul.blown(t), soul.way, random(scene.seed ^ 77), Math.min(1.2, strong) * first, scene, soul);
@@ -155,6 +155,11 @@ class Air {
   motes(g, w, h, t, blown, way, r, much) { // dust and pollen in the light
     g.globalCompositeOperation = 'lighter'; const s = this.spot('#ffe9c4');
     for (let i = 0; i < 46; i++) { const a = r(), b = r(), d = r(), e = r(), x = Air.frac(a + blown * way * .008 * (.4 + d) + .015 * wave(t + i * 7, .4, .7, 1.1)), y = Air.frac(b - t * .006 * e + .02 * wave(t + i * 3, .3, .55, .8)), big = (1.4 + 5 * d ** 4) * h / 648; g.globalAlpha = (.16 + .3 * (1 - d) * (.5 + .5 * Math.sin(t * (.5 + e) + i))) * much; g.drawImage(s, x * w - big, y * h - big, big * 2, big * 2); }
+  }
+  space(g, w, h, t, blown, way, r, much, scene, soul) { // dust that comes nearer, faster as a chorus opens; now and then a shooting star
+    let far = t * .035; if (!soul.calm) for (const o of soul.opens) if (t > o) far += .55 * (1 - Math.exp(-(t - o) * 1.3)); const free = soul.breath(t).free, s = this.spot('#cfe0ff'); g.globalCompositeOperation = 'lighter'; g.lineCap = 'round'; g.strokeStyle = '#dbe8ff';
+    for (let i = 0; i < 90; i++) { const a = r() * 6.2832, d = .12 + r() * 1.1, z = 1 - Air.frac(r() + far), k = .18 / (z + .12), x = .5 + Math.cos(a) * d * k * .9, y = .46 + Math.sin(a) * d * k * 1.4; if (x < 0 || x > 1 || y < 0 || y > 1) continue; const big = (.7 + 2.6 * (1 - z) ** 3) * h / 648, on = Math.min(1, (1 - z) * 3) * Math.min(1, z * 9); g.globalAlpha = on * .75 * Math.min(1, much); if (free > .05) { const k2 = .18 / (z + .12 + .16 * free); g.lineWidth = big * .8; g.beginPath(); g.moveTo((.5 + Math.cos(a) * d * k2 * .9) * w, (.46 + Math.sin(a) * d * k2 * 1.4) * h); g.lineTo(x * w, y * h); g.stroke(); } else g.drawImage(s, x * w - big * 1.8, y * h - big * 1.8, big * 3.6, big * 3.6); }
+    if (soul.calm) return; const n = Math.floor(t / 5.3), one = random(n * 7919 + 13), age = t - n * 5.3 - one() * 3, x0 = .1 + .8 * one(), y0 = .02 + .3 * one(), to = one() < .5 ? -1 : 1; if (age < 0 || age > .9) return; const p = age / .9, x = x0 + to * p * .34, y = y0 + p * .2, tail = .13 * Math.sin(p * 3.1416), f = g.createLinearGradient(x * w, y * h, (x - to * tail) * w, (y - tail * .59) * h); f.addColorStop(0, '#fff'); f.addColorStop(1, '#9cc4ff00'); g.globalAlpha = Math.sin(p * 3.1416); g.strokeStyle = f; g.lineWidth = 2 * h / 648; g.beginPath(); g.moveTo(x * w, y * h); g.lineTo((x - to * tail) * w, (y - tail * .59) * h); g.stroke();
   }
   lights(g, w, h, t, blown, way, r, much) { // far lights out of focus, breathing with the song
     g.globalCompositeOperation = 'lighter'; const s = ['#ffb070', '#ff7f6a', '#7fb0ff'];

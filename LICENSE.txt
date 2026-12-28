@@ -1,13 +1,15 @@
 D-ISLAND LICENSE
-Version 1.0
-Included with D-Island 1.5.0
+Version 1.1
+Included with D-Island versions after 1.5.0
 
 Copyright (c) 2026 h7 (ibuildrigs). All rights not expressly granted in this license are reserved.
 https://github.com/H7gamer/d-island - https://ibuildrigs.com
 
-This license applies to D-Island version 1.1.0 and later ("the Software"), including its source code, documentation and installer. Earlier versions were released under the Apache License 2.0, and copies of those versions remain available under that license.
+This license applies to D-Island versions after 1.5.0 ("the Software"), including their source code, documentation and installer. Versions 1.1.0 to 1.5.0 were released under version 1.0 of this license, and versions before 1.1.0 under the Apache License 2.0; copies of those versions remain available under the license they came with.
 
-In short: you may use, study, modify and share D-Island, including commercially, as long as you credit the author visibly, keep users informed and in control of their data, and never use it to harm or deceive people. The full terms follow.
+New in version 1.1: the separate terms for the word emphasis model, at the end.
+
+In short: you may use, study, modify and share D-Island, including commercially, as long as you credit the author visibly, keep users informed and in control of their data, and never use it to harm or deceive people. The full terms follow. One part has terms of its own and may not be used commercially: the word emphasis model, described at the end.
 
 
 1. DEFINITIONS
@@ -100,5 +102,21 @@ Official releases come only from https://github.com/H7gamer/d-island (GitHub Rel
 12. GENERAL
 
 If any part of this license is held unenforceable, the rest remains in effect. The Licensor may publish new versions of this license; each version of the Software is covered by the license included with it.
+
+
+SEPARATE TERMS: THE WORD EMPHASIS MODEL
+
+These terms apply only to the word emphasis model: the trained data file with which music mode decides which words of a song stand out, in every version of it that was trained with recordings from the Free Music Archive (FMA) dataset, and any model derived from it ("the Model"). Where a version of the Software includes the Model, it comes under these terms, not under sections 1 to 12, except that sections 3(a), 3(b), 4, 5, 8, 9 and 10 apply to it as well.
+
+a) No commercial use. Many of the FMA recordings are licensed by their artists for non-commercial use only. You may use, copy, modify and Distribute the Model free of charge for non-commercial purposes. You must not sell it, Distribute it for a fee, or use it in or for a commercial product or service.
+
+b) The rest of the Software is not affected and may still be used commercially under section 2. To do so, remove the Model file or replace it with one of Your own; the Software works without it.
+
+c) Keep these terms and the credits for the training data with every copy of the Model.
+
+d) Use in commercial projects is unauthorised. The Licensor, contributors and affiliates of D-Island do not authorise, endorse or support any commercial project that uses the Model. To the extent permitted by law, they are not responsible for such a project, or anyone making, distributing or using it, breaking the licenses of the training recordings or the terms of service of any third-party service, nor for any claim, blocked account or loss that follows from it. Whoever uses the Model that way does so entirely at their own risk and is alone responsible for it.
+
+The lyric timing model (LyricModel.bin) was not trained with FMA recordings and is not covered by these terms.
+
 
 Contact: https://ibuildrigs.com

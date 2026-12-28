@@ -46,7 +46,7 @@ Keep the copyright header at the top of each source file, and add it to new file
 
 ```
 // D-Island - Copyright 2026 h7 (ibuildrigs) and contributors.
-// Licensed under the D-Island License 1.0; see LICENSE.txt and NOTICE.txt.
+// Licensed under the D-Island License 1.1; see LICENSE.txt and NOTICE.txt.
 ```
 
 Pull requests are reviewed by the maintainer, h7. Merging a change doesn't make a fork or a build

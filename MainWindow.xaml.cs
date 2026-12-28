@@ -1,9 +1,8 @@
 ﻿// D-Island - Copyright 2026 h7 (ibuildrigs) and contributors.
-// Licensed under the D-Island License 1.0; see LICENSE.txt and NOTICE.txt.
+// Licensed under the D-Island License 1.1; see LICENSE.txt and NOTICE.txt.
 
 using System.Diagnostics;
 using System.Globalization;
-using System.Media;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -56,7 +55,8 @@ public partial class MainWindow : Window
     private readonly StopwatchService _stopwatch = new();
     private readonly AlarmService _alarms;
     private readonly StatusService _status = new();
-    private System.Media.SoundPlayer? _alarmSound;
+    private bool _ringing; // an alarm's or timer's sound, for as long as its alert is up
+    private DateTime _lastAlertSound;
     private readonly ShelfService _shelf = new();
     private readonly NotesService _notes = new();
     private readonly NotificationService _notifications = new();
@@ -266,8 +266,8 @@ public partial class MainWindow : Window
         _state.Changed += UpdateSecondActivity;
         _state.Changed += () =>
         {
-            // The alarm rings while its alert is up: clicked away or timed out stops the sound.
-            if (_alarmSound is not null && _state.Transient != IslandView.TimerDone) StopAlarmSound();
+            // Alarms and timers ring while their alert is up: clicked away or timed out stops the sound.
+            if (_ringing && _state.Transient != IslandView.TimerDone) StopRinging();
         };
         _notifications.Arrived += OnNotificationArrived;
         _notifications.Changed += BuildNotificationList;
@@ -797,7 +797,7 @@ public partial class MainWindow : Window
     {
         var waitingFor = _timer.IsActive ? "a timer is running"
             : _stopwatch.IsActive ? "the stopwatch is running"
-            : _alarmSound is not null ? "an alarm is ringing"
+            : _ringing ? "an alarm is ringing"
             : _alarmSnooze?.IsEnabled == true || _reminderSnoozes.Count > 0 ? "an alarm or reminder is snoozed" // lost on restart
             : _state.IsExpanded || _typing ? "the island is open"
             : _musicMode.IsOpen ? "music mode is open"
@@ -952,7 +952,7 @@ public partial class MainWindow : Window
             case "timer": OnTimerFinished(); break;
             case "alarm":
                 OnAlarmRing(new Alarm { Time = "07:30", Label = "Wake up" });
-                StopAlarmSound();
+                StopRinging();
                 break;
             case "calendar" or "join":
                 OnCalendarReminder(new CalendarItem("Design review", DateTime.Now.AddMinutes(5), DateTime.Now.AddMinutes(35),
@@ -1047,7 +1047,7 @@ public partial class MainWindow : Window
         _status.Dispose();
         _meterTimer.Stop();
         _meter.Dispose();
-        _alarmSound?.Stop();
+        AlertSounds.Stop();
         if (_pcTrial is { Revert: { } undo }) undo(); // quitting isn't keeping
         _banners.Dispose(); // Windows shows its own pop-ups again
         _notifications.Dispose();
@@ -3557,6 +3557,8 @@ public partial class MainWindow : Window
 
     private void OnDeviceChanged(DeviceEvent device)
     {
+        // Some phones drop their connection and come back twice a minute, all day.
+        if (device.Before >= (_musicMode.IsOpen ? 1 : 3)) return;
         var glyph = device.Kind switch
         {
             DeviceKind.Headphones => "",
@@ -3646,6 +3648,7 @@ public partial class MainWindow : Window
         var seconds = Math.Clamp(_settings.NotificationSeconds, 2, 15);
         SetAlertPage(ExpandedPage.Notifications, seconds);
         _state.ShowTransient(IslandView.Notification, TransientPriority.Notification, TimeSpan.FromSeconds(seconds));
+        PlayAlertSound(_settings.NotificationSound);
     }
 
     private static string FirstLine(string text) => text.Split('\n', 2)[0].Trim();
@@ -3773,6 +3776,7 @@ public partial class MainWindow : Window
                 400, "\uE787", color, item.Title, minutes <= 0 ? "now" : $"in {minutes} min", color, actions.ToArray()))
             return;
         SetAlertPage(ExpandedPage.Calendar, seconds + 7);
+        PlayAlertSound(_settings.ReminderSound);
     }
 
     private readonly List<DispatcherTimer> _reminderSnoozes = new();
@@ -4551,12 +4555,12 @@ public partial class MainWindow : Window
 
     private void OnTimerFinished()
     {
-        SystemSounds.Exclamation.Play();
         var orange = (Brush)FindResource("Orange");
-        ShowActionAlert(ActionAlert.Timer, TransientPriority.TimerDone, TimeSpan.FromSeconds(8), 330,
+        var shown = ShowActionAlert(ActionAlert.Timer, TransientPriority.TimerDone, TimeSpan.FromSeconds(8), 330,
             "\uE916", orange, "Timer finished", null, null,
             ("+1 min", false, () => _timer.Start(TimeSpan.FromMinutes(1))),
             ("Done", true, () => { }));
+        if (shown) StartRinging(_settings.TimerSound);
     }
 
     private void OnTimerPresetClick(object sender, RoutedEventArgs e)
@@ -4615,15 +4619,7 @@ public partial class MainWindow : Window
                 ("Snooze", false, () => SnoozeAlarm(alarm)),
                 ("Stop", true, () => { })))
             return;
-        try
-        {
-            var file = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Media", "Alarm01.wav");
-            _alarmSound?.Stop();
-            _alarmSound = System.IO.File.Exists(file) ? new System.Media.SoundPlayer(file) : null;
-            if (_alarmSound is not null) _alarmSound.PlayLooping();
-            else SystemSounds.Exclamation.Play();
-        }
-        catch (Exception) { SystemSounds.Exclamation.Play(); }
+        StartRinging(_settings.AlarmSound);
     }
 
     private DispatcherTimer? _alarmSnooze;
@@ -4655,6 +4651,7 @@ public partial class MainWindow : Window
         params (string Text, bool Primary, Action Run)[] actions)
     {
         if (!_state.CanShowTransient(priority)) return false;
+        if (_ringing) StopRinging(); // this alert takes the place of the one that rings
         _actionAlert = kind;
         TimerDoneGlyph.Text = glyph;
         TimerDoneGlyph.Foreground = color;
@@ -4689,10 +4686,29 @@ public partial class MainWindow : Window
         return true;
     }
 
-    private void StopAlarmSound()
+    /// <summary>Repeats an alarm's or timer's sound until its alert is gone.</summary>
+    private void StartRinging(string sound)
     {
-        _alarmSound?.Stop();
-        _alarmSound = null;
+        _ringing = true;
+        AlertSounds.Play(sound, _settings.AlarmVolume, loop: true);
+    }
+
+    private void StopRinging()
+    {
+        _ringing = false;
+        AlertSounds.Stop();
+    }
+
+    /// <summary>
+    /// A notification's or reminder's sound, once. Quiet during Do Not Disturb, in full-screen apps, over music
+    /// mode and while an alarm rings; several at once make one sound.
+    /// </summary>
+    private void PlayAlertSound(string sound)
+    {
+        if (sound.Length == 0 || _ringing || _musicMode.IsOpen || _focus.IsUserDnd || _focus.IsAutomatic) return;
+        if (DateTime.UtcNow - _lastAlertSound < TimeSpan.FromSeconds(2)) return;
+        _lastAlertSound = DateTime.UtcNow;
+        AlertSounds.Play(sound, _settings.NotificationVolume, loop: false, seconds: 6);
     }
 
     // ---------------------------------------------------------------- status alerts

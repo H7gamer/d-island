@@ -36,16 +36,27 @@ public static class SceneWords
     {
         ["en"] = Set("the you and i my me to in of is it we your on for all be that with don't i'm"),
         ["hi-latn"] = Set("hai hain main mein tu tum tera teri tere mera meri mere ka ki ke ko se na nahi nahin kya jo ye yeh woh wo hum ho aur bhi toh to"),
-        ["ta-latn"] = Set("naan nan nee ni en un enna ennai unnai oru intha indha antha andha illai ille illa ennoda unnoda enakku unakku thaan than da di vaa poda yen naam namma"),
+        ["ta-latn"] = Set("naan nan nee ni en un enna ennai unnai oru intha indha antha andha illai ille illa ennoda unnoda enakku unakku thaan than da di vaa poda yen naam namma "
+            + "unna unnala naanum neeyum naane dhaan irukku iruku yedho edho engum enga inga anga enge engae konjam romba ippo ippa eppo podhum vandhu vanthu vantha sonna solla sollu avan aval undhan unthan enthan endhan "
+            + "paathu paartha paarthu poren illamal ellam ellaam adhu athu idhu ithu yaaro yeno eppadi ippadi appadi kanna kannu kanne"),
     };
 
     // "Rose" alone is left out of the dictionary: "I rose" isn't a flower.
     private static readonly HashSet<string> BeforeRose = Set("a the my your her his this that one every single red white pink blue black yellow golden wild little sweet desert");
 
+    // "Never gonna desert you" isn't about sand.
+    private static readonly HashSet<string> AfterDesert = Set("you me us him her them ya");
+
     private static readonly string[] Particles =
         { "이", "가", "은", "는", "을", "를", "에", "의", "도", "와", "과", "로", "으로", "만", "들", "들이", "들은", "들을", "처럼", "에서", "에도", "에는", "이여", "아", "야", "보다", "까지", "부터", "마저", "같은", "같이" };
 
-    private static readonly Lazy<Dictionary<string, Dictionary<string, string>>> Words = new(Load);
+    private static Lazy<Dictionary<string, Dictionary<string, string>>> Words = new(Load);
+
+    /// <summary>Reads the dictionary now (0.15 s), so the first song doesn't wait for it.</summary>
+    public static void Prepare() => _ = Words.Value;
+
+    /// <summary>Gives its memory back; it's read again when needed.</summary>
+    public static void Forget() => Words = new(Load);
 
     /// <summary>The languages the lyrics are taken to be in, most used first. For tests and the log.</summary>
     public static IReadOnlyList<string> Languages(IReadOnlyList<string> lines) => Parts(lines).SelectMany(p => p.Languages).Distinct().ToArray();
@@ -65,16 +76,76 @@ public static class SceneWords
                     hits.Add(new SceneHit(line, at, "rose"));
                     continue;
                 }
+                if (text == "desert" && i + 1 < part.Tokens.Count && part.Tokens[i + 1].Line == line && part.Languages.Contains("en") && AfterDesert.Contains(part.Tokens[i + 1].Text)) continue;
+                // Words of several parts first: "guarda-chuva" isn't rain, and "air mata" isn't water.
+                if (part.Script != Script.Unspaced && Phrase(books, part.Tokens, i) is { } phrase)
+                {
+                    if (phrase.What != "none") hits.Add(new SceneHit(line, at, phrase.What));
+                    i += phrase.Parts - 1;
+                    continue;
+                }
                 foreach (var (name, words) in books)
                 {
                     var before = hits.Count;
                     if (part.Script == Script.Unspaced) Inside(words, text, (what, k) => hits.Add(new SceneHit(line, at + k, what)));
-                    else if (Match(words, name, text) is { } what) hits.Add(new SceneHit(line, at, what));
+                    else if (Match(words, name, text) is { } what)
+                    {
+                        if (what is "time" or "day" && !MeansTime(name, part.Tokens, i)) break;
+                        if (what == "none") break; // known, but nothing to picture: "not" begins like "house" in Tamil
+                        hits.Add(new SceneHit(line, at, what));
+                    }
                     if (hits.Count > before) break;
                 }
             }
         }
         return hits.OrderBy(h => h.Line).ThenBy(h => h.At).ToArray();
+    }
+
+    // "Time" is in nearly every song, but mostly in "one more time" or "every time", where a clock says nothing. By language: the words before it that make it so ("the" and the
+    // like are looked past, "_" joins two), after it, and the endings before it that make it mean "when" ("sirikkum neram": when you laugh).
+    private static readonly Dictionary<string, (HashSet<string> Before, HashSet<string> After, string[] Endings)> NotTime = new[]
+    {
+        "en|only this every each next last first second third another any some same one more many few both two three four five ten hundred thousand all_the at_the big good bad hard old great best worst part prime full half show dinner party summer winter fall spring night day bed christmas long about by as of_the_day all|after two three four five ten and_again again_and out_of_ten x|",
+        "es|cada este esta otra otro mismo todo_el de primer último buen|loco_|", "pt|cada este outro mesmo de primeiro último bom o_tempo|todo|", "fr|tout_le même en_même de chaque autre premier dernier bon ce|en_temps|", "it|stesso ogni altro primo ultimo tutto_il di quel|fa|",
+        "de|jede jedes jeder letzte erste nächste andere gleiche gleichen zur dieser alle ganze|lang|", "nl|elke iedere deze laatste eerste zelfde altijd hele|geleden|", "sv|varje denna sista första samma hela alla|sedan|",
+        "ru|каждый каждое все всё это последний первый другой одно то какое|назад|", "uk|кожен весь цей останній перший інший той|тому|", "pl|każdy cały ten ostatni pierwszy inny tym|temu|", "tr|her bu o son ilk başka ne hiçbir|önce|", "id|setiap ini itu sama sepanjang|ini itu|",
+        "hi|हर इस उस जिस किस एक_ही सारे पूरे|पहले|", "hi-latn|har is us jis kis saare poore|pehle|", "mr|प्रत्येक या त्या ज्या||", "bn|সব প্রতি এই সেই যে||", "pa|ਹਰ ਇਸ ਉਸ ਜਿਸ||", "ur|ہر اس جس کس|پہلے|",
+        "ta|எந்த அந்த இந்த எல்லா ஒவ்வொரு அதே||கும் டும் றும் லும் ரும் யும் வும் ணும் னும் ளும் ிற ுற ந்த த்த ிய ாத ாக", "ta-latn|entha antha andha intha indha ella ovvoru adhe||kkum dum rum lum yum vum num kira kura ndha ntha tha aadha aatha",
+        "te|ప్రతి ఈ ఆ ఏ అన్ని||ిన ని ే", "ml|ഓരോ ഈ ആ എല്ലാ ഒരേ||ുന്ന ന്ന ിയ ാത്ത", "kn|ಪ್ರತಿ ಈ ಆ ಎಲ್ಲಾ||ುವ ಿದ ದ", "ar|كل هذا نفس اي هال|ما|", "fa|هر این آن همان همه|که|", "he|כל אותו הזה כמה|הזה|", "el|κάθε όλη την_ίδια αυτή||",
+    }.Select(l => l.Split('|')).ToDictionary(l => l[0], l => (l[1].Split(' ', StringSplitOptions.RemoveEmptyEntries).ToHashSet(), l[2].Split(' ', StringSplitOptions.RemoveEmptyEntries).ToHashSet(), l[3].Split(' ', StringSplitOptions.RemoveEmptyEntries)));
+    private static readonly HashSet<string> Passed = new() { "the", "a", "an", "of" };
+    // Units and names say what they are, whatever stands before them: "every hour", "last Sunday". Only the plain words for time and day depend on it.
+    private static readonly HashSet<string> PlainTime = "time day tiempo día dia tempo temps jour jours giorno giorni zeit tag tijd dag tid время день час czas dzień zaman gün waktu hari वक़्त वक्त समय दिन waqt vaqt samay din வேளை நேரம் காலம் நாள் neram kaalam naal సమయం కాలం రోజు സമയം നേരം കാലം ദിവസം നാൾ ಸಮಯ ಕಾಲ ದಿನ وقت الوقت يوم زمان روز دن זמן יום ώρα μέρα"
+        .Split(' ').Select(w => Normal(w)).ToHashSet();
+
+    /// <summary>Whether a word for time or day is meant as such: "out of time", but not "times two", "every time" or "clear as day".</summary>
+    private static bool MeansTime(string language, List<(int Line, int At, string Text)> tokens, int i)
+    {
+        if (!NotTime.TryGetValue(language, out var not)) return true;
+        var (line, _, text) = tokens[i];
+        string Word(int k) => k >= 0 && k < tokens.Count && tokens[k].Line == line ? tokens[k].Text : "";
+        var day = text is "day" or "today" or "dia" or "día" or "jour" or "giorno" or "tag" or "naal" or "நாள்";
+        if (!PlainTime.Contains(text)) return true;
+        var (one, two) = (Word(i - 1), Word(i - 2));
+        // "Another day", "one day", "every day": days that pass are what a calendar is for.
+        if (day && one is not ("as" or "by" or "of" or "de" or "all")) return !(Word(i + 1) is "and" or "y" or "e" or "et" && Word(i + 2) is "night" or "noche" or "noite" or "nuit" or "notte") && !(two is "night" && one is "and");
+        if (not.Before.Contains(one) || not.Before.Contains(two + "_" + one) || Passed.Contains(one) && not.Before.Contains(two) && two.Length > 0) return false;
+        if (not.After.Contains(Word(i + 1)) || not.After.Contains(Word(i + 1) + "_" + Word(i + 2))) return false;
+        return one.Length < 3 || Still.Contains(one) || !not.Endings.Any(e => one.Length > e.Length && one.EndsWith(e, StringComparison.Ordinal));
+    }
+
+    private static readonly HashSet<string> Still = new() { "இன்னும்", "innum", "innu", "நல்ல" }; // "still time"
+
+    private static (string What, int Parts)? Phrase((string Name, Dictionary<string, string> Words)[] books, List<(int Line, int At, string Text)> tokens, int i)
+    {
+        for (var parts = 3; parts > 1; parts--)
+        {
+            if (i + parts > tokens.Count || tokens[i + parts - 1].Line != tokens[i].Line) continue;
+            var text = string.Join(' ', tokens.Skip(i).Take(parts).Select(t => t.Text));
+            foreach (var book in books)
+                if (book.Words.TryGetValue(text, out var what)) return (what, parts);
+        }
+        return null;
     }
 
     private static string? Match(Dictionary<string, string> words, string language, string text)
@@ -106,7 +177,7 @@ public static class SceneWords
     {
         for (var at = 0; at < text.Length; at++)
         {
-            for (var length = Math.Min(10, text.Length - at); length > 0; length--)
+            for (var length = Math.Min(14, text.Length - at); length > 0; length--)
             {
                 if (!words.TryGetValue(text.Substring(at, length), out var what)) continue;
                 if (what != "none") found(what, at); // "know" is written with the sign for "road"
@@ -205,10 +276,11 @@ public static class SceneWords
             foreach (var part in parts.Skip(1))
             {
                 var cut = part.IndexOf('=');
+                var thing = part[..cut]; // one for all its words
                 foreach (var word in part[(cut + 1)..].Split('|'))
                 {
-                    words.TryAdd(word, part[..cut]);
-                    if (word.Length > 4 && word[0] != '!' && Stems.Contains(parts[0]) && !char.IsHighSurrogate(word[^2]) && IsVowel(word[^1])) words.TryAdd(word[..^1] + "~", part[..cut]);
+                    words.TryAdd(word, thing);
+                    if (word.Length > 4 && word[0] != '!' && Stems.Contains(parts[0]) && !char.IsHighSurrogate(word[^2]) && IsVowel(word[^1])) words.TryAdd(word[..^1] + "~", thing);
                 }
             }
         }

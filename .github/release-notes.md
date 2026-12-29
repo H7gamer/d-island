@@ -46,7 +46,7 @@ Download **D-Island-Setup-{VERSION}.exe** below and run it. It installs for your
 **"Windows protected your PC"?** D-Island is new and not yet code-signed, so Microsoft Defender SmartScreen doesn't recognise it. Check the file below, then click **More info** and **Run anyway**. You only see this once: updates install themselves without it.
 
 ### Verify your download
-Official releases come only from this repository and [ibuildrigs.com](https://ibuildrigs.com). Copies from anywhere else are not authorised and are used at your own risk (see [NOTICE.txt](https://github.com/H7gamer/d-island/blob/main/NOTICE.txt)).
+Official releases come only from this repository and [ibuildrigs.com](https://ibuildrigs.com). Every other copy, even one passed on between friends, is unofficial and used at your own risk (see [NOTICE.txt](https://github.com/H7gamer/d-island/blob/main/NOTICE.txt)).
 
 SHA-256 of `D-Island-Setup-{VERSION}.exe`:
 ```

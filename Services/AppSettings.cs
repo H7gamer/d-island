@@ -296,8 +296,14 @@ public sealed class AppSettings
     [JsonConverter(typeof(JsonStringEnumConverter))]
     public MontageStyle MusicModeStyle { get; set; } = MontageStyle.Auto;
 
+    /// <summary>The island spreads over the screen like gel when music mode opens, and back when it closes; off, music mode just opens and closes.</summary>
+    public bool MusicModeSpread { get; set; } = true;
+
     /// <summary>Listens to a song in music mode to learn when its words are sung (<see cref="Services.LyricAligner"/>). Opt-in; the sound stays in memory.</summary>
     public bool LearnWordTimes { get; set; }
+
+    /// <summary>A model listens to a song in music mode and says which words should be large (<see cref="Services.BigWords"/>); the user can choose others. Opt-in.</summary>
+    public bool BigWords { get; set; }
 
     /// <summary>Searches LRCLIB for other spellings and parts of a video's title when the usual search finds no timed lyrics. Opt-in.</summary>
     public bool WiderLyrics { get; set; }
@@ -381,6 +387,9 @@ public sealed class AppSettings
     // ---- activities
     /// <summary>Clicking the collapsed music activity opens the music app (hover still expands), like tapping on iPhone.</summary>
     public bool ClickOpensMediaApp { get; set; }
+
+    /// <summary>Follow VLC through its control page (<see cref="Services.VlcControl"/>), as it doesn't report to Windows. Opt-in.</summary>
+    public bool Vlc { get; set; }
 
     /// <summary>When two activities run (e.g. timer + music), show the second as a small bubble beside the island.</summary>
     public bool ShowSecondActivity { get; set; } = true;

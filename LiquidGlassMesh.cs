@@ -25,18 +25,18 @@ internal sealed class LiquidGlassMesh
     private const int PatchesPerRing = 12;   // four edges, and two for each corner
     private const float FringeShare = 0.4f;  // the outer part of the bezel that splits colours
     private const float Dispersion = 0.10f;  // how much further red bends, and blue less
-    private const float Saturation = 1.25f;  // clear glass keeps the background vivid
-    private const float FrostTone = 0.68f;   // how far a white background is dimmed, in the middle
-    private const float RimTone = 0.3f;      // and at the rim
-    private const float ToneFrom = 0.3f;    // brightness where dimming starts
-    private const float ToneSpread = 36;    // least blur (deviation) of that brightness: wider than a letter, or each bright shape gets a sooty patch of its own
+    internal const float Saturation = 1.25f;  // clear glass keeps the background vivid
+    internal const float FrostTone = 0.68f;   // how far a white background is dimmed, in the middle
+    internal const float RimTone = 0.3f;      // and at the rim
+    internal const float ToneFrom = 0.3f;    // brightness where dimming starts
+    internal const float ToneSpread = 36;    // least blur (deviation) of that brightness: wider than a letter, or each bright shape gets a sooty patch of its own
     private const float RimGain = 0.55f;     // the very edge gathers light from the background
     private const float GlassIndex = 1.5f;
     private const float Steepness = 0.6f;    // slope of the bezel's profile
 
     internal static readonly Guid GaussianBlurEffect = new("1FEB6D69-2FE6-4AC9-8C58-1D7F93E7A6A5");
-    private static readonly Guid SaturationEffect = new("5CB2D9CF-327D-459F-A0CE-40C0B2086BF7");
-    private static readonly Guid TransformEffect = new("6AA97485-6354-4CFC-908C-E4A74F62C96C");
+    internal static readonly Guid SaturationEffect = new("5CB2D9CF-327D-459F-A0CE-40C0B2086BF7");
+    internal static readonly Guid TransformEffect = new("6AA97485-6354-4CFC-908C-E4A74F62C96C");
     internal static readonly Guid ArithmeticEffect = new("FC151437-049A-4784-A24A-F1C4DAF20987");
     internal static readonly Guid ColorMatrixEffect = new("921F03D6-641C-47DF-852D-B4BB6153AE11");
 
@@ -514,7 +514,7 @@ internal sealed class LiquidGlassMesh
 
     private static float AwayFromZero(float value, float least) => Math.Abs(value) >= least ? value : value < 0 ? -least : least;
 
-    private static float Shift(float distance, float bezel)
+    internal static float Shift(float distance, float bezel)
     {
         var at = Math.Clamp(distance / bezel, 0, 1) * (Profile.Length - 1);
         var i = Math.Min((int)at, Profile.Length - 2);

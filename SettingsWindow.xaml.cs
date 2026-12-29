@@ -264,11 +264,14 @@ public partial class SettingsWindow : Window
             "album art. Move the mouse for the controls, press R for another cut, S for another style and Esc to close. While it's open, lyrics are looked up as " +
             "described above, even if Lyrics is off; songs without timed lyrics get the title and its scenes. It uses 450 to 800 MB of memory until it closes. Theatre and Cosmos play in a world of their own instead: a hall with red seats and moons, or the night sky. In Collage, every line is a poster of cut paper on one large table. " +
             "With Windows' animation effects off, or the Battery saver preset, it leaves out shaking and flashes.");
+        Check(media, "Island spreads over the screen for music mode", () => s.MusicModeSpread, v => s.MusicModeSpread = v);
+        Note(media, "Like gel on glass, made of the island's own material, and back into the island when music mode closes. With Windows' animation effects off, it only fades.");
         Check(media, "Learn when words are sung", () => s.LearnWordTimes, v => s.LearnWordTimes = v);
         Note(media,
             "An experiment; off, music mode works as it did without it. For songs whose lyrics have no times for their words, D-Island listens to what your PC plays while music mode is open (never to the " +
             "microphone) and works the times out after the song, for the next time you play it. It first checks itself on each song, and keeps the usual estimate " +
             "where it does no better. Everything happens on this PC; the sound is never saved, only the times.");
+        BigWordsOptions(media);
         PicturePackOptions(media);
         AiStillsOptions(media);
 
@@ -278,6 +281,11 @@ public partial class SettingsWindow : Window
         Check(activities, "Music bars follow the actual sound", () => s.RealWaveform, v => s.RealWaveform = v);
         Check(activities, "Clicking the music activity opens the music app (hover still expands)",
             () => s.ClickOpensMediaApp, v => s.ClickOpensMediaApp = v);
+        Check(activities, "Show what VLC plays", () => s.Vlc, v => s.Vlc = v);
+        Note(activities,
+            (VlcControl.Found ? "" : "VLC doesn't seem to be on this PC yet; start it once first. ") +
+            "VLC doesn't tell Windows what it plays. This switches on VLC's own control page, for this PC only and with a random password, and D-Island asks it once a second. " +
+            "Close VLC and open it again once afterwards. Switching this off puts VLC's settings back.");
 
         var alarms = Section("ALARMS");
         AlarmList(alarms);
@@ -415,7 +423,7 @@ public partial class SettingsWindow : Window
         about.Children.Add(new TextBlock { Text = "© 2026 h7 (ibuildrigs). Licensed under the D-Island License 1.1.", Foreground = Secondary, Margin = new Thickness(0, 2, 0, 0) });
         Note(about, "You may use, modify and share D-Island if you credit its author, respect people's privacy and never " +
                     "use it to harm anyone. Official releases come only from github.com/H7gamer/d-island and " +
-                    "ibuildrigs.com; copies downloaded anywhere else are not authorised by h7 and are used at your own " +
+                    "ibuildrigs.com; every other copy, even one from a friend, is unofficial and used at your own " +
                     "risk. D-Island isn't affiliated with Apple or Microsoft.");
 
         var links = new WrapPanel { Margin = new Thickness(0, 6, 0, 0) };
@@ -1973,6 +1981,66 @@ public partial class SettingsWindow : Window
         }
     }
 
+    private void BigWordsOptions(Panel panel)
+    {
+        var group = new StackPanel();
+        Check(group, "Let a model choose the large words", () => _settings.BigWords, v => _settings.BigWords = v);
+        var status = new TextBlock { Foreground = Secondary, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 4) };
+        Button Chip(string text) => new() { Style = (Style)FindResource("ChipButton"), Content = text, Margin = new Thickness(0, 0, 8, 4) };
+        var (learn, forget, share) = (Chip("Learn from my choices"), Chip("Forget what it learned"), Chip("Share my choices…"));
+        learn.Click += async (_, _) =>
+        {
+            learn.IsEnabled = false;
+            status.Text = "Learning…";
+            await Do(() => BigWords.Learn() switch
+            {
+                null => "",
+                { Kept: true } its => $"It got better: on lines it hadn't learned from, right in {its.After} of {its.Lines} instead of {its.Before}. ",
+                { } its => $"It didn't get clearly better on lines it hadn't learned from ({its.After} of {its.Lines} right, {its.Before} before), so it stays as it came. ",
+            });
+        };
+        forget.Click += async (_, _) => await Do(() => { BigWords.Forget(); return ""; });
+        share.Click += async (_, _) =>
+        {
+            var dialog = new Microsoft.Win32.SaveFileDialog { Title = "Share my choices", Filter = "Zip file|*.zip", FileName = "D-Island word choices.zip" };
+            if (dialog.ShowDialog(this) != true) return;
+            await Do(() => $"Saved {BigWords.Share(dialog.FileName)} lines. To send them, add the file to the page that just opened. Nothing was sent. ");
+            // Only fixed text goes into the address.
+            const string body = "Drag the file \"D-Island word choices.zip\" in here. It holds numbers only: which words I chose, and what the model worked out for those lines. " +
+                                "It has no lyrics, song titles or sound.\n\nThis page is public. By sending it, I agree that D-Island may train its models with my choices, under CLA.md.";
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("https://github.com/H7gamer/d-island/issues/new?title=" + Uri.EscapeDataString("Word choices for music mode") + "&body=" + Uri.EscapeDataString(body)) { UseShellExecute = true });
+        };
+        var buttons = new WrapPanel { Margin = new Thickness(0, 4, 0, 0) };
+        foreach (var button in new[] { learn, forget, share }) buttons.Children.Add(button);
+        group.Children.Add(buttons);
+        group.Children.Add(status);
+        panel.Children.Add(group);
+        Note(panel,
+            "An experiment; off, music mode works as it did without it. While a song plays in music mode, D-Island listens to what your PC plays (never to the microphone) and works out " +
+            "which words stand out, for the next time you play it. To choose them yourself, right-click a line in the lyrics on the music card; your choices always win. From " +
+            $"{BigWords.Fewest} lines on it can learn your taste, on this PC. The sound is never saved. What it works out takes at most {BigWords.MostMegabytes} MB (about 0.1 to 0.3 MB a song): then the songs you play least are dropped, never your choices. Sharing is up to you: it writes a file without lyrics, titles or sound, which you can look at and " +
+            "send on GitHub, to improve the model for everyone. The file marks each song with a code; someone who has the same lyrics could tell which song it is.");
+        _ = Do(() => "");
+
+        async Task Do(Func<string> work)
+        {
+            var (said, counts) = ("", new BigWords.Counts(0, 0, false, 0, 0, 0));
+            try { (said, counts) = await Task.Run(() => (work(), BigWords.Count())); }
+            catch (Exception ex)
+            {
+                App.LogError(ex);
+                said = $"That didn't work: {ex.Message} ";
+            }
+            var waiting = counts.Choices - counts.Usable;
+            status.Text = said + (counts.Choices == 0 ? "You haven't chosen any words yet."
+                : $"You chose words in {counts.Choices} {(counts.Choices == 1 ? "line" : "lines")}"
+                  + (waiting > 0 ? $"; {waiting} can't be learned from yet, as the song hasn't played in music mode, or every word is chosen" : "")
+                  + (counts.Usable < BigWords.Fewest ? $". {BigWords.Fewest - counts.Usable} more and it can learn from them." : "."))
+                + (counts.Learned ? $" It uses what it learned from {counts.Lines} lines." : "");
+            (learn.IsEnabled, forget.IsEnabled, share.IsEnabled) = (counts.Usable >= BigWords.Fewest, counts.Learned, counts.Usable > 0);
+        }
+    }
+
     private void PicturePackOptions(Panel panel)
     {
         var group = new StackPanel { Margin = new Thickness(0, 4, 0, 0) };
@@ -1994,7 +2062,7 @@ public partial class SettingsWindow : Window
         group.Children.Add(status);
         panel.Children.Add(group);
         Note(panel,
-            "A picture pack adds thousands of photos to music mode, so each word gets its own and songs repeat less. It's a file of several hundred MB that comes " +
+            "A picture pack adds thousands of photos to music mode, or cut-outs that come to the words, so each word gets its own and songs repeat less. It's a large file that comes " +
             "separately from D-Island and stays on this PC. Without one, the built-in photos play.");
         _ = Work(() => { }, "");
 
@@ -2007,9 +2075,9 @@ public partial class SettingsWindow : Window
                 App.LogError(ex);
                 said = $"{problem}: {ex.Message} ";
             }
-            var count = await Task.Run(() => PicturePack.Photos().Count);
-            (add.IsEnabled, remove.IsEnabled) = (true, count > 0);
-            status.Text = said + (count > 0 ? $"{count:N0} photos added." : "No picture pack yet.");
+            var (count, small) = await Task.Run(() => (PicturePack.Photos().Count, PicturePack.Things().Count));
+            (add.IsEnabled, remove.IsEnabled) = (true, count + small > 0);
+            status.Text = said + (count + small == 0 ? "No picture pack yet." : small == 0 ? $"{count:N0} photos added." : count == 0 ? $"{small:N0} cut-outs added." : $"{count:N0} photos and {small:N0} cut-outs added.");
         }
     }
 

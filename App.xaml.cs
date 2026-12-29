@@ -37,10 +37,16 @@ public partial class App : Application
             DIsland.MainWindow.TestWords(words);
             Environment.Exit(0);
         }
+        if (Environment.GetEnvironmentVariable("DISLAND_EMPHASIS_TEST") is { Length: > 0 } lines)
+        {
+            DIsland.MainWindow.TestEmphasis(lines);
+            Environment.Exit(0);
+        }
 #endif
         if (e.Args.Contains("--restore-banners", StringComparer.OrdinalIgnoreCase)) // the uninstaller
         {
             WindowsBanners.Restore();
+            VlcControl.Restore();
             Shutdown();
             return;
         }

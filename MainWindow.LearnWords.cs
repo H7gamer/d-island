@@ -8,7 +8,7 @@ namespace DIsland;
 
 /// <summary>
 /// Learns when the words are sung while a song plays in music mode (<see cref="LyricAligner"/>); used the next time it plays.
-/// Opt-in, and only for songs whose lyrics have no times for their words.
+/// Opt-in, and only for songs whose lyrics have no times for their words. The same listening tells which words stand out (<see cref="BigWords"/>), also opt-in.
 /// </summary>
 public partial class MainWindow
 {
@@ -20,15 +20,15 @@ public partial class MainWindow
     /// <summary>Called whenever music mode's song, its lyrics or the player's clock change.</summary>
     private void FollowWords()
     {
-        if (_listener is not null && (!_musicMode.IsOpen || !_settings.LearnWordTimes || !SameSong(_musicSong ?? _listenedTo!, _listenedTo))) StopListening();
-        if (!_settings.LearnWordTimes || !_musicMode.IsOpen || _musicSong is not { } song || _media.Current is not { } media) return;
+        if (_listener is not null && (!_musicMode.IsOpen || !Learns || !SameSong(_musicSong ?? _listenedTo!, _listenedTo))) StopListening();
+        if (!Learns || !_musicMode.IsOpen || _musicSong is not { } song || _media.Current is not { } media) return;
         if (_listener is null)
         {
             if (song.Duration.TotalSeconds is < 60 or > 600) return;
             (_listener, _listenedTo, _toLearn) = (new SongListener(media), song, null);
         }
         if (_musicLooked) _toLearn = _musicLyrics;
-        if (_musicLooked && !LyricAligner.Wants(_musicLyrics)) StopListening(keepSong: true); // nothing to learn
+        if (_musicLooked && !WantsHearing(_musicLyrics)) StopListening(keepSong: true); // nothing to learn
         else _listener.Follow(media);
     }
 
@@ -43,25 +43,44 @@ public partial class MainWindow
         }
         (_listener, _listenedTo, _toLearn) = (null, null, null);
         listener.Dispose(); // stops listening at once; what it heard stays until it's been used
-        if (!_settings.LearnWordTimes || !LyricAligner.Wants(lyrics)) return;
+        if (!WantsHearing(lyrics)) return;
+        var (times, big) = (_settings.LearnWordTimes && LyricAligner.Wants(lyrics), _settings.BigWords && WantsBigWords(lyrics));
+        _bigWordsWanted = default; // asked again when the song comes back
         _learning = _learning.ContinueWith(_ => // one after the other, as it takes a few seconds and some memory
         {
-            var thread = new Thread(() => Learn(listener, lyrics!)) { IsBackground = true, Name = "Word times", Priority = ThreadPriority.Lowest };
+            var thread = new Thread(() => Learn(listener, lyrics!, times, big)) { IsBackground = true, Name = "Word times", Priority = ThreadPriority.Lowest };
             thread.Start();
             thread.Join();
         }, TaskScheduler.Default);
     }
 
-    private static void Learn(SongListener listener, Lyrics lyrics)
+    private bool Learns => _settings.LearnWordTimes || _settings.BigWords;
+
+    private bool WantsHearing(Lyrics? lyrics) => (_settings.LearnWordTimes && LyricAligner.Wants(lyrics)) || (_settings.BigWords && WantsBigWords(lyrics));
+
+    private (Lyrics? Of, bool Wants) _bigWordsWanted; // asked with every report of the player, and it reads a file
+
+    private bool WantsBigWords(Lyrics? lyrics)
+    {
+        if (!ReferenceEquals(_bigWordsWanted.Of, lyrics)) _bigWordsWanted = (lyrics, BigWords.Wants(lyrics));
+        return _bigWordsWanted.Wants;
+    }
+
+    private static void Learn(SongListener listener, Lyrics lyrics, bool times, bool big)
     {
         try
         {
             var (song, share) = listener.Finish(lyrics.Lines[0].Start, lyrics.Lines[^1].Start + TimeSpan.FromSeconds(3));
             LogWords($"heard {share:P0}");
-            if (share < 0.85 || LyricModel.Load() is not { } model || LyricAligner.Knows(lyrics, model.Id)) return;
+            if (share < 0.85 || LyricModel.Load() is not { } model) return;
+            times &= !LyricAligner.Knows(lyrics, model.Id);
+            if (!times && !big) return;
             var result = LyricAligner.Align(model.Hear(song), lyrics);
             LogWords(result is null ? "not suited" : $"model {result.Model:F2} s off, estimate {result.Estimate:F2} s, {result.Tested} lines, {result.Late:F2} s late, {(result.Good ? "used" : "not used")}");
-            if (result is not null) LyricAligner.Keep(lyrics, result, model.Id);
+            if (result is not null && times) LyricAligner.Keep(lyrics, result, model.Id);
+            if (!big) return;
+            BigWords.Hear(song, lyrics, model, result?.Late ?? 0);
+            LogWords("big words heard");
         }
         catch (Exception ex) { App.LogError(ex); }
         finally { GC.Collect(2, GCCollectionMode.Aggressive, true, true); } // up to 100 MB for a long song
@@ -113,15 +132,50 @@ public partial class MainWindow
         return heard;
     }
 
-    /// <summary>"wav|lrc|seconds the lyrics begin later|result[|live]": places a recording's words without playing it. Writes numbers only.</summary>
-    internal static void TestWords(string setting)
+    /// <summary>16 kHz, one channel, 16 bits.</summary>
+    private static short[] ReadWav(string path)
     {
-        var parts = setting.Split('|');
-        var file = File.ReadAllBytes(parts[0]); // 16 kHz, one channel, 16 bits
+        var file = File.ReadAllBytes(path);
         var data = 12;
         while (System.Text.Encoding.ASCII.GetString(file, data, 4) != "data") data += 8 + BitConverter.ToInt32(file, data + 4);
         var song = new short[(file.Length - data - 8) / 2];
         Buffer.BlockCopy(file, data + 8, song, 0, song.Length * 2);
+        return song;
+    }
+
+    /// <summary>Or "wav|lrc|result": the whole way from the sound to the shared file (set DISLAND_BIGWORDS).
+    /// "lines file|result": runs <see cref="WordEmphasis"/> on lines given as (samples, words, times) and writes its numbers, to compare with Python's.</summary>
+    internal static void TestEmphasis(string setting)
+    {
+        var parts = setting.Split('|');
+        if (parts.Length == 3)
+        {
+            File.WriteAllText(parts[2], BigWords.TestAll(ReadWav(parts[0]), new Lyrics(LyricsService.ParseLrc(File.ReadAllText(parts[1])), true), parts[2] + ".zip"));
+            return;
+        }
+        using var read = new BinaryReader(File.OpenRead(parts[0]), System.Text.Encoding.UTF8);
+        using var write = new BinaryWriter(File.Create(parts[1]));
+        var model = Services.WordEmphasis.Load(LyricModel.Load()!)!;
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        for (var left = read.ReadInt32(); left > 0; left--)
+        {
+            var sound = new short[read.ReadInt32()];
+            for (var i = 0; i < sound.Length; i++) sound[i] = read.ReadInt16();
+            var words = Enumerable.Range(0, read.ReadInt32()).Select(_ => read.ReadString()).ToArray();
+            var known = read.ReadBoolean() ? words.Select(_ => (read.ReadDouble(), read.ReadDouble())).ToArray() : null;
+            var line = model.Hear(sound, words, known)!;
+            foreach (var (from, to) in line.Spans) { write.Write(from); write.Write(to); }
+            foreach (var v in line.Scores) write.Write(v);
+            foreach (var v in line.Features) write.Write(v);
+        }
+        File.WriteAllText(parts[1] + ".txt", $"{watch.Elapsed.TotalSeconds:F1} s\n{BigWords.Test()}");
+    }
+
+    /// <summary>"wav|lrc|seconds the lyrics begin later|result[|live]": places a recording's words without playing it. Writes numbers only.</summary>
+    internal static void TestWords(string setting)
+    {
+        var parts = setting.Split('|');
+        var song = ReadWav(parts[0]);
         var later = double.Parse(parts[2], System.Globalization.CultureInfo.InvariantCulture);
         var lyrics = new Lyrics(LyricsService.ParseLrc(File.ReadAllText(parts[1])).Select(l => l with { Start = l.Start + TimeSpan.FromSeconds(later), Words = null }).ToList(), true);
         if (parts.Length > 4) song = Overhear(parts[0], song, parts[3] + ".live");

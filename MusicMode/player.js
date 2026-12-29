@@ -9,7 +9,7 @@ const send = (type, value) => window.chrome?.webview?.postMessage(JSON.stringify
 addEventListener('unhandledrejection', e => send('error', String(e.reason?.stack ?? e.reason)));
 addEventListener('error', e => send('error', `${e.message} (${e.filename}:${e.lineno})`));
 const random = seed => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
-const drawnBack = new Scenery($('drawn')), pictures = new Pictures($('back'), $('front')), air = new Air($('air'));
+const drawnBack = new Scenery($('drawn')), pictures = new Pictures($('back'), $('front')), air = new Air($('air')), keepsakes = new Keepsakes();
 const Styles = ['Auto', 'Cinematic', 'Hype', 'Clean', 'Dreamy', 'Theatre', 'Cosmos', 'Collage'];
 const LEAD = 0.1; // words come a little early rather than late
 
@@ -62,6 +62,7 @@ function held(main, word, shot, x, W) {
 /** Gives a word of the shot being built its effect (effects.js); the words beside the main one get it only if it is a light one. */
 let acting = null;
 function sing(e, w, main, until) {
+  w.el ??= e; // where the small things look for it
   if (!acting) return; const { shot, E, exit, acts, words, r } = acting, next = words[words.indexOf(w) + 1]?.at ?? w.end ?? shot.until, slow = song.calm || song.style === 'Dreamy' || song.style === 'Cosmos'; until = Math.min(until ?? shot.until, shot.until);
   const c = song.colors, swap = shot.effects.includes('Swap'), length = clamp((w.whole ? shot.until - shot.at : Math.min(next, until) - w.at) * .75, .16, slow ? 1.9 : 1.3), colors = swap ? { ...c, lead: c.ink, hot: c.paper, line: c.ink } : { ...c, line: { Cinematic: c.paper, Theatre: c.paper, Cosmos: '#cfe2ff' }[song.style] ?? c.hot };
   acts.push(act(e, w, main || !heavy(E) ? E : Plain, { until, length, head: ['Slam', 'Flight'].includes(shot.layout) ? 0 : clamp(w.at - shot.at, 0, .35), colors, swap, calm: song.calm, exit, seed: Math.floor(r() * 1e9), line: song.lines[shot.line]?.text }));
@@ -90,7 +91,7 @@ const Layouts = {
     const rows = [[words.slice(0, lead), -1], [words.slice(lead + 1), 1]].filter(([w]) => w.length).map(([group, side]) => {
       const row = add(el, 'w small', group.map(w => w.text).join(' ')); row.style.color = song.colors.lead;
       const s = fit(row, Math.max(size.width, W * .3), less(size.size)); row.textContent = '';
-      const parts = group.map((w, i) => { if (i) add(row, 'l', '\u00a0', 'span'); const e = add(row, 'l', undefined, 'span'); return [w, letters(e, w.text)]; });
+      const parts = group.map((w, i) => { if (i) add(row, 'l', '\u00a0', 'span'); const e = w.el = add(row, 'l', undefined, 'span'); return [w, letters(e, w.text)]; });
       return { row, side, s, parts };
     });
     const above = rows.find(x => x.side < 0)?.s.height ?? 0, below = rows.find(x => x.side > 0)?.s.height ?? 0;
@@ -122,7 +123,7 @@ const Layouts = {
       const e = add(el, 'w script', group.map(w => w.text).join(' ')), s = fit(e, Math.max(size.width * .8, W * .22), Math.max(size.height * .3, H * .08)); e.textContent = '';
       const left = clamp(x + (size.width - s.width) * (down < .5 ? .1 : .85), W * .04, Math.max(W * .04, W * .96 - s.width)), free = [down, down + .06, down - .06, down < .5 ? .8 : -.13].find(d => pictures.covered(scene, left / W, (y + size.height * d) / H, s.width / W, s.height / H)[0] <= .04); // small words are never behind anything
       put(e, left, y + size.height * (free ?? down)); e.style.transform = 'rotate(-3deg)'; e.style.textShadow = '0 0 .3em #000a,0 0 .08em #000a'; // over the edge of the capitals, where they'd be hard to read in the middle
-      return group.map((w, i) => { if (i) add(e, 'l', '\u00a0', 'span'); const s = add(e, 'l', w.text, 'span'); return [w, s]; });
+      return group.map((w, i) => { if (i) add(e, 'l', '\u00a0', 'span'); const s = w.el = add(e, 'l', w.text, 'span'); return [w, s]; });
     }).flat();
     return t => {
       for (const [w, e] of rows) { const next = words[words.indexOf(w) + 1]?.at ?? w.end ?? w.at + .5, q = smooth(sung(t, w, shot, clamp((next - w.at) * .7, .15, .35))); e.style.opacity = q ? 1 : 0; e.style.clipPath = q < 1 ? `inset(-40% ${((1 - q) * 100).toFixed(1)}% -40% -10%)` : 'none'; } // written from left to right
@@ -149,13 +150,13 @@ const Layouts = {
   Flight(el, shot, words, r) { // the words hang in space, and the camera flies from one to the next
     const W = innerWidth, H = innerHeight, far = H * 1.15, kinds = song.style === 'Cinematic' ? ['hand', 'script'] : song.style === 'Cosmos' ? ['wide', 'wide fine'] : song.style === 'Hype' ? ['big', 'big'] : ['fat', 'thin'];
     const stars = add(el, 'stars', undefined, 'canvas'), g = stars.getContext('2d'), sw = stars.width = Math.round(W / 2), sh = stars.height = Math.round(H / 2);
-    const space = add(el, 'space'); el.style.perspective = far + 'px'; el.style.perspectiveOrigin = '50% 50%';
+    const space = el.host = add(el, 'space'); el.style.perspective = far + 'px'; el.style.perspectiveOrigin = '50% 50%';
     const lead = clamp(shot.lead - shot.from, 0, words.length - 1), way = /[\u0590-\u08FF]/.test(words.map(w => w.text).join('')) ? -1 : 1; let x = 0, y = 0, z = 0, turn = 0, angle = r() - .5, was = null;
     const list = words.map((w, i) => {
       const big = i === lead || w.text.length > 6, e = add(space, 'w ' + kinds[big || i % 2 === 0 ? 0 : 1], w.text), s = fit(e, W * (big ? .62 : .38), H * (big ? .4 : .24)); if (i === lead) { e.style.color = song.colors.lead; e.style.textShadow = `0 0 .3em ${song.colors.lead}66`; }
       if (i) { angle = clamp(angle + (r() < .5 ? -1 : 1) * (.5 + .9 * r()), -.5, 1.9); const c = Math.cos(angle), d = Math.sin(angle), step = Math.min(((was.width + s.width) / 2 + W * .05) / Math.max(.01, Math.abs(c)), ((was.height + s.height) / 2 + H * .02) / Math.max(.01, Math.abs(d))); x += way * c * step; y += d * step; z -= H * (.1 + .3 * r()); // beside or below the last one, close enough to see both
         turn += (r() < .5 ? -1 : 1) * (8 + 14 * r()); turn = clamp(turn, -20, 20); } was = s;
-      put(e, (W - s.width) / 2, (H - s.height) / 2); const yaw = i ? (r() - .5) * 36 : 0, at = { w, e, s, x, y, z, turn, yaw }; sing(e, w, i === lead); e.style.transform = `translate3d(${x}px,${y}px,${z}px) rotateZ(${turn}deg) rotateY(${yaw}deg)`; return at;
+      put(e, (W - s.width) / 2, (H - s.height) / 2); const yaw = i ? (r() - .5) * 36 : 0, at = { w, e, s, x, y, z, turn, yaw }; w.shift = [x, y]; sing(e, w, i === lead); e.style.transform = `translate3d(${x}px,${y}px,${z}px) rotateZ(${turn}deg) rotateY(${yaw}deg)`; return at;
     });
     const dots = Array.from({ length: 130 }, () => { const k = list[Math.floor(r() * list.length)]; return [k.x + (r() - .5) * W * 2.6, k.y + (r() - .5) * H * 2.6, k.z + (r() - .8) * H * 2.5, .5 + r()]; });
     const left = Math.min(...list.map(k => k.x - k.s.width / 2)), right = Math.max(...list.map(k => k.x + k.s.width / 2)), up = Math.min(...list.map(k => k.y - k.s.height / 2)), down = Math.max(...list.map(k => k.y + k.s.height / 2));
@@ -179,7 +180,7 @@ const Layouts = {
     };
   },
   Block(el, shot, words, r) { // rows of different kinds, all as wide as each other, one word perhaps on its side
-    const W = innerWidth, H = innerHeight, plain = words.every(w => latin(w.text)), cine = song.style === 'Cinematic', lead = clamp(shot.lead - shot.from, 0, words.length - 1), box = add(el, 'w'); box.style.cssText = 'left:0;top:0;width:100%;height:100%';
+    const W = innerWidth, H = innerHeight, plain = words.every(w => latin(w.text)), cine = song.style === 'Cinematic', lead = clamp(shot.lead - shot.from, 0, words.length - 1), box = el.host = add(el, 'w'); box.style.cssText = 'left:0;top:0;width:100%;height:100%';
     const upright = plain && words.length >= 4 && words[0].text.length <= 6 && r() < .6 ? words[0] : null, rest = upright ? words.slice(1) : words, wide = W * .5, rows = []; let y = 0, k = 0;
     while (k < rest.length) { const one = words.indexOf(rest[k]) === lead || rest[k].text.length > 6 || k === rest.length - 1; rows.push(rest.slice(k, k += one || words.indexOf(rest[k + 1]) === lead ? 1 : 2)); }
     const built = rows.map((group, n) => {
@@ -187,7 +188,7 @@ const Layouts = {
       row.style.color = main ? shot.effects.includes('Swap') ? '' : song.colors.lead : ''; const s = fit(row, wide, H * .5), at = { row, parts, s, y, n }; y += s.height * (kind === 'big' ? .98 : kind === 'fat' ? 1.12 : .98) + H * .014; return at;
     });
     const all = Math.min(1, H * .84 * loud / y), tall = y * all; let side = 0;
-    if (upright) { const e = add(box, 'w big', upright.text), s = fit(e, tall, W * .17); side = s.height + W * .012; e.style.transformOrigin = '0 0'; put(e, (W - wide * all - side) / 2, H / 2 + s.width / 2); built.unshift({ up: e, parts: [[upright, e]], y: 0, s: { height: y } }); }
+    if (upright) { const e = add(box, 'w big', upright.text), s = fit(e, tall, W * .17); side = s.height + W * .012; e.style.transformOrigin = '0 0'; put(e, (W - wide * all - side) / 2, H / 2 + s.width / 2); box.taken = { x: (W - wide * all - side) / 2, y: (H - tall) / 2, w: side, h: tall }; built.unshift({ up: e, parts: [[upright, e]], y: 0, s: { height: y } }); }
     for (const { row, s, y: at } of built) if (row) { row.style.fontSize = s.size * all + 'px'; put(row, (W - wide * all + side) / 2 + (wide - s.width) * all / 2, (H - tall) / 2 + at * all); }
     for (const { up, parts } of built) if (!up) for (const [w, e] of parts) sing(e, w, words.indexOf(w) === lead);
     return t => {
@@ -202,7 +203,7 @@ const Layouts = {
     let size = innerHeight * .26 * loud; const list = words.map((w, i) => { if (i) box.append(' '); return add(box, 'w', w.text, 'span'); });
     do { box.style.fontSize = size + 'px'; size *= .93; } while (box.offsetHeight > innerHeight * .56 && size > 20);
     const y = innerHeight * .4 - box.offsetHeight / 2; box.style.top = y + 'px'; el.box = { x: innerWidth * .2, y, w: innerWidth * .6, h: size, at: shot.at + .2, done: shot.at + .8 + list.length * .05, rtl: /[\u0590-\u08FF]/.test(box.textContent) };
-    const lead = clamp(shot.lead - shot.from, 0, words.length - 1); list.forEach((e, i) => sing(e, words[i].whole ? { ...words[i], at: shot.at + i * .07 } : words[i], i === lead)); return () => { };
+    const lead = clamp(shot.lead - shot.from, 0, words.length - 1); list.forEach((e, i) => { words[i].el = e; sing(e, words[i].whole ? { ...words[i], at: shot.at + i * .07 } : words[i], i === lead); }); return () => { };
   },
   Slam(el, shot, words, r) {
     const list = words.map(w => { const e = add(el, 'w big', w.text), s = fit(e, innerWidth * .86, innerHeight * .8); put(e, (innerWidth - s.width) / 2, (innerHeight - s.height) / 2); return e; }), lead = clamp(shot.lead - shot.from, 0, words.length - 1); list.forEach((e, i) => sing(e, words[i], i === lead, words[i + 1]?.at)); const own = acting && !heavy(acting.E) ? 0 : .5;
@@ -213,7 +214,7 @@ const Layouts = {
   },
   Stack(el, shot, words, r) {
     const n = words.length, room = innerHeight * .84 / n, right = r() < .3; let y = 0;
-    const list = words.map((w, i) => { const e = add(el, 'w big', w.text), s = fit(e, innerWidth * .8, Math.min(room, innerHeight * .4)); const at = { e, s, y, side: i % 2 ? 1 : -1 }; y += s.height * 1.02; return at; });
+    const list = words.map((w, i) => { const e = w.el = add(el, 'w big', w.text), s = fit(e, innerWidth * .8, Math.min(room, innerHeight * .4)); const at = { e, s, y, side: i % 2 ? 1 : -1 }; y += s.height * 1.02; return at; });
     for (const it of list) { put(it.e, right ? innerWidth * .94 - it.s.width : innerWidth * .06, (innerHeight - y) / 2 + it.y); it.e.style.transformOrigin = right ? '100% 50%' : '0 50%'; }
     const lead = clamp(shot.lead - shot.from, 0, n - 1), slide = shot.seed % 5 === 0; if (!slide) list.forEach(({ e }, i) => sing(e, words[i], i === lead));
     return t => { if (slide) list.forEach(({ e, side }, i) => { const q = sung(t, words[i], shot, .3), p = out(q); e.style.opacity = q ? 1 : 0; e.style.transform = `translateX(${(1 - p) * side * 45}vw)`; }); };
@@ -239,7 +240,7 @@ const Layouts = {
   Echo(el, shot, words, r) {
     const text = words.map(w => w.text).join(' '), rows = [];
     for (let i = -2; i <= 2; i++) { const e = add(el, 'w big' + (i ? ' outline' : ''), text), s = fit(e, innerWidth * .88, innerHeight * .3); put(e, (innerWidth - s.width) / 2, innerHeight / 2 + (i - .5) * s.height * 1.02); rows.push([e, i]); }
-    const main = rows[2][0]; main.textContent = ''; const list = words.map((w, i) => { if (i) main.append(' '); return [w, add(main, 'l', w.text, 'span')]; });
+    const main = rows[2][0]; main.textContent = ''; const list = words.map((w, i) => { if (i) main.append(' '); return [w, w.el = add(main, 'l', w.text, 'span')]; });
     return t => { for (const [w, e] of list) e.style.opacity = t >= w.at ? 1 : .15; for (const [e, i] of rows) if (i) { const p = out(part(t, shot.at + Math.abs(i) * .1, .4)); e.style.opacity = p * (.75 - .2 * Math.abs(i)); e.style.transform = `translateX(${i * (3 + 4 * part(t, shot.at, 4))}vw)`; } };
   },
   Spread(el, shot, words, r) {
@@ -248,7 +249,7 @@ const Layouts = {
   },
   Drift(el, shot, words, r, small) {
     const box = add(el, 'flow soft'); box.dir = 'auto'; let size = innerHeight * (small ? .07 : .13); const width = innerWidth * (small ? .36 : .72);
-    const list = words.map((w, i) => { if (i) box.append(' '); return [w, add(box, 'w', w.text, 'span')]; }), main = list[clamp(shot.lead - shot.from, 0, words.length - 1)]?.[1];
+    const list = words.map((w, i) => { if (i) box.append(' '); return [w, w.el = add(box, 'w', w.text, 'span')]; }), main = list[clamp(shot.lead - shot.from, 0, words.length - 1)]?.[1];
     if (!small && main && words.length > 1 && !words[0].whole && r() < .85) { main.style.fontSize = words.length > 6 ? '1.6em' : '2em'; main.style.lineHeight = latin(main.textContent) ? 1 : 1.35; main.style.color = song.colors.lead; } // the word that matters is larger, as in the best lyric edits
     box.style.width = width + 'px'; do { box.style.fontSize = size + 'px'; size *= .93; } while (box.offsetHeight > innerHeight * (small ? .3 : .7) && size > 14);
     const x = small ? innerWidth * .06 : (innerWidth - width) * (.2 + .6 * r()); box.style.left = x + 'px'; box.style.top = small ? innerHeight * .88 - box.offsetHeight + 'px' : (innerHeight - box.offsetHeight) / 2 + 'px';
@@ -272,12 +273,13 @@ function build(shot) {
   const mine = effects.get(shot); acting = mine && words.length ? { shot, words, ...mine, acts: [], r: random(shot.seed ^ 0x3a7) } : null; const acts = acting?.acts ?? [];
   loud = loudness(shot);
   const update = shot.line >= 0 && !words.length ? () => { } : Layouts[shot.layout](inner, shot, words, r), hits = shot.layout === 'Slam' ? words.map(w => w.at) : [shot.at];
+  const keep = keepsakes.place(shot, words, inner.host ?? inner, !inner.host?.classList.contains('space'));
   acting = null; const after = song.montage.shots[song.montage.shots.indexOf(shot) + 1], through = !song.calm && after?.enter === 'Through' && after.at - shot.until < .05 && shot.until - shot.at > .5; // the next words come from behind these
   // The last word can still be read before the shot goes.
   const soft = shot.enter === 'Fade', leave = Math.min(.55, (shot.until - shot.at) * .28, Math.max(.12, shot.until - (words.at(-1)?.at ?? 0) - .45)), loose = soft && !song.calm && song.style === 'Cinematic' ? [...inner.querySelectorAll('.l, .flow .w')].filter(e => e.textContent.trim() && !e.querySelector('.l') && !e.closest('.tiles,.behind')) : []; let left = false; // letters that go one by one
   stage.style.zIndex = inner.behind ? 'auto' : 1; // in front of everything, or behind what is near
   const draws = t => {
-    update(t); for (const f of acts) f(t, song.calm ? 0 : level, left || loose.length > 0 && t > shot.until - leave); const p = out(part(t, shot.at, .35)); let x = 0, y = 0, scale = 1 + (song.calm ? 0 : level * .015);
+    update(t); keep?.(t); for (const f of acts) f(t, song.calm ? 0 : level, left || loose.length > 0 && t > shot.until - leave); const p = out(part(t, shot.at, .35)); let x = 0, y = 0, scale = 1 + (song.calm ? 0 : level * .015);
     if (shot.enter === 'Punch') scale *= 1.2 - .2 * p; else if (shot.enter === 'Whip') x += (1 - p) * innerWidth * .7; else if (shot.enter === 'Through') scale *= .35 + .65 * p;
     const rush = through ? part(t, shot.until - .2, .2) : 0; if (rush) scale *= 1 + 5 * rush * rush * rush;
     if (has('Shake')) { let hit = hits[0]; for (const h of hits) if (h <= t) hit = h; const a = innerHeight * .016 * Math.exp(-Math.max(0, t - hit) * 11); x += a * Math.sin(t * 83 + shot.seed); y += a * Math.cos(t * 71); }
@@ -304,7 +306,7 @@ const last = (list, t) => { let a = 0, b = list.length - 1; while (a < b) { cons
 const lightsOn = scene => scene.lights ??= scene.seed % 3 === 1 && scene !== song.montage.scenes[0] && !['Clean', 'Dreamy', 'Cosmos'].includes(song.style) && (song.style !== 'Cinematic' || soul.opens.some(o => Math.abs(o - scene.at) < .5) || soul.strength(scene.at) >= .62) && !song.montage.shots.some(s => Math.abs(s.at - scene.at) < 1.2 && s.effects.some(e => e === 'Flash' || e === 'Swap'));
 let quality = 1, drawn = null, painted = { scene: null, stamp: 0 }, aired = 0;
 function draw(t) {
-  if (!song?.montage.shots.length) return; if (song.style === 'Collage') return collage.draw(t, song.calm ? 0 : level);
+  if (!song?.montage.shots.length) return; if (song.style === 'Collage') { keepsakes.ahead(t); return collage.draw(t, song.calm ? 0 : level); }
   const { scenes, shots } = song.montage, scene = last(scenes, t), next = scenes[scenes.indexOf(scene) + 1], shot = last(shots, t);
   const flows = s => song.style === 'Dreamy' || song.style === 'Cosmos' || song.style === 'Cinematic' && soul.strength(s.at) < .62 && !soul.opens.some(o => Math.abs(o - s.at) < .5); // in quiet parts one scene melts into the next
   const melts = !song.calm && scene !== scenes[0] && flows(scene) && Photos[scene.background] && Photos[scenes[scenes.indexOf(scene) - 1].background], willMelt = !song.calm && next && flows(next) && Photos[next.background] && Photos[scene.background];
@@ -333,7 +335,7 @@ function draw(t) {
   if (next && next.at - t < 4 && pictures.shown === scene) pictures.make(next); // ahead of the cut
   stage.style.visibility = t < shot.until ? 'visible' : 'hidden'; shown.update(t);
   $('nearer').style.transform = $('front').style.transform; $('nearer').style.opacity = $('world').style.opacity;
-  soul.fly(t, $('friend'), measure); $('flash').style.opacity = shot.effects.includes('Flash') ? .55 * (1 - part(t, shot.at, .22)) : 0;
+  keepsakes.ahead(t); soul.fly(t, $('friend'), measure); $('flash').style.opacity = shot.effects.includes('Flash') ? .55 * (1 - part(t, shot.at, .22)) : 0;
 }
 
 let frames = [], previous = 0;
@@ -356,7 +358,7 @@ async function load(m) {
   if (turn !== asked) return; // another song came meanwhile
   await pictures.load(m.montage, m.colors); if (turn !== asked) return;
   drawnBack.colors(m.colors, m.montage.calm); drawnBack.prepare(m.montage.scenes);
-  song = { ...m, style: m.montage.style, calm: m.montage.calm }; soul = new Soul(song); effects = cast(song, t => soul.strength(t)); worlds ??= new Worlds($('set'), $('nearer'), $('film'), $('box'), $('marks')); worlds.load(song); (collage ??= new Collage($('table'))).load(song); shown = drawn = painted.scene = null;
+  song = { ...m, style: m.montage.style, calm: m.montage.calm }; soul = new Soul(song); effects = cast(song, t => soul.strength(t)); worlds ??= new Worlds($('set'), $('nearer'), $('film'), $('box'), $('marks')); worlds.load(song); keepsakes.load(song); (collage ??= new Collage($('table'))).load(song); shown = drawn = painted.scene = null;
   for (const [k, v] of Object.entries(m.colors)) document.documentElement.style.setProperty('--' + k, v);
   document.body.classList.toggle('book', song.style === 'Cinematic' && m.montage.scenes[0].seed % 5 < 2); // not every song has the same lettering
   $('name').textContent = m.artist ? `${m.title} · ${m.artist}` : m.title; $('style').textContent = 'Style: ' + m.chosen + (m.chosen === 'Auto' ? ` (${song.style})` : '');
@@ -367,7 +369,7 @@ async function load(m) {
 let stills = [];
 const placeStills = () => { const mine = stills.filter(s => s.set === song?.set); stills = stills.filter(s => s.set > (song?.set ?? 0)); return Promise.all(mine.map(s => pictures.still(s).catch(e => send('error', 'still: ' + e)))); };
 /** For test pictures: draws a moment once its scene is there. */
-window.drawWhole = async t => { if (song.style === 'Collage') { await collage.whole(t); return draw(t); } const scene = last(song.montage.scenes, t); pictures.make(scene); await pictures.ready.get(scene)?.done; painted.scene = null; draw(t); };
+window.drawWhole = async t => { if (song.style === 'Collage') { keepsakes.ahead(t); await Promise.all([...keepsakes.made.values()].map(m => m.done)); await collage.whole(t); return draw(t); } const scene = last(song.montage.scenes, t); pictures.make(scene); await pictures.ready.get(scene)?.done; keepsakes.ahead(t); await Promise.all([...keepsakes.made.values()].map(m => m.done)); painted.scene = null; draw(t); };
 window.receive = m => {
   if (m.type === 'song') load(m).catch(e => { send('error', String(e)); $('wait').classList.remove('on'); send('ready', String(m.set)); });
   else if (m.type === 'wait') { const [name, note] = $('wait').children; name.textContent = m.artist ? `${m.title} · ${m.artist}` : m.title; note.textContent = 'Getting the lyrics ready…'; $('name').textContent = name.textContent; $('wait').classList.add('on'); }
@@ -393,4 +395,4 @@ addEventListener('keydown', e => {
   const act = { Escape: 'close', ' ': 'play', ArrowLeft: 'prev', ArrowRight: 'next', r: 'remix', s: 'style' }[e.key.length === 1 ? e.key.toLowerCase() : e.key];
   if (act && !e.repeat && !(e.key === ' ' && document.activeElement?.tagName === 'BUTTON')) { e.preventDefault(); actions[act](); }
 });
-addEventListener('DOMContentLoaded', () => send('loaded')); // not before the scripts after this one: the song can come at once, and the page once stayed black
+addEventListener('DOMContentLoaded', () => { if (window.again) send('error', 'a part of the page is missing: loading it again'); else send('loaded'); }); // not before the scripts after this one: the song can come at once, and the page once stayed black

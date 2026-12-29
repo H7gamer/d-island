@@ -17,8 +17,9 @@ namespace DIsland.Services;
 public sealed class LyricModel
 {
     public const int Rate = 16000, Letters = 27;
+    internal const int Hop = 160, Bands = 64, Width = 256;
     public const double Step = 0.02;
-    private const int Hop = 160, Fft = 512, Window = 400, Bands = 64, Width = 256, Wide = 512, Blocks = 10, Kernel = 15;
+    private const int Fft = 512, Window = 400, Wide = 512, Blocks = 10, Kernel = 15;
     private const int Part = 1000, Around = 140; // frames worked on at once, and how far the network looks to each side
 
     private readonly Dictionary<string, float[]> _w = new();
@@ -55,7 +56,7 @@ public sealed class LyricModel
         return file is null ? null : new LyricModel(file);
     }
 
-    private static float[] Turn(float[] a, int rows, int columns)
+    internal static float[] Turn(float[] a, int rows, int columns)
     {
         var turned = new float[a.Length];
         for (var r = 0; r < rows; r++)
@@ -79,6 +80,59 @@ public sealed class LyricModel
 
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private void Run(float[] bands, int frames, int first, int count, int skip, Span<float> result)
+    {
+        var x = Through(bands, frames, first, count);
+        var y = new float[Width];
+        for (var t = 0; t < result.Length / Letters; t++)
+        {
+            x.AsSpan((t + skip) * Width, Width).CopyTo(y);
+            Decide(y, result.Slice(t * Letters, Letters));
+        }
+    }
+
+    /// <summary>What the network makes of the sound before it decides on letters: <see cref="Width"/> values for every <see cref="Step"/> seconds.</summary>
+    /// <param name="bands">Levelled loudness in <see cref="Bands"/> bands, 100 times a second.</param>
+    internal float[] Inside(float[] bands, int frames)
+    {
+        var x = Through(bands, frames, 0, (frames + 1) / 2);
+        var y = new float[Width];
+        for (var at = 0; at < x.Length; at += Width)
+        {
+            x.AsSpan(at, Width).CopyTo(y);
+            Level(y, _w["n.weight"], _w["n.bias"]);
+            y.CopyTo(x, at);
+        }
+        return x;
+    }
+
+    /// <summary>The logarithm of each letter's likelihood, from <see cref="Inside"/>'s answer.</summary>
+    internal float[] LettersOf(float[] inside)
+    {
+        var result = new float[inside.Length / Width * Letters];
+        for (var t = 0; t < inside.Length / Width; t++) Weigh(inside.AsSpan(t * Width, Width), result.AsSpan(t * Letters, Letters));
+        return result;
+    }
+
+    private void Decide(float[] y, Span<float> row)
+    {
+        Level(y, _w["n.weight"], _w["n.bias"]);
+        Weigh(y, row);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    private void Weigh(ReadOnlySpan<float> y, Span<float> row)
+    {
+        var (o, bias) = (_w["o.weight"], _w["o.bias"]);
+        var most = float.MinValue;
+        for (var i = 0; i < Letters; i++) most = Math.Max(most, row[i] = Dot(y, o.AsSpan(i * Width, Width)) + bias[i]);
+        var sum = 0.0;
+        foreach (var v in row) sum += Math.Exp(v - most);
+        var all = most + (float)Math.Log(sum);
+        for (var i = 0; i < Letters; i++) row[i] -= all;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    private float[] Through(float[] bands, int frames, int first, int count)
     {
         var x = new float[count * Width];
         var next = new float[count * Width];
@@ -114,25 +168,12 @@ public sealed class LyricModel
             }
             (x, next) = (next, x);
         }
-
-        var (last, lastBias, o, oBias) = (_w["n.weight"], _w["n.bias"], _w["o.weight"], _w["o.bias"]);
-        for (var t = 0; t < result.Length / Letters; t++)
-        {
-            x.AsSpan((t + skip) * Width, Width).CopyTo(y);
-            Level(y, last, lastBias);
-            var row = result.Slice(t * Letters, Letters);
-            var most = float.MinValue;
-            for (var i = 0; i < Letters; i++) most = Math.Max(most, row[i] = Dot(y, o.AsSpan(i * Width, Width)) + oBias[i]);
-            var sum = 0.0;
-            foreach (var v in row) sum += Math.Exp(v - most);
-            var all = most + (float)Math.Log(sum);
-            for (var i = 0; i < Letters; i++) row[i] -= all;
-        }
+        return x;
     }
 
     // Without this, a Debug build takes twice as long.
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
-    private static float Dot(ReadOnlySpan<float> a, ReadOnlySpan<float> b)
+    internal static float Dot(ReadOnlySpan<float> a, ReadOnlySpan<float> b)
     {
         var va = MemoryMarshal.Cast<float, Vector<float>>(a);
         var vb = MemoryMarshal.Cast<float, Vector<float>>(b);
@@ -152,7 +193,7 @@ public sealed class LyricModel
     }
 
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
-    private static void AddProduct(Span<float> to, ReadOnlySpan<float> a, ReadOnlySpan<float> b)
+    internal static void AddProduct(Span<float> to, ReadOnlySpan<float> a, ReadOnlySpan<float> b)
     {
         var vt = MemoryMarshal.Cast<float, Vector<float>>(to);
         var va = MemoryMarshal.Cast<float, Vector<float>>(a);
@@ -163,7 +204,7 @@ public sealed class LyricModel
 
     /// <summary>Layer normalisation.</summary>
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
-    private static void Level(float[] y, float[] gain, float[] bias)
+    internal static void Level(float[] y, float[] gain, float[] bias)
     {
         var (mean, spread) = (0f, 0f);
         foreach (var v in y) mean += v;
@@ -175,7 +216,7 @@ public sealed class LyricModel
 
     private const float Reach = 6, Fine = 512;
 
-    private static float Bend(float x)
+    internal static float Bend(float x)
     {
         if (x >= Reach - 0.01f) return x;
         if (x <= -Reach) return 0;
@@ -261,7 +302,7 @@ public sealed class LyricModel
 
     /// <summary>The fast Fourier transform, in place.</summary>
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
-    private static void Transform(Complex[] a, Complex[] turns)
+    internal static void Transform(Complex[] a, Complex[] turns)
     {
         for (int i = 1, j = 0; i < a.Length; i++)
         {

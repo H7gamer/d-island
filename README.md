@@ -27,7 +27,7 @@ the weather, a to-do list and more. Prefer a MacBook-style notch? Switch the sha
 
 <table>
 <tr>
-<td width="50%"><img src="docs/images/music-player.png" alt="Dynamic Island music player on Windows with artwork, progress bar and playback controls"><br><b>Music player</b><br>Works with Spotify, Apple Music, browsers and any app that uses Windows' media controls. Drag to scrub, change the volume, skip tracks.</td>
+<td width="50%"><img src="docs/images/music-player.png" alt="Dynamic Island music player on Windows with artwork, progress bar and playback controls"><br><b>Music player</b><br>Works with Spotify, Apple Music, browsers and any app that uses Windows' media controls, and VLC with the option "Show what VLC plays". Drag to scrub, change the volume, skip tracks.</td>
 <td width="50%"><img src="docs/images/live-activities-and-alerts.png" alt="Dynamic Island live activities on Windows: music, a timer with a second bubble, a finished timer and a meeting reminder"><br><b>Live activities and alerts</b><br>Timers, stopwatch, alarms and meeting reminders with buttons. Two activities at once split into a pill and a bubble.</td>
 </tr>
 <tr>
@@ -79,7 +79,7 @@ without it. After an update, a What's New window lists the changes.
 > **Official downloads are only published here, on
 > [GitHub Releases](https://github.com/H7gamer/d-island/releases), and on
 > [ibuildrigs.com](https://ibuildrigs.com).** Copies downloaded anywhere else (other repositories,
-> forks, mirrors, download sites, app stores) are not authorised by h7 and may have been modified.
+> forks, mirrors, download sites, app stores) or passed on between friends are unofficial and may have been modified.
 > D-Island can read notifications and the clipboard, so a tampered copy could be dangerous: if you
 > install one, you do so at your own risk. See [NOTICE.txt](NOTICE.txt).
 
@@ -283,8 +283,13 @@ ones. It needs a 583 MB download (Whisper) and about a minute of computing per c
 ### Music mode
 
 Switch on Settings > Music & Activities > "Music mode", then click the full-screen button on the music card. The song's
-words play over the whole screen like a fan edit, while the music keeps playing in your own player.
+words play over the whole screen like a fan edit, while the music keeps playing in your own player. The island spreads over
+the screen like gel as it opens, and pulls back when you close it; that can be switched off.
 
+- **Large words (experimental, off by default):** with "Let a model choose the large words", D-Island listens to the song while it
+  plays in music mode and works out which words stand out, for the next time. Right-click a line in the lyrics on the music card to
+  choose them yourself. After 30 lines it can learn your taste, on your PC. If you like, **Share my choices** saves a file without
+  lyrics, titles or sound, which you can send on GitHub to improve the model for everyone.
 - **Made for each song, on your PC:** D-Island cuts the shots from the times of the words and takes the colors from the
   album art. Repeated lines come back with the same shots, and held words stretch or glow.
 - **Pictures of what the song sings about:** rain brings a street in the rain, the sea a sunset and a boat, love two people under
@@ -317,6 +322,9 @@ default because it looks lyrics up like the Lyrics option does, but only while i
 
 **Picture packs (optional).** Thousands more free photos, sorted by word, so "rose" brings a rose and songs repeat less. In many of them clouds drift, water
 ripples or leaves sway. They're separate files, as together they have hundreds of MB: add them with Settings > Music & Activities > "Add picture pack". They work without the internet.
+
+**Cutouts (optional).** Small things cut out of free photos, which come to the words that name them: a butterfly settles on "butterfly", a paper lantern swings in
+beside "light", a round moon can stand for the O in "moon". They match a colour that is sung, such as "blue butterfly". They come in files of their own, "D-Island cutouts" (two so far, with 1,256 and 1,626, in 31 and 36 MB), added the same way as a picture pack.
 
 **AI pictures (optional, free).** Settings > Music & Activities > "AI pictures in music mode" has pictures made for each song
 with your own free [Cloudflare](https://developers.cloudflare.com/workers-ai/) account: 10,000 units a day, about 95 pictures, and
@@ -465,7 +473,7 @@ applies at once.
 | | Album art banner | on |
 | | Animated album art from Apple Music | off (unofficial; see above) |
 | | Lyrics | off (see above) |
-| | Music mode / its style | off / Auto (see above) |
+| | Music mode / its style / island spreads over the screen and back | off / Auto / on (see above) |
 | | Look in Spotify first / in Apple Music first / on YouTube Music too | off (unofficial; see above) |
 | Wallpaper Engine | Wallpaper controls / mute while music plays | on / off |
 | Expanded island | Navigation: tabs or page dots | Tabs |
@@ -623,8 +631,9 @@ To build the installer: `.\tools\build-installer.ps1` (needs Inno Setup 6:
 - `Services/PicturePack.cs`: thousands of photos for music mode in a separate file, chosen by word.
 - `Services/AiStills.cs`: optional AI pictures for music mode, from the user's own Cloudflare account.
 - `Services/Montage.cs`: the montage format and the automatic montages of music mode.
+- `Services/SmallThings.cs`, `Services/ThingDeeds.cs`, `MusicMode/keepsakes.js`, `MusicMode/tricks.js`, `MusicMode/drawn.js`: choose the cutouts that come to the words, find what happens to them in the lyrics, and move them.
 - `Services/SceneWords.cs`, `SceneWords.txt`: finds what lyrics sing about, in any language.
-- `tools/scenes/`: makes music mode's pictures from photos (`photos.py`, `layers.py`, `motion.py`, `things.py`), makes picture packs (`pack.py`, `automap.py`) and makes its dictionary (`words.py`).
+- `tools/scenes/`: makes music mode's pictures from photos (`photos.py`, `layers.py`, `motion.py`, `things.py`), makes picture packs (`pack.py`, `automap.py`) and cutouts (`cutouts.py`) and makes its dictionary (`words.py`).
 - `Services/MusicMode.cs`, `MusicModeWindow.cs`, `MusicMode/`: music mode's full-screen player, a process of its own, and its page.
 - `Services/MotionArtworkService.cs`: Apple Music motion artwork lookup, download, conversion and cache.
 - `Services/BackgroundDetector.cs`: detects whether an app window or only the desktop is behind the island.
@@ -649,12 +658,16 @@ You may use it (including commercially), study it, modify it and redistribute it
 
 - **Credit the author visibly.** Show *"Based on D-Island by h7 (ibuildrigs) -
   https://github.com/H7gamer/d-island"* in your software's About, credits or settings screen, and
-  keep the license files and the copyright notices in the source.
+  keep the license files and the copyright notices in the source. In an unchanged copy, the credit it
+  already shows is enough.
 - **Keep users informed and in control.** Ship an accurate privacy statement, and ask for consent
   before collecting anything the official version doesn't.
 - **Never use it to harm or deceive.** No malware, spyware or stalkerware, no monitoring people
   without their consent, no bypassing privacy protections, no impersonation.
 - **Don't present a modified version as official.** Use a different name and icon.
+
+You may share copies, but every copy that ibuildrigs didn't distribute itself is unofficial, even one
+passed on unchanged between friends: it isn't checked or supported.
 
 One exception to commercial use: the word emphasis model for music mode (not part of a release yet)
 is for non-commercial use only, because of the music it's trained with. The end of the license has its terms.
@@ -665,7 +678,7 @@ the D-Island License is not an OSI-approved open-source license.
 
 [PRIVACY.txt](PRIVACY.txt) lists everything the island reads, what it sends over the internet
 (weather, your calendar links, optional Apple artwork) and what it stores. There's no telemetry.
-Open-source components keep their own licenses: [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt).
+Fonts, libraries, photos and other third-party parts keep their own licenses: [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt).
 
 D-Island is an independent project, not affiliated with Apple or Microsoft.
 

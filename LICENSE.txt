@@ -7,7 +7,7 @@ https://github.com/H7gamer/d-island - https://ibuildrigs.com
 
 This license applies to D-Island versions after 1.5.0 ("the Software"), including their source code, documentation and installer. Versions 1.1.0 to 1.5.0 were released under version 1.0 of this license, and versions before 1.1.0 under the Apache License 2.0; copies of those versions remain available under the license they came with.
 
-New in version 1.1: the separate terms for the word emphasis model, at the end.
+New in version 1.1: the separate terms for the word emphasis model, at the end; and clearer wording on third-party parts (section 2), the credit for unchanged copies (section 3(a)), patents (section 7) and unofficial copies (section 11).
 
 In short: you may use, study, modify and share D-Island, including commercially, as long as you credit the author visibly, keep users informed and in control of their data, and never use it to harm or deceive people. The full terms follow. One part has terms of its own and may not be used commercially: the word emphasis model, described at the end.
 
@@ -22,10 +22,12 @@ In short: you may use, study, modify and share D-Island, including commercially,
 
 2. PERMISSIONS
 
-Subject to the conditions in sections 3 and 4, the Licensor grants You a worldwide, royalty-free, non-exclusive license to:
+Subject to the conditions in sections 3 and 4, the Licensor grants You a worldwide, royalty-free, non-exclusive license, which lasts unless it ends under section 8, to:
 a) use the Software for any lawful purpose, personal or commercial;
 b) read, study and modify its source code;
 c) Distribute the Software and Modified Versions, free of charge or for a fee.
+
+Third-party parts are not covered by this license. The Software includes or comes with work by others, such as fonts, libraries, photos and word data. Each of these stays under its own license or public-domain status, listed in THIRD-PARTY-NOTICES.txt, and nothing in this license limits or replaces the rights and duties that come with it. The fonts, for example, stay entirely under the SIL Open Font License 1.1.
 
 
 3. CONDITIONS FOR DISTRIBUTION
@@ -35,6 +37,8 @@ If You Distribute the Software or a Modified Version, You must:
 a) Credit the author visibly. Show the following text where users can see it while using the software, at least in its About, credits or settings screen (and, for software without such a screen, in its README and on every download page):
 
     Based on D-Island by h7 (ibuildrigs) - https://github.com/H7gamer/d-island
+
+   For a copy of the Software that You have not changed, the author's name and links that it already shows are enough, as long as You leave them in place. If You name it elsewhere, for example on a download page, write "D-Island by h7 (ibuildrigs)" with the link above.
 
    The credit must be readable, and must not be hidden, removed, shortened or made misleading.
 
@@ -72,7 +76,7 @@ Contributions submitted to the official repository are accepted only under the D
 
 7. PATENTS
 
-Each contributor grants You a royalty-free, worldwide patent license, for its contributions as included in the Software, to make, use, sell and Distribute them as permitted by this license. This patent license ends for You if You start patent litigation claiming that the Software infringes a patent.
+The Licensor, for the Software, and each contributor, for its contributions as included in the Software, grant You a royalty-free, worldwide patent license to make, use, sell and Distribute them as permitted by this license. It covers only the patent claims that they can license and that the Software, or that contribution, would otherwise infringe. This patent license ends for You if You start patent litigation claiming that the Software infringes a patent.
 
 
 8. TERMINATION
@@ -96,7 +100,9 @@ TO THE EXTENT PERMITTED BY LAW, IN NO EVENT SHALL THE LICENSOR OR ANY CONTRIBUTO
 
 11. OFFICIAL RELEASES
 
-Official releases come only from https://github.com/H7gamer/d-island (GitHub Releases) and https://ibuildrigs.com. Copies from anywhere else are not authorised, checked or supported by the Licensor; anyone who installs them does so at their own risk.
+Official releases come only from https://github.com/H7gamer/d-island (GitHub Releases) and https://ibuildrigs.com. Every copy that ibuildrigs did not distribute itself is unofficial. This includes copies on other websites, and files passed on between friends, even if nothing in them was changed.
+
+Sharing unofficial copies is allowed under sections 2 and 3. But the Licensor does not check, endorse or support them, and anyone who installs one does so at their own risk.
 
 
 12. GENERAL
@@ -106,7 +112,7 @@ If any part of this license is held unenforceable, the rest remains in effect. T
 
 SEPARATE TERMS: THE WORD EMPHASIS MODEL
 
-These terms apply only to the word emphasis model: the trained data file with which music mode decides which words of a song stand out, in every version of it that was trained with recordings from the Free Music Archive (FMA) dataset, and any model derived from it ("the Model"). Where a version of the Software includes the Model, it comes under these terms, not under sections 1 to 12, except that sections 3(a), 3(b), 4, 5, 8, 9 and 10 apply to it as well.
+These terms apply only to the word emphasis model: the trained data file with which music mode decides which words of a song stand out, in every version of it that was trained with recordings from the Free Music Archive (FMA) dataset, and any model derived from it ("the Model"). Where a version of the Software includes the Model, it comes under these terms, not under sections 1 to 12, except that sections 1, 3(a), 3(b), 4, 5, 9, 10, 11 and 12 apply to it as well, with "the Software" in them also meaning the Model.
 
 a) No commercial use. Many of the FMA recordings are licensed by their artists for non-commercial use only. You may use, copy, modify and Distribute the Model free of charge for non-commercial purposes. You must not sell it, Distribute it for a fee, or use it in or for a commercial product or service.
 
@@ -115,6 +121,10 @@ b) The rest of the Software is not affected and may still be used commercially u
 c) Keep these terms and the credits for the training data with every copy of the Model.
 
 d) Use in commercial projects is unauthorised. The Licensor, contributors and affiliates of D-Island do not authorise, endorse or support any commercial project that uses the Model. To the extent permitted by law, they are not responsible for such a project, or anyone making, distributing or using it, breaking the licenses of the training recordings or the terms of service of any third-party service, nor for any claim, blocked account or loss that follows from it. Whoever uses the Model that way does so entirely at their own risk and is alone responsible for it.
+
+e) If You break these terms. Breaking a) or c) ends Your rights to the Model automatically, but not Your rights to the rest of the Software. If it is Your first breach and You fix it within 30 days of becoming aware of it, Your rights to the Model are restored. When they end, You must stop using and Distributing the Model and delete Your copies of it. Breaking section 3(a), 3(b), 4 or 5, with or without the Model, has the consequences described in section 8.
+
+f) The training recordings. The Licensor can only give You the rights it has itself. Some of the recordings come with further conditions from their artists, for example to share under the same license or not to change the recording. If such a condition also applies to the Model, You must follow it as well. These terms give You no rights to the recordings themselves.
 
 The lyric timing model (LyricModel.bin) was not trained with FMA recordings and is not covered by these terms.
 

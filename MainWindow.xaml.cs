@@ -95,6 +95,9 @@ public partial class MainWindow : Window
     private double _appliedZoom = 1;
     private readonly Stopwatch _frameClock = Stopwatch.StartNew();
     private double _lastFrameTime;
+    private bool _firstFrame;
+    private Geometry? _lastShape;
+    private double _lastArea;
     private double _lastAppliedFrame;
     private bool _animating;
 
@@ -128,8 +131,9 @@ public partial class MainWindow : Window
         _calendar = new CalendarService(settings);
         _alarms = new AlarmService(settings);
         InitializeComponent();
-        _windows = new WindowEventWatcher(TimeSpan.FromMilliseconds(30));
+        _windows = new WindowEventWatcher(TimeSpan.FromMilliseconds(16));
         _background = new BackgroundDetector(GetIslandScreenRect, _windows);
+        _windows.Moved += hwnd => _gpuActive && _gpuBlur?.Follow(hwnd) == true;
         _windows.Changed += () =>
         {
             KeepOnTop(); // cheap check; only acts if something now covers the island
@@ -413,8 +417,21 @@ public partial class MainWindow : Window
 
     // ---------------------------------------------------------------- settings
 
+    private bool _vlcOn;
+
+    /// <summary>Switches VLC's control page on or off with the option. VLC itself notices when it starts the next time.</summary>
+    private async void UpdateVlc()
+    {
+        if (_vlcOn == _settings.Vlc) return;
+        var on = _vlcOn = _settings.Vlc;
+        try { await Task.Run(on ? VlcControl.SwitchOn : VlcControl.Restore); }
+        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException) { App.LogError(ex); }
+        _media.UseVlc(_vlcOn);
+    }
+
     private void ApplySettings()
     {
+        UpdateVlc();
         // Scaling stiffness by speed² and damping by speed keeps the same curve shape, just faster.
         var stiffness = BaseStiffness * SpeedFactor * SpeedFactor;
         var dampingRatio = 1.0 - 0.55 * Math.Clamp(Motion.Bounce, 0, 1);
@@ -1558,11 +1575,14 @@ public partial class MainWindow : Window
         _radius.Target = radius;
         _zoom.Target = ZoomTarget;
         UpdateWindowHeight();
+        // What will be behind the larger island decides how strong its glass is: known before it opens, not at the next window event.
+        if (width * height > _width.Value * _height.Value) _background.Refresh();
         if (_animating) return;
 
         _animating = true;
         _lastFrameTime = _frameClock.Elapsed.TotalSeconds;
         _lastAppliedFrame = 0;
+        _firstFrame = true;
         SetTextShadow(null); // shadow returns when settled
         CompositionTarget.Rendering += OnRendering;
     }
@@ -1570,7 +1590,10 @@ public partial class MainWindow : Window
     private void OnRendering(object? sender, EventArgs e)
     {
         var now = _frameClock.Elapsed.TotalSeconds;
-        var dt = Math.Min(now - _lastFrameTime, 1.0 / 20);
+        // Real time, like the content's fades, or a slow PC shows the content before its card. Only the first frame, which waits for the
+        // new layout, doesn't count in full, or the motion would begin with a jump.
+        var dt = Math.Min(now - _lastFrameTime, _firstFrame ? 1.0 / 60 : 0.12);
+        _firstFrame = false;
         _lastFrameTime = now;
 
         _width.Step(dt);
@@ -1602,6 +1625,7 @@ public partial class MainWindow : Window
             UpdateLayoutScale(); // a smaller size setting that had to wait for the island to settle
             UpdateWindowHeight();
             UpdateUnmirrorableBehind(); // a smaller island may no longer reach the window behind it
+            _background.Refresh();
             if (_bubbleAfterSettle) UpdateSecondActivity(); // the bubble that waited for the collapse
             if (_shadowRestore?.IsEnabled != true) RestoreTextShadow();
             SaveMemorySoon();
@@ -1634,7 +1658,9 @@ public partial class MainWindow : Window
         PillShape.Data = shape;
         GlassSheen.Data = shape;
         GlassLayer.Clip = shape;
-        ContentLayer.Clip = shape;
+        // The glass follows a moment after this picture. While the island grows, the content is cut to the last shape, so it's never seen outside the glass.
+        ContentLayer.Clip = _glassFills == true && _animating && w * h > _lastArea && _lastShape is { } last ? last : shape;
+        (_lastShape, _lastArea) = (shape, w * h);
 
         // The second-activity bubble sits just right of the pill, as tall as it; the privacy dot after it.
         // While it splits off (or merges back) it slides out of the pill's end, growing, joined to the
@@ -1661,6 +1687,7 @@ public partial class MainWindow : Window
         if (PrivacyDot.Visibility == Visibility.Visible)
             PrivacyDot.Margin = new Thickness(right + 7, PillTop + h / 2 - PrivacyDot.Height / 2, 0, 0);
 
+        UpdateGlassFill();
         UpdateGpuShape();
         UpdateLensShape();
     }
@@ -1876,6 +1903,7 @@ public partial class MainWindow : Window
             _gpuBlur?.SetButtons(_buttonGlass);
             ApplyLensLook(); // engines also switch without a theme change
         }
+        UpdateGlassFill();
         if (gpu) UpdateGpuShape();
 
         var capture = wantBlur && !gpu && (_settings.GlassEngine != GlassEngine.Gpu || _ownWindowBehind)
@@ -2202,6 +2230,7 @@ public partial class MainWindow : Window
         {
             if (_gpuBlur.Refractive == refractive) return true;
             ClearGlassShapes();
+            _glassFills = null;
             _gpuBlur.Dispose(); // the two styles use different compositors
             _gpuBlur = null;
             _gpuActive = false;
@@ -2238,11 +2267,13 @@ public partial class MainWindow : Window
     {
         var island = new WindowInteropHelper(this).Handle;
         if (island == IntPtr.Zero) return;
-        if (!force && !IsCoveredFromAbove(island)) return;
+        if (!force && (_curtain is { Covering: true } || !IsCoveredFromAbove(island))) return;
 
         const uint flags = NativeMethods.SWP_NOMOVE | NativeMethods.SWP_NOSIZE | NativeMethods.SWP_NOACTIVATE
                            | NativeMethods.SWP_NOOWNERZORDER;
+        var popups = PopupsAbove(island);
         NativeMethods.SetWindowPos(island, NativeMethods.HWND_TOPMOST, 0, 0, 0, 0, flags);
+        foreach (var popup in popups) NativeMethods.SetWindowPos(popup, NativeMethods.HWND_TOPMOST, 0, 0, 0, 0, flags);
         // insertAfter = island places the blur window immediately below it.
         if (_gpuBlur is not null) NativeMethods.SetWindowPos(_gpuBlur.Handle, island, 0, 0, 0, 0, flags);
     }
@@ -2254,10 +2285,23 @@ public partial class MainWindow : Window
         for (var w = NativeMethods.GetWindow(island, NativeMethods.GW_HWNDPREV); w != IntPtr.Zero;
              w = NativeMethods.GetWindow(w, NativeMethods.GW_HWNDPREV))
         {
-            if (NativeMethods.IsShownOnScreen(w) && NativeMethods.GetWindowRect(w, out var r) && NativeMethods.Intersects(r, mine))
+            if (NativeMethods.IsShownOnScreen(w) && NativeMethods.GetWindowRect(w, out var r) && NativeMethods.Intersects(r, mine) && !IsOwnPopup(w))
                 return true;
         }
         return false;
+    }
+
+    /// <summary>The island's own tooltips and menus belong above it: opening one is a window event too, and used to put the island over it.</summary>
+    private static bool IsOwnPopup(IntPtr hwnd) => HwndSource.FromHwnd(hwnd)?.RootVisual?.GetType().Name == "PopupRoot";
+
+    /// <summary>Its open tooltips and menus, lowest first, to go back above the island once it's raised.</summary>
+    private static List<IntPtr> PopupsAbove(IntPtr island)
+    {
+        var popups = new List<IntPtr>();
+        for (var w = NativeMethods.GetWindow(island, NativeMethods.GW_HWNDPREV); w != IntPtr.Zero;
+             w = NativeMethods.GetWindow(w, NativeMethods.GW_HWNDPREV))
+            if (NativeMethods.IsShownOnScreen(w) && IsOwnPopup(w)) popups.Add(w);
+        return popups;
     }
 
     private void SyncGpuBounds()
@@ -2270,21 +2314,27 @@ public partial class MainWindow : Window
     }
 
     /// <summary>Clip/blur/opacity of the GPU backdrop, in its window pixels. Called every animation frame.</summary>
+    /// <summary>The island's outline as one rounded rectangle, in window pixels.</summary>
+    private (double X, double Y, double Width, double Height, double Radius) ShapeInWindow()
+    {
+        var dpi = VisualTreeHelper.GetDpi(this).DpiScaleX;
+        var f = dpi * _layoutScale * Zoom;
+        var (w, h, shift) = Flexed();
+        var r = Math.Clamp(_radius.Value, 0, Math.Min(w, h) / 2);
+        // Square top corners in notch mode: the clip extends above the window's top edge, where its
+        // rounded corners are cut off. Mid-morph this only happens once the shape touches the edge.
+        var extra = r * MorphSquare(NotchAmount);
+        return (BaseWidth / 2 * dpi * _layoutScale + (shift - w / 2) * f, (PillTop - extra) * f, w * f, (h + extra) * f, r * f);
+    }
+
     private void UpdateGpuShape()
     {
         if (!_gpuActive || _gpuBlur is null) return;
         var dpi = VisualTreeHelper.GetDpi(this);
         var f = dpi.DpiScaleX * _layoutScale * Zoom; // design units → window pixels, about the centre line
         var centre = BaseWidth / 2 * dpi.DpiScaleX * _layoutScale;
-        var (w, h, shift) = Flexed();
-        var r = Math.Clamp(_radius.Value, 0, Math.Min(w, h) / 2);
-        // Square top corners in notch mode: the clip extends above the window's top edge, where its
-        // rounded corners are cut off. Mid-morph this only happens once the shape touches the edge.
-        var extra = r * MorphSquare(NotchAmount);
-        var x = centre + (shift - w / 2) * f;
-        var y = (PillTop - extra) * f;
-        var width = w * f;
-        var height = (h + extra) * f;
+        var (w, h, _) = Flexed();
+        var (x, y, width, height, radius) = ShapeInWindow();
 
         var blur = GlassBlurAmount * MaxGlassBlur * f;
         GpuBlurBackdrop.LensShape? lens = null;
@@ -2297,15 +2347,17 @@ public partial class MainWindow : Window
             blur = Math.Max(blur, LensMinBlur * f); // smooths the lens' fine rings
         }
         var moving = _animating || _glassBubble is not null && BubbleSplit is not (0 or 1);
-        var shape = new GlassShape((float)x, (float)y, (float)width, (float)height, (float)(r * f),
-            (float)blur, (float)_glassStrength, lens, Settled: !moving, _frameClock.Elapsed.TotalSeconds);
-        if (!moving && _glassShapes.Count == 0)
+        var shape = new GlassShape((float)x, (float)y, (float)width, (float)height, (float)radius,
+            (float)blur, (float)_glassStrength, lens, Settled: !moving);
+        if (!moving && !_glassWaits)
         {
             ApplyGlassShape(shape);
             return;
         }
-        if (_glassShapes.Count == 0) CompositionTarget.Rendering += OnGlassFrame;
-        _glassShapes.Enqueue(shape);
+        _glassNext = shape;
+        if (_glassWaits) return;
+        _glassWaits = true;
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, OnGlassFrame); // right after this frame was handed to WPF's render thread
     }
 
     private LiquidGlassMesh.Bubble? GlassBubble(double centre, double f)
@@ -2331,26 +2383,53 @@ public partial class MainWindow : Window
     }
 
     private readonly record struct GlassShape(float X, float Y, float Width, float Height, float Radius, float Blur,
-        float Opacity, GpuBlurBackdrop.LensShape? Lens, bool Settled, double Time);
+        float Opacity, GpuBlurBackdrop.LensShape? Lens, bool Settled);
 
-    // DWM shows the glass as soon as it's committed, but the island only after WPF has rendered it and read it
-    // back, so while the shape moves the glass would run ahead of the outline. It waits this long (seconds) instead.
-    private const double GlassDelay = 0.05;
-    private readonly Queue<GlassShape> _glassShapes = new();
+    // DWM shows the glass as soon as it's committed, but the island only once WPF has drawn it, and how long that takes varies a lot.
+    // So while the shape moves, the glass follows when this frame's picture is done (RenderWait), instead of after a fixed time.
+    private GlassShape? _glassNext;
+    private bool _glassWaits;
 
-    private void OnGlassFrame(object? sender, EventArgs e)
+    private void OnGlassFrame()
     {
-        var due = _frameClock.Elapsed.TotalSeconds - GlassDelay;
-        GlassShape? latest = null;
-        while (_glassShapes.TryPeek(out var next) && next.Time <= due) latest = _glassShapes.Dequeue();
-        if (latest is { } shape) ApplyGlassShape(shape);
-        if (_glassShapes.Count == 0) CompositionTarget.Rendering -= OnGlassFrame;
+        _glassWaits = false;
+        if (_glassNext is null) return;
+        RenderWait.UntilDrawn();
+        if (_glassNext is not { } shape) return;
+        _glassNext = null;
+        ApplyGlassShape(shape);
     }
 
-    private void ClearGlassShapes()
+    private void ClearGlassShapes() => _glassNext = null;
+
+    private bool? _glassFills;
+    private double _fillStrength;
+
+    /// <summary>
+    /// On the Refractive glass, the fill and the sheen are the glass's (<see cref="GlassTint"/>), so there is one outline only. The island keeps
+    /// just enough of a fill to take the mouse. A notch keeps its own: the glass is a rounded rectangle, without the notch's shoulders.
+    /// </summary>
+    private void UpdateGlassFill(bool changed = false)
     {
-        if (_glassShapes.Count > 0) CompositionTarget.Rendering -= OnGlassFrame;
-        _glassShapes.Clear();
+        var glass = _gpuLens && NotchAmount <= 0;
+        if (glass == _glassFills && !changed) return;
+        var stronger = MaterialStrength > _fillStrength; // an app came behind the island: at once, as its text shows through until then
+        _fillStrength = MaterialStrength;
+        var time = glass == _glassFills ? TimeSpan.FromMilliseconds(stronger ? 100 : 450) : TimeSpan.Zero;
+        _glassFills = glass;
+        PillShape.Fill = glass ? ClickFill : _pillBrush;
+        GlassSheen.Visibility = IsGlass && !glass ? Visibility.Visible : Visibility.Collapsed;
+        _gpuBlur?.SetTint(glass ? _fillColor : null, Math.Clamp(_settings.GlassShine, 0, 1), MaterialStrength, time);
+    }
+
+    private Color _fillColor = Colors.Black; // where _pillBrush is or is fading to
+    private static readonly Brush ClickFill = CreateClickFill();
+
+    private static Brush CreateClickFill()
+    {
+        var fill = new SolidColorBrush(Color.FromArgb(2, 0, 0, 0)); // fully transparent pixels let clicks through
+        fill.Freeze();
+        return fill;
     }
 
     private void ApplyGlassShape(GlassShape s)
@@ -2793,7 +2872,7 @@ public partial class MainWindow : Window
         FrameworkElement? page = _state.IsExpanded ? PageElement(_page) : ActionAlertShowing ? AlertActions : null;
         if (page is null) { _buttonGlassTimer!.Stop(); HideButtonGlass(); return; }
         // Still moving: look again at the next tick.
-        if (_animating || _glassShapes.Count > 0 || _leavingPage is not null || page.Opacity < 0.99
+        if (_animating || _glassWaits || _leavingPage is not null || page.Opacity < 0.99
             || page.RenderTransform is TranslateTransform { X: not 0 }) return;
         _buttonGlassTimer!.Stop();
 
@@ -2872,13 +2951,14 @@ public partial class MainWindow : Window
         var alpha = materialAlpha * strength;
         alpha += (1 - alpha) * PageDarkening; // adaptive tint: darker behind text-heavy pages
         baseColor.A = (byte)Math.Max(2, Math.Round(255 * alpha));
+        _fillColor = baseColor;
         _pillBrush.BeginAnimation(SolidColorBrush.ColorProperty,
             new ColorAnimation(baseColor, TimeSpan.FromMilliseconds(450)) { EasingFunction = new CubicEase() });
 
         // Live blur of what's behind; adaptive strength fades it toward the sharp background.
         var shine = Math.Clamp(_settings.GlassShine, 0, 1);
         GlassLayer.BeginAnimation(OpacityProperty, new DoubleAnimation(strength, TimeSpan.FromMilliseconds(450)));
-        GlassSheen.Visibility = glass ? Visibility.Visible : Visibility.Collapsed;
+        UpdateGlassFill(changed: true);
         GlassSheen.Fill = CreateGlassSheen(shine);
         GlassSheen.BeginAnimation(OpacityProperty, new DoubleAnimation(strength, TimeSpan.FromMilliseconds(450)));
 
@@ -3053,6 +3133,7 @@ public partial class MainWindow : Window
         }
         if (expanded && changed && _page == ExpandedPage.PcSettings) RefreshPcSettings(); // changed elsewhere meanwhile
         _state.IsExpanded = expanded;
+        if (expanded && changed && _settings is { MusicMode: true, MusicModeSpread: true }) PrepareCurtain();
         // Light runs round the glass as it opens or closes, unless animations are toned down.
         if (changed && _gpuLens && !LowPowerMotion && (SystemParameters.ClientAreaAnimation || !_settings.FollowWindowsEffects))
             _gpuBlur?.Light(l => l.Sweep());
@@ -5478,7 +5559,10 @@ public partial class MainWindow : Window
             // Fast attack, slower release, different per bar.
             var rate = target > _barLevels[i] ? 0.65 : 0.18 + 0.05 * i;
             _barLevels[i] += (target - _barLevels[i]) * rate;
-            ((ScaleTransform)bar.RenderTransform).ScaleY = 0.22 + 0.78 * _barLevels[i];
+            // Each change draws the island's window again, so one that nobody could see (under about 0.15 px) is left out.
+            var scale = (ScaleTransform)bar.RenderTransform;
+            var y = 0.22 + 0.78 * _barLevels[i];
+            if (Math.Abs(scale.ScaleY - y) > 0.008) scale.ScaleY = y;
             i++;
         }
     }

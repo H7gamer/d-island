@@ -26,6 +26,7 @@ dotnet run -c Release              # everyday use
     `%LocalAppData%\DIsland\MotionArt\`. Identity setup: `%LocalAppData%\DIsland\Identity\`. Added fonts:
     `%LocalAppData%\DIsland\Fonts\`.
   - Don't overwrite a user's settings in tests without a backup.
+    A test program that makes a `SettingsWindow` or `MainWindow` with its own `AppSettings` saves them over the user's file (it happened once). Windows ignores a changed `APPDATA` here, so back up first and compare after.
 - **Debug-only hooks.** These are compiled with `#if DEBUG`. Set one as an environment variable
   before starting the exe:
   - **Snapshots:**
@@ -121,6 +122,7 @@ dotnet run -c Release              # everyday use
 | `GpuBlurBackdrop.cs` | GPU Liquid Glass engine: DWM thumbnail visuals with a DirectComposition blur and clip. |
 | `LiquidGlassMesh.cs` | The Refractive lens on the GPU engine: a mesh of thin rings drawn by DWM (see Decisions). |
 | `GlassLights.cs` | Light on that lens: the rim highlight, the glow under the pointer and the click light, animated by the compositor. |
+| `GlassTint.cs`, `Services/RenderWait.cs` | The island's fill, drawn with that lens; waiting until WPF has drawn a frame, so the glass keeps in step. |
 | `GlassShadow.cs` | The lens's shadow, which deepens over busy content. |
 | `ButtonLooks.cs` | Fill and rim of the button styles, shared by the island and the Settings preview. |
 | `CompositionInterop.cs`, `NativeEffect.cs` | The undocumented "interop" compositor (also a DirectComposition device); D2D effect descriptions as hand-built COM objects, so Win2D isn't needed. |
@@ -129,6 +131,7 @@ dotnet run -c Release              # everyday use
 | `Interop/` | P/Invoke and Core Audio COM declarations, with vtable order matching the SDK headers. |
 | `Services/AppSettings.cs` | All settings, enums, `ResetToDefaults` and the migrations in `Load()`. |
 | `Services/MediaService.cs` | GSMTC: picks the playing session, splits Apple Music's "Artist — Album", timeline, seeking and accents. |
+| `Services/VlcService.cs`, `VlcControl.cs` | VLC, which doesn't report to Windows: asked through its own control page; switching that page on and off in VLC's settings (see Decisions). |
 | `Services/AppleMusicSlider.cs` | Seeking in the Apple Music app through its window's slider (see Decisions). |
 | `Services/WholeSecondsClock.cs` | Where a song really is in the Apple Music app, from its late, whole-second reports (see Decisions). |
 | `MainWindow.Lyrics.cs`, `Services/LyricsService.cs` | Lyrics on the music card with click-to-seek; the lookup on LRCLIB, matching, LRC parsing and the cache (see Decisions). |
@@ -139,12 +142,15 @@ dotnet run -c Release              # everyday use
 | `MainWindow.MusicMode.cs`, `Services/MusicMode.cs` | Music mode in the island: song, lyrics and clock to the player, the island out of the way, alerts over it. |
 | `MusicModeWindow.cs`, `MusicMode/` | The full-screen player (`--music-mode`, a second process) and its page: `player.js` (shots), `scenes.js` (living photos in layers, one shader for the drawn backgrounds), `effects.js` (the ways words come, stay and go, and when), `effects.own.js` (those that belong to one style only), `soul.js` (the song's feeling, the wind, the companion, what's in the air), `photos.js` (generated), `painter.js` (worker). |
 | `Services/MontageWorlds.cs`, `MusicMode/worlds.js` | The styles with a world of their own, Theatre and Cosmos: their scenes, and their look and words. |
+| `MusicCurtain.cs` | Music mode opening and closing: the island spreads over the screen like gel, and pulls back (see Decisions). |
 | `MusicMode/collage.js` | The Collage style: its own renderer (table, posters, camera), the poster designs and the mood that chooses them. |
 | `Services/PicturePack.cs`, `tools/scenes/pack.py` | Thousands of photos for music mode in a zip of their own, chosen by word; the script that makes it (see Decisions). |
+| `Services/SmallThings.cs`, `ThingDeeds.cs`, `MusicMode/keepsakes.js`, `tricks.js`, `drawn.js`, `tools/scenes/cutouts.py` | Cutouts that come to the words: choosing, what happens to them in the line, moving, their tricks, and the script that makes them (see Decisions). |
 | `Services/AiStills.cs` | Optional pictures for music mode from the user's own free Cloudflare account (see Decisions). |
 | `Services/SceneWords.cs`, `.txt`, `tools/scenes/` | What the lyrics sing about, in any language; the scripts that make the pictures and the dictionary. |
 | `Services/WordTimes.cs` | Finds impossible word times; estimates them where there are none (music mode only). |
 | `Services/LyricModel.cs` + `.bin`, `LyricAligner.cs`, `SongListener.cs`, `MainWindow.LearnWords.cs` | Experimental: our own small network places the words of known lyrics by listening to the song (see Decisions). |
+| `Services/WordEmphasis.cs` + `.bin`, `BigWords.cs`, `tools/emphasis/combine.py` | Experimental: which words should be large, by our own network, the user's choices and what is learned from them; combining the choices people share (see Decisions). |
 | `Services/LyricsService.Wider.cs`, `LyricsCheck.cs`, `Whisper.cs`, `MainWindow.CheckLyrics.cs` | Wider lyrics search, and checking lyrics by listening with Whisper (see Decisions). |
 | `Services/MotionArtworkService.cs` | Apple Music motion artwork (opt-in, unofficial): lookup, token, HLS download, transcode and cache. |
 | `Services/MotionPlayer.cs` | Plays motion artwork from a file of JPEG frames, converted once from the MP4 (see Decisions). |
@@ -153,7 +159,7 @@ dotnet run -c Release              # everyday use
 | `Services/FontLibrary.cs` | Font files the user added for D-Island alone, and `Get(name)` for any font. |
 | `Services/Artwork.cs`, `ColorTools.cs` | Image/GIF decoding at capped sizes; accent color extraction. |
 | `Services/WallpaperEngineService.cs` | Wallpaper Engine detection, `-control` commands, theme, and exit/file watching. |
-| `Services/WindowEventWatcher.cs` | Debounced (30 ms) WinEvent hooks. They drive the GPU blur sync, background detection, the capture fallback for windows the GPU engine can't mirror and keeping the island on top; this process's own windows are hooked separately. |
+| `Services/WindowEventWatcher.cs` | WinEvent hooks: the first event counts at once, the ones after it at most every 16 ms. They drive the GPU blur sync, background detection, the capture fallback for windows the GPU engine can't mirror and keeping the island on top; this process's own windows are hooked separately. |
 | `Services/BackgroundDetector.cs`, `ScreenCapture.cs` | App or desktop behind the island (adaptive opacity); GDI capture for the fallback blur engine. |
 | `Services/DeviceService.cs` | Device connect/disconnect from a `DeviceWatcher` over `DeviceContainer`s (`System.Devices.Connected`, `CategoryIds`), plus Bluetooth battery. |
 | `Services/QuickAppsService.cs` | Start menu apps (`shell:AppsFolder`), shell icons and thumbnails (`IShellItemImageFactory` + `GetDIBits`). |
@@ -270,6 +276,7 @@ dotnet run -c Release              # everyday use
 - **Z-order:** `KeepOnTop()` keeps the island at the top of the topmost layer, with the blur window
   right beneath it. Don't use owner/owned windows: re-owning a shown window left Windows' topmost
   bookkeeping inconsistent, and the island fell behind activated apps.
+  Its own tooltips and menus (`IsOwnPopup`) stay above it: opening one is a window event too, and the island used to jump over it (3 of 3 times with a stand-in window, 0 of 3 now).
 - **Startup:** the first frame comes first. Secondary services start 1.2 s later, one per dispatcher
   yield (`StartSecondaryServicesAsync`).
 
@@ -294,9 +301,10 @@ dotnet run -c Release              # everyday use
     `GpuBlurProbe = "v6|<build>.<UBR>:ok|nolens|fail"` (`nolens`: Classic works, the lens
     doesn't, so Refractive uses the capture engine). Bump `v6` when the API usage changes.
   - **Pitfalls:**
-    - Thumbnail rectangles must lie inside the host window (else `E_INVALIDARG`).
-    - `DwmUpdateThumbnailProperties` doesn't affect these visuals, so a moved window gets a new
-      thumbnail.
+    - Thumbnail rectangles must not start outside the host window (else `E_INVALIDARG`); reaching past its right and
+      bottom edge works.
+    - `DwmUpdateThumbnailProperties` doesn't affect these visuals: a moved or resized
+      window's visual gets a new offset and clip instead.
     - `AddVisual(v, insertAbove: true, null)` puts `v` *behind* its siblings.
     - `DwmpCreateSharedMultiWindowVisual` (ordinals 163/164) succeeds but draws nothing.
     - **Clicks:** the blur window covers the island's whole window rectangle, and its styles don't
@@ -376,9 +384,26 @@ dotnet run -c Release              # everyday use
       but not the other way round, so the mirrored windows sit in a DirectComposition visual.
     - **Replaced** the 4 coarse bands (9 copies of every window). Expanding and collapsing nonstop over a
       moving window, 2 runs each: DWM GPU 20.5% → 11.5% (Intel UHD); the island's CPU was within noise.
-    - **The glass waits 50 ms while the shape animates** (`GlassDelay`, both styles): DWM shows a commit at
-      once, but the layered window only after WPF's render and readback, so the glass ran ahead of the
-      outline. Tuned on screen grabs: 33 ms still led by about a frame. The hit area waits with it.
+    - **One outline only** (`GlassTint`, `RenderWait`, December 2026): DWM shows the glass at once, but the island's own window only after WPF has drawn it. A fixed wait of 50 ms (tuned before the CPU drew the
+      content) let the fill show as a second, older outline whenever frames were slow (seen in the maintainer's recording). So the fill and the sheen are now drawn with the glass; the island keeps a fill of alpha 2
+      for the mouse, and a notch its own fill, for its shoulders. `DISLAND_SNAPSHOT` therefore shows Refractive without its fill.
+      - The glass is committed when this frame's picture is done (`MediaContext.Channel.SyncFlush`, by reflection; without it, nothing is waited for). `MediaContext.CompleteRender` nearly stopped the animation (1-2 fps).
+      - While the island grows, the content is cut to the last frame's shape, so it isn't seen outside the glass. The springs follow real time (up to 0.12 s a frame), like the content's fades.
+      - **Measured** with a stand-in island off screen (Windows' own capture of just its two windows, PC in use by other work), old -> new: content outside the glass 10-30% -> 0-1% of the time, motion steps 20-25 -> 38 a second,
+        longest usual gap 71-98 -> 35-47 ms; CPU while moving 35-70 -> about 52% of a core. Drawing the content more cheaply (cached, or on the GPU) changed nothing.
+      - Not yet: Classic glass keeps its fill in the island's window (only the new timing applies), as do the second-activity bubble and its neck; the running island by eye.
+    - **No delay behind the glass** (December 2026): what changes inside a window shows in the glass in the same screen frame (0 ms, 6 of 6). A *moved* window's
+      picture slides (`Place`, `Follow`): each thumbnail shows the whole window inside a visual of its own, and only that visual's offset and clip change, at every move event (`WindowEventWatcher.Moved`, not paced). A picture has
+      room for 4000 x 3000 px, so a resized window needs no new one either; it must be cut to the window's own size, or its shadow and stray strips show. A window whose whole picture is refused falls back to the cropped kind, made again per move.
+      - **Measured** off screen, a window moved every 7-8 ms from another thread, rebuilt -> sliding: D-Island hands the new place to DWM after 4-5 ms (median; 99% 35-37) -> 1.6-1.8 ms (4-6), all of 1,000 moves under 10 ms; the glass's
+        place is off by 0.8-1.4 -> 0.1 px; 1 -> 0.35 ms of work a move. In the captured pictures it shows 18 ms after the call, DWM's own frame included. Whether it's always the *same* frame as the window isn't known.
+      - **It also fixed missing windows:** where a window's left or top edge ran through the glass, the cropped thumbnails were left out or kept the old picture. Compared in 11 steps, in both glass styles: the rest equal, or off by at most 3 of 255.
+      - **Looking at every window is paced:** when `Follow` says that sliding was all there was to do (also for a window moving elsewhere on the screen), `Changed` comes every 60 ms instead of 16. Same tests, before -> after: 39 -> 16
+        searches a second; own work for a window resized 4.7-6.3 -> 2.4-2.5% of a core, moved elsewhere 2.0-2.6 -> 0.8-1.0%, dragged behind the glass 3.5-4.5 -> 3.0-3.7%. A resize reaches DWM after 7.8-7.9 ms (99% 14-16),
+        before 12-29 (38 and more); most of that is the resize call itself. 32 pictures compared (both styles, framed windows too): all equal.
+      - No app can replace DWM, and drawing the screen ourselves is a frame or more late (see the capture engine).
+      - With Adaptive background, the glass's strength depends on whether an app is behind the island. That was looked up only at window events or every 5 s, so a card opening over an app could keep the weak desktop
+        glass that long. Now it's looked up before the island grows and after it settles (`_background.Refresh`). Not yet seen in the running island.
     - Refractive and Classic use different compositors, so a style change recreates the backdrop.
   - **Why not just the capture engine:** it was tried first and trailed the background visibly
     (reported on screen even at one copy per frame): GDI returns the last composed frame, WPF then
@@ -418,6 +443,9 @@ dotnet run -c Release              # everyday use
     Over our own windows, which are nearly still, it stays in software (6.6% of a core), and an unchanged copy isn't drawn again.
   - **Shadows per element** (`SetTextShadow`, `_shadowed`): one shadow on a whole view is blurred again whenever a bar or
     the progress moves (open with music: 24% of a core in software); shadowing its children separately avoids that.
+  - **After music mode** the island gives back the dictionary and the picture packs' lists (6.3 MB with four packs; `Forget`). Both are read again on a worker when it opens: 0.26 s here, which stood still the island before.
+  - **The music bars** change only by 0.15 px or more, as each change draws the window again: no redraws in silence (21 a second before). While music plays the saving is within noise.
+  - **Idle, measured December 2026** (Debug, on mains): 0-0.4% of a core, 81 MB private. Nothing left to win there.
   - **Measure private bytes,** not only Task Manager's private working set, which Windows trims when RAM is short.
 - **Tiered PGO is off** (csproj). It re-JITs for ~0.6 s of CPU after each launch and made animation
   no faster (35.4% vs 30.9%). Turning tiered compilation off entirely saves more CPU but delays the
@@ -549,6 +577,13 @@ dotnet run -c Release              # everyday use
   - **Pitfall:** after its first frame the decoder switches to a padded layout (486×486 → 496×512), announced only by a
     `ReadSample` flag; with the old stride the picture comes out sheared.
   - **May break whenever Apple changes the web player.**
+- **VLC** (`Vlc`, off by default, December 2026): VLC 3 has no GSMTC support, so `MediaService` also follows `VlcService`, which asks VLC's web interface (`status.json`) once a second, or every 4 s while there's no answer.
+  - `VlcControl` sets `extraintf`, `http-host` (127.0.0.1: without it the whole network could knock), a random `http-port` and `http-password` in `vlcrc`; VLC reads them at its next start. Old lines go to `vlc.json` first and
+    come back when the option goes off or by `--restore-banners` (the uninstaller). A page the user switched on is left alone.
+  - **Position** (`VlcClock`): time and length come in whole seconds, but `position` is an exact share, renewed about 4 times a second: the report furthest ahead counts. Off by 0.03 s on average, 0.04 at most. `seek` takes a share with decimals.
+  - The player started last is shown. Next on a list of one stops VLC, as in VLC itself.
+  - **Checked** (VLC 3.0.23, a second silent copy with `--config`, `DISLAND_VLCRC=<file>`): 29 checks of the settings file, song, cover, position, commands, music mode's hold, closing; 0.3% of a core. Not yet: in the running
+    island, beside other players, lyrics and music mode with VLC, films, streams, the Store version, VLC 4.
 - **Lyrics** (`Lyrics`, off by default; LRCLIB, free and without an account):
   - **Asked only while the lyrics are on** (opened with the button, until closed with it), as it sends what's playing (from a browser, any video's title). 500 ms after a
     song change, because players send the new length later than the name; a changed length counts as another song.
@@ -608,10 +643,14 @@ dotnet run -c Release              # everyday use
     On 300 made-up songs, before → after, in Cinematic: named things shown 76 → 94%, repeats that keep their scene 58 → 76%, A-B-A 9 → 3%, small words left hanging 45 → 15%.
     **Pitfall:** a plan that never cuts looks cheapest until its scene ends, so it crowded out all others and one scene lasted the whole song; hence `Due`. A check for scenes over 50 s guards it.
   - **No album cover in a montage** (maintainer): it came up in the breaks and looked random. It only gives the colours.
-  - **Pictures follow the lyrics** (`SceneWords`): ~80 things in 326 languages (33,700 words, Wikidata, CC0), found on this PC. Windows' `elscore.dll`
+  - **Pictures follow the lyrics** (`SceneWords`): ~80 things in 326 languages (36,180 words, Wikidata, CC0), found on this PC. Windows' `elscore.dll`
     names the language of each script in the song; else the language that knows most words. Without it, German "see" (lake) would match English.
     Endings (Turkish, Tamil, Korean …), stems (Slavic …), glued prefixes (Arabic, Hebrew) and unspaced scripts each have their own rule. Single words only: no figures of
     speech, no negation. Romanised lyrics are known for Hindi and Tamil only. `Views` in `Montage.cs` maps a thing to a scene. The pictured word is also the big one.
+    **Real songs find what made-up ones don't** (December 2026, 47 cached songs, all words listed): "desert you" got a cactus, Tamil "not" a house and "time" the wind, Japanese 言葉 (word) a leaf. `none` in `words.py`
+    holds words that only look like a thing; it also stops their endings. Tamil in Latin letters was taken for Catalan or Hindi, or not known at all, in 4 of 5 songs, so `Romanised` has more small words. `words.py` downloads what's missing: a run cut short leaves the old file.
+    **80 words in 30 languages**, written down independently (December 2026): 24 of about 3,400 were wrong, 622 missing; now 45 are left out on purpose ("meer", "weg", "kasih": they mean something else too; `CHECKED` in `words.py`).
+    Words of several parts ("guarda-chuva", "air mata") are looked for first (`Phrase`): "guarda-chuva" was rain. Other languages: not checked.
     **Spoken forms:** songs sing "kaathu" where the dictionary has "kaatru" (wind). `WHOLE` in `words.py` holds such Tamil forms, written with "!" in the file: only the whole word counts, as "kaathu" also begins
     "waited". One real Tamil song went from 2 things found (love, heart) to 7. Other languages' spoken forms: not yet.
     Test a change to it with real-looking lines in many languages: a too-general rule (a stem of 3 letters) quickly matches everyday words.
@@ -662,11 +701,33 @@ dotnet run -c Release              # everyday use
   - **Breaks** show what the song is most about, a new scene about every 8 s. No animals unless a line names them: `a` in a pack's index (1: one is in it, 2: it fills the picture or looks odd; 227 photos, marked by eye).
   - **Scripts:** letters are animated one by one only where they may stand apart (`separable`); Arabic, Hindi or Tamil words stay whole and get
     taller lines, or their marks were cut off.
+  - **Opening it, the island spreads over the screen like gel on glass** (`MusicCurtain`, `MusicModeSpread`, on by default; December 2026, the maintainer's wish). A click-through window of its own, moved by the compositor; the island's
+    window is drawn by the CPU. A body and 11 drops run outwards at their own pace, blurred together at a quarter of the size; colour matrices cut that blur into film, wet rim and gel. The song's name then stands where the
+    page's `#wait` has it (keep both in step) until the page says `loaded` (3 s after the start, 10 s the first time on a busy PC), 20 s at most. With Windows' animations off it only fades in. While it covers, `KeepOnTop` leaves the island below.
+    - **Closing, it pulls back into the island** (`LeaveMusic`): the page's `close` only makes the player say `closing`; the island darkens the screen, ends the player, waits for `gone` (its window is hidden; 1.5 s at most),
+      then `Contract`. The island is put at rest under it, unseen, and its content fades in at the end. The player ends itself after 2.5 s if nobody answers.
+    - **Made of the island's material** (`Look`): fill, glass blur, bent edge, outline. Glass is a second `GpuBlurBackdrop` without a lens of its own, giving only the mirrored windows (`Scene`). It turns into the player's dark on the way, and back.
+      - **Its lens** (Refractive; the first version, one flat 5% enlargement at the edge, didn't read as glass): a wider blur of the shape says how deep a point lies in the curved edge, and 15 steps, evenly spaced in how far they
+        shift (even in distance they showed as a staircase), melt into each other. The bend uses `LiquidGlassMesh.Shift` and grows with the gel; red bends later and blue earlier; bright surroundings dim it as on the island.
+      - **The compositor's limits for one effect:** a tree only (nothing used twice), four pictures at most, and a picture with a transform only once. Hence three steps to a layer and the layers flattened into one picture.
+      - Once it's dark, plain dark replaces the gel (`Settle`), or it would go on mirroring while the player starts. Effects are made once and kept (`Effects`).
+      With a WinUI 3 window or one of ours in sight, or Screen capture chosen, it can't mirror: then the island's colour at 75% or more, without blur (`CanMirror`).
+    - **Pitfalls:** closing an interop compositor throws "access denied" (from an async method, that ends the app), so there's one for good. Its springs take over a second for the last bit. A colour matrix multiplies the colour by the alpha *before*
+      limiting it, so limit first and colour in a second one. Effect names must be unique within a graph.
+    - **Checked** off screen, with Windows' own capture of just that window (`PrintWindow` can't see it; a test page behind it must be a layered window, as WPF doesn't paint others off screen): both ways in refractive and classic glass,
+      see-through and solid; the final colour equal to the player's; 32 runs, 85 -> 99 MB, only 2 of it in the last ten. DWM GPU while it moves, with the test's own recording: 64% with the lens, 51% classic glass (Intel UHD, idle 3-4%).
+      Not yet: closing in the running island (only the parts), live by eye, its real frame rate, the lens beside the island's own, notch mode, other scaling than 125%.
   - **Not always on top,** so Alt+Tab works. The island is hidden with `_musicHid`: `OnMusicAlert` brings it back for alerts only.
   - **Full screen switches Windows to its automatic quiet mode** (profile 2). Notifications are let through for music mode, and
     `FocusService.IsUserDnd` no longer changes under it, which announced "Do Not Disturb On" after every full-screen app.
   - **Cost** (Intel UHD, 1080p, one run each): Cinematic 58-60 fps, 52% of a core, GPU 19%, 490 MB; the hidden island up to 4% in Debug. Another made-up song, player alone, same PC: 47% and GPU 27% before the living photos,
     48-49% and 27% with them, 50-59 fps, 460-570 MB.
+  - **Made cheaper** (December 2026; 1080p off screen, made-up songs): what's in the air (`Air`) is drawn by WebGL in one call instead of on an ordinary canvas, and Collage's scraps are handed over as finished pictures (`bitmaprenderer`):
+    from an ordinary canvas with `will-change` the browser makes a layer as large as on screen, whatever the canvas's own size (25 MB for the large piece). Collage: 821-894 -> 606-635 MB, GPU 30-37 -> 24-27%, processor the same.
+    Air, old and new by turns in one run: 0.5 to 11 points of a core less, most in Cosmos; the PC was too busy for a better number. 17 moments of Collage, Cosmos and Cinematic and each kind of air compared: 0.06% of the pixels at most differ by more than 8 of 255.
+    - **No gain:** `will-change` on the large layers, the air drawn by the processor, no mist. The page's own script is only about 5% of a core; most of the rest is the browser putting layers together 60 times a second.
+    - **Compare by turns within one run:** the same code read 50-85% of a core in runs minutes apart.
+    - Not yet: context loss of the air's WebGL, by eye with a real song.
 - **Theatre and Cosmos** (`MontageWorlds`, `worlds.js`; December 2026): styles the user picks, never Auto. They don't picture each line: places belong to verse, chorus and break (repeated lines = chorus; parts
   too short join the one before), and a chorus brings its own back with the same photos. No place twice running.
   - **Theatre** follows the look of a lyric video the maintainer sent (ideas only, nothing taken from it): one colour at a time (`Tones`; each line of a chorus the next), photos of silhouettes in that colour (`duo`),
@@ -712,6 +773,20 @@ dotnet run -c Release              # everyday use
   - The C# network gives exactly the numbers of the Python one (10,716 moments). 7-8 s for a 214 s song in Release, 38 s in Debug, on a lowest-priority thread; up to 100 MB for a moment.
   - `DISLAND_WORDS_TEST="wav|lrc|offset|result[|live]"` (16 kHz mono) places a recording's words and ends; `live` plays it and listens. `DISLAND_LYRIC_MODEL=<bin>` tries another model, `DISLAND_WORDS_LOG=<txt>` logs each song.
     Training code and weights: `artifacts/lyrics-model` (not in git); `pack.py` makes the `.bin`.
+- **Large words** (`BigWords`, off by default, December 2026; experimental, **not to be released until the maintainer is satisfied**): sets `LyricWord.Impact`, so layouts, the main word and sizes follow it.
+  - **Off, nothing changes:** the word-timing numbers and three montages were byte for byte those of the build before it.
+  - `WordEmphasis` (3.1 M values) is `round3.py`'s network in C#: at most 0.000004 off in 24 lines. It needs the word times, known or placed by `LyricModel`, and has four answers; "stressed on purpose" is used. On 164 lines of
+    5 Tamil songs that the maintainer marked without seeing its pick, it was right in 85% ("strongest" 71%, "as people hear it" 65%, chance 44%). **Marks made with the pick in sight mislead:** they had pointed to "as people
+    hear it". Learning from all 280 marked lines didn't help (199 -> 190), and its certainty doesn't tell when it's wrong. It goes largely by the words' lengths and times: with noise instead of the song, it still picks the same word in 71% of lines.
+  - The song is heard with `SongListener`, also when its words have times, and worked out after it ends: 22 s for 40 lines in an optimised build. Used from the next time the song plays.
+  - **Choices:** right-click a line in the lyrics card. They always win, also for songs never heard. `Learn` changes only the last step (256 values), kept only if it does better on lines it hadn't seen than luck
+    would (won - lost > 2.3 x the root of won + lost). Made-up choices: learnable 63 -> 86 of 150, kept; random 26 -> 31, not kept.
+  - **Storage** (`Tidy`): the songs' files take 50 MB at most (0.1-0.3 MB each). Beyond it the least played go until a tenth is free, a play counting half after 60 days; songs with choices last, files of an older model always,
+    `choices.json` and `learned.json` never. Made-up listening, 540 days: still there when played again 98% (oldest saved first 87%, longest not played first 93%); weighing by size gained nothing.
+  - **Sharing** writes a zip (about 9 KB a line) and opens GitHub's new-issue page; nothing is sent by the app. The numbers fit only the model that made them (`Id`), so a new model makes older files useless.
+    `combine.py` trusts nothing in them, wants 3 people a line, and tests on songs it didn't learn from. Checked with made-up people only.
+  - `DISLAND_EMPHASIS_TEST="wav|lrc|result"` with `DISLAND_BIGWORDS=<folder>` runs the whole way on a recording; `"lines|result"` compares with Python. `DISLAND_CHOOSE=<line>` opens the choosing.
+  - Not yet: in the running island with a real song, by eye in music mode, right-clicks by hand, choosing inside music mode, right-to-left lines, memory while it works.
 - **Wider lyrics search** (`WiderLyrics`) and **checking by listening** (`CheckLyrics`), both off by default, December 2026: off, lookups are as before. The player's own lyrics are never checked.
   - **Search:** up to 7 requests, kept in `<song>.wide.json`: parts of a video's title, the title alone, respellings (LRCLIB finds whole words only, and not by lyric text). Names are compared by sound (`Sound`). Shown unchecked only if
     title, artist and length fit. 5 titles tried: a video title and "Kaathal Rojaave" for "Kadhal Rojave" now find timed lyrics, a made-up song nothing; Tamil letters don't find a title in Latin ones, and with an unknown channel as artist it's unsure.
@@ -744,6 +819,43 @@ dotnet run -c Release              # everyday use
     (looked at twice; still because of it: 105 of batch 1's photos, 238 of batch 2's, 380 of batch 3's, 149 of batch 4's; 1,832 photos move).
   - **Mist, sun glitter, rush blur** (`scenes.js`): seen in a reel the maintainer sent. Mist must never be cut off at a limit: `min(.62, ...)` showed as grey blobs with hard edges over dark photos.
     Cost with mist: 65% of a core, GPU 37% (29% before), 56-57 fps, 583 MB.
+- **Cutouts** (`SmallThings`, `keepsakes.js`; December 2026): small things cut out of photos come to the words that name them, in packs of their own ("D-Island cutouts N.zip", added like picture packs, `things.json` in them). Never people, hands or writing.
+  - **Words and kinds:** each of the 80 words has kinds that suit it, best first (`Kinds`): "sea" gets shells, fish and starfish. It must be plain why a thing comes (maintainer: "thunder" got a folded umbrella): thunder gets lightning, a tear drops,
+    a star a star, a window nothing. Collage and Hype take cartoon bolts (`toon`), the others real-looking ones. Tears and rain are small drops that form under the letters and fall (`drip`); one large drop beside the word read as a letter.
+  - **What the line says happens to it** (`ThingDeeds`: 28 deeds such as break, fall, burn, freeze, leave; 21 languages, our own list; 48 made-up lines, all right): a heart in "you broke my heart" cracks in two. It also weighs in which word gets a cutout and
+    which kind (`Suits`). `Does` holds the line's deeds, nearest first, then with "~" those of the lines around it.
+  - **Drawn by the page** (`drawn.js`, `SmallThings.Drawn`; no pack holds them, but they come only once one is installed): things with parts that move by themselves: clocks whose hands spin, calendars that lose sheet after sheet (for "yesterday" they fly back), windows that open,
+    suns that rise and set, wings, kisses, bridges, mountains and cities (photos of those run out of the picture: 10 of 55 bridges could be cut, none was good). What the line says changes how they run: hands hurry, crawl, go backwards, and stop when it breaks. All from the age alone.
+  - **"time", "day", "yesterday"** (`TIMES` in `words.py`, 34 languages): cutouts only; they have no photos and don't count for scenes or effects. In nearly every song, so anything else named comes first (-0.3), and only whole words of our own count:
+    as beginnings they'd also match "güneş" or "часто". 50 cached songs: 4.7 -> 5.4% of all words name something.
+    **Only where time is meant** (`SceneWords.MeansTime`, maintainer: "times two" got a clock): not after "every", "this", "only", "all the", "one more" and the like in 26 languages, nor where Tamil "neram" follows a verb and means "when"; a calendar not for "clear as day" or
+    "day and night". Moments and eras have no word. Of 45 uses of a word for time in the cached songs 22 stayed; 60 made-up lines in 18 languages, all right.
+  - **Played with three real songs** (Collage, December 2026; "Moonlight", "telepatía", "See You Again", the player's own window recorded): a word that borrows its cutout ("tonight": moon) takes another one if the thing itself is sung within 7 s ("moonlight"); a "go" or "come"
+    more than two words away does nothing to a cutout; "fast asleep" doesn't run. "Moonlight": the 362 word times fit the recorded sound best at 0.02 s, but its line starts alone at 0.98 s, so that is a hint, not a proof; for the other two the beat hid the voice, or there was no sound.
+  - **Rare in Cinematic** (maintainer): at least 12 s apart, 10.7 -> 5.6 a song on the cached songs; the other styles as before (3.3-3.6 a minute).
+  - **For a larger dictionary later** (the maintainer wants one): of the words the cached songs use most, these name something and are unknown: eyes, world, life, phone, face, money, floor, table, gun, crown, mirror, ring, war, vision, red and blue.
+  - **What a picture shows** (`t` in `things.json`, `Shows` in `tricks.js`): of 383 cutouts of mixed kinds, looked at one by one: a globe spins, a suitcase plops down. The numbers belong to `tagsheet.py`. Only a cutout's own line can break, burn, hit or lose it: an angel's wings broke because of the clock in the next line.
+  - **Tricks** (`tricks.js`): 123 for the first 42 kinds, 28 for deeds, 62 by what a picture shows, 24 for the drawn things and buildings; first the 42 kinds (an umbrella opens and twirls, a key turns) and one for each deed. `direct` decides for the whole song: the line, the lines around it, the song's strength against how lively a trick is (measured), the time its word
+    has, no repeats. On the cached songs in three styles, a simple rule -> planned: done what the line says 93 -> 86%, what only the lines around say 7 -> 67%, the same trick within three 6.3 -> 2.2%, any trick 79 -> 91%.
+    Adding one: `need`, `at`, `go(a, c)`, then `node tools/scenes/tricks.test.js`: broken numbers, jumps, things off the screen or never at rest. A comment in the middle of a one-line statement switches off the rest of it: happened once.
+  - **Choosing** (`Choose`): planned for the whole song by dynamic programming: which words get one (the main word, long enough on screen, not what the photo behind already shows, not the same kind soon again, a pause that
+    depends on the style), then which picture: the colour sung beside it (15 languages), the season, a round one for a word with an O, light enough, unlike the last three. Nothing twice before the others were there; a repeated line keeps its own. None in calm.
+    300 made-up songs, one after the other -> planned: shots that name something and get one 85 -> 97%, the main word gets it 85 -> 97%, sung colour right 10 -> 100%, never closer than 1.5 s, 3.4 ms a song.
+    **Up to two in one shot** (maintainer: "la luna ... mi cama" showed only the bed): the same planning decides, from the words' own times: at least 0.8 s apart, never the same kind twice. On the page each thing is a shot of its own (`parts` in `keepsakes.js`), and the second keeps clear of the first.
+    A photo that already shows the thing counts against it, but not in Collage, whose posters mostly don't show the scene's photo.
+    Words sung less than 0.6 s before their shot ends are no longer chosen: the page never showed those. The cached songs in seven styles: visible cutouts 2,655 -> 3,112, all chosen ones visible (89% before), 79 shots with two (Collage 30, Hype 23, Dreamy 22).
+  - **Moving** (`Manners`): it's there 0.3 s before its word, swings in, overshoots, then moves only a little. Taken from popular fan-made edits (ideas only). In Theatre it takes the scene's colour, in Collage and Hype it has a paper edge.
+  - **Made by `cutouts.py`** with U2-Net (development only, not part of the app). About 45% of the photos give a clean cut, and half to three quarters of those survive a look at the contact sheet: check each one.
+    The same cutting runs in Google Colab: with the processor only, 1,200 photos take 65 minutes, and one session at a time is free. A running cell can't hand over downloads; its file list can.
+  - **"D-Island cutouts 1"** (`artifacts/pictures`, 31 MB, 1,256) and **2** (December 2026, 36 MB, 1,626), each looked at. Of 79 words, 35 have 150 or more to choose from (the goal for all), 49 at least 100, 69 at least 50; the fewest rainbow (14), balloon (24), bridge (32), cloud (35), tear (36).
+    Pack 2: nature photos from iNaturalist cut on Colab (its free T4 took 7 minutes for 2,191; Chrome puts the tab to sleep, then run the last cell again), the Rijksmuseum's open linked data (`rijks.py`: keys, candlesticks, instruments; plain backgrounds, 90% cut cleanly),
+    Wikimedia categories (it asks for 10 minute breaks; one request in 5 s), NASA's moon of every phase, Openclipart (cartoon bolts). Drawn by us: lightning, stars, drops, rainbows, the candles in the candlesticks. Umbrellas also in four colours.
+    The 48 snowflakes are drawn by a script. Lists, decisions and scripts for the next pack: `artifacts/pictures/lists/cutouts` (not in git); `all.json` says what was kept, so nothing is looked at twice.
+  - **Real songs** (47, every style): 3,087 of 3,757 shots that name something get one; 75 come within 1.5 s of the last, nearly all in Hype. The pack lost 10 umbrellas that read as shells, and coffee cups with a heart in the foam are shared by the heart words and "morning" (`cup`; the maintainer likes them).
+    Words along an arc (`Orbit`) are no page elements: they give their place in `w.box`, or nothing comes to them.
+  - **Vehicles, boats and fish** move only if one knows which way they look (`d`), else they'd come in backwards: then they just appear.
+  - **Checked:** pictures in Tamil, Arabic, Hindi and Korean, jumping back (same picture), 77 checks of packs. Hype with and without: 51-58 and 56-57 fps, 56% of a core both, 581 and 563 MB; Collage 53-58 fps, 1,027 MB. With the whole pack and four picture packs: Cinematic 57-60 fps, 81% of a core, 609 MB; Collage 54-57 fps, 65%, 966 MB. Not yet: watched live by a person, with a real song.
+- **A part of the page can be missing** ("World is not defined", seen once in real use with memory nearly full; cause not proven): `whole.js` loads the page again, up to 3 times.
 - **AI pictures in music mode** (`AiStills`, off by default; `Services/AiStills.cs`): the built-in photos play until a scene's picture is there.
   - **Why Cloudflare Workers AI** (checked December 2026): its free plan gives 10,000 units a day on the user's own account. FLUX.2 klein 4B costs 104.2 for up to
     a megapixel, so about 95 pictures; `PerDay` stops at 90, so a paid plan isn't charged either (unless the account is used elsewhere). OpenAI's API is paid, Hugging Face's

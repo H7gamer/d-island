@@ -66,6 +66,10 @@ public sealed class MediaService : IDisposable
     private (TimeSpan Position, DateTimeOffset Updated)? _reported; // the player's last word on the position
     private WholeSecondsClock? _appleClock; // while the Apple Music app is shown
     private DateTimeOffset _appleSeekFailed; // its slider wasn't found: no seeking for a minute
+    private VlcService? _vlc; // doesn't report to Windows
+    private bool _onVlc; // VLC is the player shown; _session is null then
+    private bool _vlcHeld; // like _held
+    private HashSet<string> _playing = new();
     private readonly HashSet<string> _rated = new(); // apps that have given a real speed: only then does 0 mean waiting
 
     public MediaInfo? Current { get; private set; }
@@ -88,8 +92,47 @@ public sealed class MediaService : IDisposable
         WatchSessions();
     }
 
+    /// <summary>Follows VLC too, through its control page.</summary>
+    public void UseVlc(bool on)
+    {
+        if (on == _vlc is not null) return;
+        if (on)
+        {
+            var playing = false;
+            _vlc = new VlcService();
+            _vlc.Changed += () =>
+            {
+#if DEBUG
+                if (_debugFake) return;
+#endif
+                var plays = _vlc?.Now?.IsPlaying == true;
+                if (plays && !playing && _held is null) _onVlc = true; // the last one started is shown
+                playing = plays;
+                SelectSession();
+            };
+            _vlc.TimelineChanged += () =>
+            {
+                if (!_onVlc || _vlc?.Now is not { } now) return;
+#if DEBUG
+                if (_debugFake) return;
+#endif
+                Current = now;
+                TimelineChanged?.Invoke();
+            };
+            return;
+        }
+        _vlc!.Dispose();
+        (_vlc, _onVlc, _vlcHeld) = (null, false, false);
+        SelectSession();
+    }
+
     public async void TogglePlayPause()
     {
+        if (_onVlc && _vlc is { } vlc)
+        {
+            await (vlc.Now?.IsPlaying == true ? vlc.PauseAsync() : vlc.PlayAsync());
+            return;
+        }
         if (_session is not { } s) return;
         try { await s.TryTogglePlayPauseAsync(); } catch (Exception) { }
     }
@@ -99,12 +142,17 @@ public sealed class MediaService : IDisposable
 #if DEBUG
         if (_debugFake) DebugFake(Current! with { IsPlaying = true, PositionUpdatedAt = DateTimeOffset.Now });
 #endif
+        if (_onVlc && _vlc is { } vlc)
+        {
+            await vlc.PlayAsync();
+            return;
+        }
         if (_session is not { } s) return;
         try { await s.TryPlayAsync(); } catch (Exception) { }
     }
 
     /// <summary>The user took over from <see cref="PauseAsync"/>.</summary>
-    public void LetGo() => _held = null;
+    public void LetGo() => (_held, _vlcHeld) = (null, false);
 
     /// <summary>Pauses the player. Returns what lets the same player go on, or null if it can't be paused.</summary>
     public async Task<Func<Task>?> PauseAsync()
@@ -120,6 +168,21 @@ public sealed class MediaService : IDisposable
             };
         }
 #endif
+        if (_onVlc && _vlc is { } vlc)
+        {
+            _vlcHeld = true;
+            await vlc.PauseAsync();
+            if (vlc.Now?.IsPlaying != false)
+            {
+                _vlcHeld = false;
+                return null;
+            }
+            return async () =>
+            {
+                await vlc.PlayAsync();
+                _vlcHeld = false;
+            };
+        }
         if (_session is not { } s) return null;
         _held = s;
         var paused = false;
@@ -141,12 +204,14 @@ public sealed class MediaService : IDisposable
 
     public async void Next()
     {
+        if (_onVlc && _vlc is { } vlc) await vlc.NextAsync();
         if (_session is not { } s) return;
         try { await s.TrySkipNextAsync(); } catch (Exception) { }
     }
 
     public async void Previous()
     {
+        if (_onVlc && _vlc is { } vlc) await vlc.PreviousAsync();
         if (_session is not { } s) return;
         try { await s.TrySkipPreviousAsync(); } catch (Exception) { }
     }
@@ -154,6 +219,7 @@ public sealed class MediaService : IDisposable
     /// <summary>The task ends once the song may go on: only the Apple Music app has to be waited for.</summary>
     public Task Seek(TimeSpan position)
     {
+        if (_onVlc && _vlc is { } vlc) return vlc.SeekAsync(position);
         if (_session is not null && _appleClock is not null && Current is { } song && IsAppleMusicApp(song.AppId)) return SeekAppleMusicAsync(song, position);
         SeekSession(position);
         return Task.CompletedTask;
@@ -206,6 +272,8 @@ public sealed class MediaService : IDisposable
     {
         UnwatchAll();
         UnsubscribeSelected();
+        _vlc?.Dispose();
+        _vlc = null;
         _session = null;
         _manager = null;
     }
@@ -243,7 +311,7 @@ public sealed class MediaService : IDisposable
 
     private void SelectSession()
     {
-        if (_manager is null) return;
+        if (_manager is null && _vlc is null) return;
 #if DEBUG
         if (_debugFake) return; // else a test's buttons and seeking would reach the user's real player
 #endif
@@ -251,6 +319,19 @@ public sealed class MediaService : IDisposable
         Session? next = null;
         try { next = PickSession(); }
         catch (Exception) { /* a session went away mid-query; treat as none */ }
+
+        if (_vlc?.Now is { } vlc)
+        {
+            var playing = _watched.Where(s => !IsIgnored(s) && IsPlaying(s)).Select(NameOf).ToHashSet();
+            var started = playing.Any(name => !_playing.Contains(name));
+            _playing = playing;
+            if (_held is not null) _onVlc = false;
+            else if (_vlcHeld || next is null) _onVlc = true;
+            else if (vlc.IsPlaying) _onVlc = !playing.Any() || (_onVlc && !started);
+            else _onVlc = _onVlc && !playing.Any();
+        }
+        else _onVlc = false;
+        if (_onVlc) next = null;
 
         UnsubscribeSelected();
         _session = next;
@@ -285,6 +366,12 @@ public sealed class MediaService : IDisposable
     {
         try { return (s.SourceAppUserModelId ?? "").Contains("wallpaper", StringComparison.OrdinalIgnoreCase); }
         catch (Exception) { return true; }
+    }
+
+    private static string NameOf(Session s)
+    {
+        try { return s.SourceAppUserModelId ?? ""; }
+        catch (Exception) { return ""; }
     }
 
     private static bool IsPlaying(Session s)
@@ -369,6 +456,13 @@ public sealed class MediaService : IDisposable
 #endif
         var version = ++_version;
         var session = _session;
+        if (_onVlc && _vlc?.Now is { } vlc)
+        {
+            (_appleClock, _reported) = (null, null);
+            Current = vlc;
+            Changed?.Invoke();
+            return;
+        }
         if (session is null)
         {
             Current = null;

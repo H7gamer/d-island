@@ -129,6 +129,7 @@ public partial class MainWindow
         _lyricRows.Clear();
         _lyricWords = null;
         LyricsLines.Children.Clear();
+        _choosing = null;
     }
 
     private async void LookUpLyrics()
@@ -212,6 +213,7 @@ public partial class MainWindow
         LyricsNote.Visibility = Visibility.Collapsed;
         LyricsScroller.Visibility = Visibility.Visible;
         LyricsLines.Children.Clear();
+        _choosing = null;
         _lyricRows.Clear();
         _lyricWords = null;
         if (!lyrics.Synced)
@@ -240,6 +242,13 @@ public partial class MainWindow
                 row.MouseEnter += (_, _) => PaintLyric(row);
                 row.MouseLeave += (_, _) => PaintLyric(row);
                 row.MouseLeftButtonUp += (_, _) => SeekToLyric(start);
+                var its = _lyricRows.Count;
+                row.MouseRightButtonUp += (_, e) =>
+                {
+                    if (!_settings.BigWords) return;
+                    e.Handled = true;
+                    ChooseBigWords(its);
+                };
             }
             _lyricRows.Add(row);
             LyricsLines.Children.Add(row);
@@ -252,6 +261,10 @@ public partial class MainWindow
         StopLyricGlide();
         LyricsScroller.ScrollToVerticalOffset(0);
         SyncLyrics();
+#if DEBUG
+        if (int.TryParse(Environment.GetEnvironmentVariable("DISLAND_CHOOSE"), out var choose) && _settings.BigWords)
+            Dispatcher.BeginInvoke(() => ChooseBigWords(choose), DispatcherPriority.Background);
+#endif
     }
 
     /// <summary>Shows a line, each timed word in a span of its own, which it returns.</summary>
@@ -272,6 +285,62 @@ public partial class MainWindow
             spans.Add(span);
         }
         return spans;
+    }
+
+    // ---- the words that should be large in music mode, chosen with a right-click on a line
+
+    private (int Line, FrameworkElement Panel)? _choosing; // the list doesn't follow the song meanwhile
+
+    private void StopChoosing()
+    {
+        if (_choosing is not { } open) return;
+        _choosing = null;
+        LyricsLines.Children.Remove(open.Panel);
+    }
+
+    private void ChooseBigWords(int line)
+    {
+        var again = _choosing?.Line == line;
+        StopChoosing();
+        if (again || _lyrics is not { } lyrics || BigWords.Words(lyrics.Lines[line]) is not { Length: > 1 } words) return;
+        var picked = BigWords.ChosenIn(lyrics, line).ToHashSet();
+        var panel = new StackPanel { Margin = new Thickness(0, 2, 0, 10) };
+        panel.Children.Add(new TextBlock { Text = "Which words should be large in music mode?", FontSize = 11, Foreground = (Brush)FindResource("Secondary"), Margin = new Thickness(0, 0, 0, 5) });
+        var row = new WrapPanel { FlowDirection = words.Any(w => w.Any(c => c is >= '\u0590' and <= '\u08FF')) ? FlowDirection.RightToLeft : FlowDirection.LeftToRight };
+        for (var i = 0; i < words.Length; i++)
+        {
+            var its = i;
+            var chip = new Button { Style = (Style)FindResource("ChipButton"), Content = new TextBlock { Text = words[i] }.WithEmoji(), Margin = new Thickness(0, 0, 5, 5) };
+            chip.Click += (_, _) =>
+            {
+                if (!picked.Remove(its)) picked.Add(its);
+                try { BigWords.Choose(lyrics, line, picked.ToArray()); }
+                catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException) { App.LogError(ex); }
+                Paint(chip, its);
+            };
+            Paint(chip, its);
+            row.Children.Add(chip);
+        }
+        var done = new Button { Style = (Style)FindResource("ChipButton"), Content = "Done", Margin = new Thickness(6, 0, 0, 5), FontWeight = StrongWeight };
+        done.Click += (_, _) => StopChoosing();
+        row.Children.Add(done);
+        panel.Children.Add(row);
+        LyricsLines.Children.Insert(LyricsLines.Children.IndexOf(_lyricRows[line]) + 1, panel);
+        _choosing = (line, panel);
+        panel.UpdateLayout();
+        panel.BringIntoView();
+
+        void Paint(Button chip, int word)
+        {
+            var on = picked.Contains(word);
+            if (on) (chip.Background, chip.Foreground) = (Brushes.White, Brushes.Black);
+            else
+            {
+                chip.ClearValue(BackgroundProperty);
+                chip.ClearValue(ForegroundProperty);
+            }
+            System.Windows.Automation.AutomationProperties.SetItemStatus(chip, on ? "large" : "");
+        }
     }
 
     private static string LyricText(LyricLine line, bool synced = true) => line.Text.Length > 0 ? line.Text : synced ? "♪" : " ";
@@ -403,11 +472,12 @@ public partial class MainWindow
         var heldUntil = line?.HeldUntil(sung - 1) is { } held && held > position ? held : (TimeSpan?)null;
         if (!_state.IsExpanded)
         {
+            StopChoosing();
             UpdateLyricLine(media, line);
             PaintWords(_lyricLineWords, sung);
             Glow(LyricLineText, LyricLineGlow, _lyricLineWords, line, heldUntil is null ? -1 : sung - 1, heldUntil - position);
         }
-        else if (index != _lyricCentered && (_lyricsScrolledAt == 0 || Environment.TickCount64 - _lyricsScrolledAt > LyricScrollHoldMs))
+        else if (index != _lyricCentered && _choosing is null && (_lyricsScrolledAt == 0 || Environment.TickCount64 - _lyricsScrolledAt > LyricScrollHoldMs))
         {
             CenterLyric(glide: _lyricCentered != -2);
             _lyricCentered = index;

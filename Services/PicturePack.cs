@@ -56,24 +56,35 @@ public static class PicturePack
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DIsland", "Pictures");
 
     private static readonly object Gate = new();
-    private static (string Stamp, IReadOnlyList<Photo> Photos)? _known;
+    private static (string Stamp, IReadOnlyList<Photo> Photos, IReadOnlyList<SmallThings.Thing> Things)? _known;
+
+    /// <summary>Gives the lists' memory back; they're read again when needed.</summary>
+    public static void Forget()
+    {
+        lock (Gate) _known = null;
+    }
 
     /// <summary>Every photo of every pack. Read again only after the folder changed.</summary>
-    public static IReadOnlyList<Photo> Photos()
+    public static IReadOnlyList<Photo> Photos() => Known().Photos;
+
+    /// <summary>The small things of every pack (<see cref="SmallThings"/>).</summary>
+    public static IReadOnlyList<SmallThings.Thing> Things() => Known().Things;
+
+    private static (IReadOnlyList<Photo> Photos, IReadOnlyList<SmallThings.Thing> Things) Known()
     {
         lock (Gate)
         {
             var files = Files();
             var stamp = string.Join("|", files.Select(f => $"{f.Name} {f.Length} {f.LastWriteTimeUtc.Ticks}"));
-            if (_known is { } known && known.Stamp == stamp) return known.Photos;
-            var photos = new List<Photo>();
+            if (_known is { } known && known.Stamp == stamp) return (known.Photos, known.Things);
+            var (photos, things) = (new List<Photo>(), new List<SmallThings.Thing>());
             foreach (var file in files)
             {
-                try { photos.AddRange(Index(file.FullName)); }
+                try { var (own, small) = Index(file.FullName); photos.AddRange(own); things.AddRange(small); }
                 catch (Exception ex) when (IsBroken(ex)) { App.LogError(new InvalidOperationException($"Picture pack {file.Name}: {ex.Message}")); }
             }
-            _known = (stamp, photos);
-            return photos;
+            _known = (stamp, photos, things);
+            return (photos, things);
         }
     }
 
@@ -83,10 +94,12 @@ public static class PicturePack
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return Array.Empty<FileInfo>(); }
     }
 
-    private static List<Photo> Index(string path)
+    /// <summary>What is in a pack: photos (index.json), small things (things.json) or both.</summary>
+    private static (List<Photo> Photos, List<SmallThings.Thing> Things) Index(string path)
     {
         using var zip = ZipFile.OpenRead(path);
-        var entry = zip.GetEntry("index.json") ?? throw new InvalidDataException("no index.json");
+        var things = SmallThings.Index(zip, Path.GetFileName(path), Largest);
+        if (zip.GetEntry("index.json") is not { } entry) return things.Count > 0 ? (new(), things) : throw new InvalidDataException("no index.json");
         if (entry.Length > LargestIndex) throw new InvalidDataException("index.json is too large");
         using var stream = entry.Open();
         var all = JsonSerializer.Deserialize<List<Photo>>(stream, new JsonSerializerOptions { PropertyNameCaseInsensitive = true }) ?? new();
@@ -95,7 +108,7 @@ public static class PicturePack
         var good = all.Where(p => p is { F: not null, W: not null, R: "l" or "c" or "r" } && there.Contains(p.F)).ToList();
         good = good.Select(p => p.M is { } map && !there.Contains(map) ? p with { M = null } : p).ToList();
         foreach (var photo in good) photo.Pack = name;
-        return good;
+        return (good, things);
     }
 
     // What can stand in for a word that has few photos of its own, best first.
@@ -282,10 +295,11 @@ public static class PicturePack
         catch (Exception ex) when (IsBroken(ex)) { return null; }
     }
 
-    /// <summary>Copies a pack into the folder, if it is one; returns how many photos it has. Not for the UI thread: a pack has hundreds of MB.</summary>
+    /// <summary>Copies a pack into the folder, if it is one; returns how many pictures it has. Not for the UI thread: a pack has hundreds of MB.</summary>
     public static int Add(string path)
     {
-        var count = Index(path).Count;
+        var (photos, things) = Index(path);
+        var count = photos.Count + things.Count;
         if (count == 0) throw new InvalidDataException("no pictures");
         Directory.CreateDirectory(Folder);
         var to = Path.Combine(Folder, Path.GetFileName(path));

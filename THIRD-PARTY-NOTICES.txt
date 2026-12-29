@@ -3,8 +3,8 @@ D-ISLAND THIRD-PARTY NOTICES
 D-Island, Copyright 2026 h7 (ibuildrigs), is licensed under the D-Island License 1.1; see LICENSE.txt and
 NOTICE.txt.
 
-D-Island includes the following open-source components. Each is licensed under its own terms, reproduced
-or referenced below.
+D-Island includes the following components by others. The D-Island License doesn't cover them: each stays
+under its own terms, reproduced or referenced below.
 
 ----------------------------------------------------------------------------------------------------
 .NET runtime and Windows Desktop runtime (WPF, Windows Forms)      MIT License
@@ -95,6 +95,7 @@ Cropped, toned and partly split into layers from photos on Wikimedia Commons by 
 ----------------------------------------------------------------------------------------------------
 Picture packs (separate files, not part of the app)                     CC0 1.0 or public domain
 Photos from Wikimedia Commons, the WordPress Photo Directory, NASA, Negative Space, ISO Republic and Picography. Each pack's CREDITS.txt lists every photo's page and licence. Their authors and NASA don't endorse D-Island.
+The "D-Island cutouts" are cut out of photos from iNaturalist (only those marked CC0), Wikimedia Commons, the WordPress Photo Directory and the picture packs, listed the same way. Their snowflakes, lightning, stars, drops and rainbows are drawn by a script, and so are the candles in the candlesticks. Others come from the Rijksmuseum (public domain), Openclipart (CC0) and NASA's Scientific Visualization Studio (public domain).
 
 ----------------------------------------------------------------------------------------------------
 Wikidata (words for things in many languages, in music mode)            CC0 1.0 (public domain)
@@ -120,7 +121,7 @@ Alfa Slab One (font, in music mode)                         SIL Open Font Licens
 Copyright 2016 The Alfa Slab One Project Authors (http://www.jmsole.cl | info@jmsole.cl), with Reserved Font Name "Alfa Slab"
 
 Titan One (font, in music mode)                             SIL Open Font License 1.1
-Copyright (c) 2011, Rodrigo Fuenzalida (www.rfuenzalida.com|hello@rfuenzalida.com)
+Copyright (c) 2011, Rodrigo Fuenzalida (www.rfuenzalida.com|hello@rfuenzalida.com), with Reserved Font Name "Titan One"
 
 Bungee (font, in music mode)                                SIL Open Font License 1.1
 Copyright 2023 The Bungee Project Authors (https://github.com/djrrb/Bungee)
@@ -230,6 +231,19 @@ Lyric timing model (Services/LyricModel.bin)
 Trained by the D-Island project on recordings from FLEURS (c) Google, licensed under CC BY 4.0,
 https://huggingface.co/datasets/google/fleurs, https://creativecommons.org/licenses/by/4.0/. The recordings were
 altered for training (stretched, mixed with other sounds) and are not part of D-Island.
+
+----------------------------------------------------------------------------------------------------
+Word emphasis model (Services/WordEmphasis.bin; not for commercial use, see the end of LICENSE.txt)
+Trained by the D-Island project on the following recordings and labels, which were altered for training (cut, stretched,
+mixed with each other) and are not part of D-Island:
+- LibriTTS, https://www.openslr.org/60, CC BY 4.0, with labels from the Helsinki Prosody Corpus,
+  https://github.com/Helsinki-NLP/prosody, and the Crowdsourced LibriTTS Speech Prominence Annotations (Morrison et al., 2024),
+  https://zenodo.org/records/10402793, CC BY 4.0
+- TinyStress-15K, StressTest, StressPresso and Stress-17K by slprl, https://huggingface.co/slprl, CC BY-NC 4.0
+- CAST-synthetic, CC BY 4.0
+- music from FMA: A Dataset For Music Analysis (Defferrard et al., 2017), https://github.com/mdeff/fma, each track under the
+  license its artist chose, many of them for non-commercial use only
+Words' prominence was also measured with the Wavelet Prosody Toolkit, https://github.com/asuni/wavelet_prosody_toolkit, MIT License.
 
 ----------------------------------------------------------------------------------------------------
 Whisper and whisper.cpp (not part of D-Island; downloaded only if the user asks for it)

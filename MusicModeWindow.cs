@@ -93,6 +93,8 @@ public sealed class MusicModeWindow : Window
                 Foreground = Brushes.White, FontSize = 20, TextAlignment = TextAlignment.Center,
                 HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
             };
+            try { _output.WriteLine("{\"type\":\"loaded\"}"); } // the grown island mustn't hide this
+            catch (IOException) { }
             KeyDown += (_, e) => { if (e.Key == System.Windows.Input.Key.Escape) Close(); };
             MouseDown += (_, _) => Close();
         }
@@ -108,9 +110,9 @@ public sealed class MusicModeWindow : Window
             e.Response = environment.CreateWebResourceResponse(new MemoryStream(still.Bytes), 200, "OK", "Content-Type: " + still.Type);
             return;
         }
-        if (name.StartsWith("pack/", StringComparison.Ordinal))
+        if (name.StartsWith("pack/", StringComparison.Ordinal) || name.StartsWith("thing/", StringComparison.Ordinal))
         {
-            var picture = PicturePack.Read(Uri.UnescapeDataString(name[5..]));
+            var picture = name[0] == 'p' ? PicturePack.Read(Uri.UnescapeDataString(name[5..])) : SmallThings.Read(Uri.UnescapeDataString(name[6..]));
             e.Response = picture is null
                 ? environment.CreateWebResourceResponse(null, 404, "Not Found", "")
                 : environment.CreateWebResourceResponse(new MemoryStream(picture), 200, "OK", "Content-Type: image/webp");
@@ -133,7 +135,13 @@ public sealed class MusicModeWindow : Window
             while (input.ReadLine() is { } line) Dispatcher.InvokeAsync(() => Receive(line));
         }
         catch (IOException) { }
-        Dispatcher.InvokeAsync(Close); // the island closed it, or is gone
+        Dispatcher.InvokeAsync(() => // the island closed it, or is gone
+        {
+            Hide(); // at once; the rest takes a moment
+            try { _output.WriteLine("{\"type\":\"gone\"}"); }
+            catch (IOException) { }
+            Close();
+        });
     }
 
     private void Receive(string line)
@@ -156,7 +164,7 @@ public sealed class MusicModeWindow : Window
                 _loaded = true;
                 foreach (var one in _waiting) _web.CoreWebView2.PostWebMessageAsJson(one);
                 _waiting.Clear();
-                break;
+                goto default; // the grown island can go
             case "error":
                 App.LogError(new InvalidOperationException("Music mode's page: " + message["value"]));
                 break;
@@ -165,8 +173,10 @@ public sealed class MusicModeWindow : Window
                 _ = DebugAsync();
 #endif
                 goto default; // the music waits for it
-            case "close":
-                Close();
+            case "close": // the island covers the screen first, then ends this
+                _ = Task.Delay(2500).ContinueWith(_ => Close(), TaskScheduler.FromCurrentSynchronizationContext());
+                try { _output.WriteLine("{\"type\":\"closing\"}"); }
+                catch (IOException) { Close(); }
                 break;
             default:
                 try { _output.WriteLine(line); }

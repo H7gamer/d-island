@@ -110,66 +110,111 @@ function along(P, t) {
 // ---- what is in the air of a scene
 const InTheAir = { Rain: 'rain', Umbrella: 'rain', Snow: 'snow', Blossom: 'petals', Butterflies: 'petals', Dancers: 'petals', Couple: 'petals', Autumn: 'leaves', Tree: 'leaves', Fire: 'embers', Night: 'fireflies', House: 'fireflies', Lanterns: 'fireflies', Forest: 'motes', Field: 'motes', Room: 'motes', Person: 'motes', Train: 'motes', Desert: 'motes', Sea: 'birds', Boat: 'birds', Ship: 'birds', Mountains: 'birds', Clouds: 'birds', Road: 'birds', Balloon: 'birds', City: 'lights', Car: 'lights', Stage: 'lights' };
 
-/** Drawn 30 times a second on a canvas of fewer pixels; each thing's place follows from the time alone. */
+/** Every thing is a small rectangle, and one shader draws its shape. what: 0 soft light, 1 disc, 2 line, 3 petal, 4 bird, 5 line that fades, 6 to 8 leaves; more: two sizes in pixels, by shape. */
+const floating = [`attribute vec2 at, spot; attribute vec4 dye; attribute vec3 shape; varying vec2 p; varying vec4 color; varying vec3 kind; void main(){ p = spot; color = dye; kind = shape; gl_Position = vec4(at, 0, 1); }`, `
+precision highp float; varying vec2 p; varying vec4 color; varying vec3 kind; uniform sampler2D leaves; uniform float line;
+float stroke(float d, float half_){ return clamp(d + .5, -half_, half_) - clamp(d - .5, -half_, half_); } // how much of the pixel a line covers
+void main(){
+  float what = kind.x, a = 0.; vec2 m = kind.yz; vec3 c = color.rgb;
+  if (what < .5) { float d = length(p) / m.x; c = mix(vec3(1), c, min(1., d / .12)); a = d < .12 ? 1. : d < .35 ? mix(1., .3333, (d - .12) / .23) : .3333 * max(0., (1. - d) / .65); }
+  else if (what < 1.5) a = clamp(m.x - length(p) + .5, 0., 1.) * min(1., m.x * 2.);
+  else if (what < 2.5) a = stroke(length(vec2(max(abs(p.x) - m.x, 0.), p.y)), m.y);
+  else if (what < 3.5) { // where its curve is at this place along the petal, and how far that is
+    float x = p.x / m.x, u = clamp(x * .5 + .5, .001, .999), w, s; for (int i = 0; i < 4; i++) { w = 1. - u; s = 1.8 * w * w + 6.6 * w * u + .9 * u * u; u = clamp(u - (-w * w * w - 1.2 * w * w * u + 2.1 * w * u * u + u * u * u - x) / s, .001, .999); }
+    w = 1. - u; float h = 2.7 * w * w * u + 2.4 * w * u * u + .12 * u * u * u, lean = (2.7 * w * w - .6 * w * u - 6.84 * u * u) / (1.8 * w * w + 6.6 * w * u + .9 * u * u) * m.y / m.x, y = abs(p.y);
+    a = clamp((h * m.y - y) / sqrt(1. + lean * lean) + .5, 0., 1.) * clamp(m.x - abs(p.x) + .5, 0., 1.) * clamp((y - (x - .8) * .6 * m.y) / sqrt(1. + .36 * m.y * m.y / m.x / m.x) + .5, 0., 1.);
+  } else if (what < 4.5) { // both wings are the same curve
+    vec2 q = vec2(abs(p.x), p.y), b = vec2(m.x * .5, m.y * .75 - m.x * .22), e = m, from = vec2(0); float d = 1e6;
+    for (int i = 1; i < 9; i++) { float u = float(i) / 8.; vec2 to = 2. * u * (1. - u) * b + u * u * e, l = to - from; d = min(d, length(q - from - l * clamp(dot(q - from, l) / dot(l, l), 0., 1.))); from = to; } a = stroke(d, line);
+  } else if (what < 5.5) { float k = clamp(.5 - .5 * p.x / m.x, 0., 1.); c = mix(vec3(1), c, k); a = stroke(length(vec2(max(abs(p.x) - m.x, 0.), p.y)), m.y) * (1. - k); }
+  else { vec4 leaf = texture2D(leaves, vec2((what - 6. + .5 + p.x / m.x * .375) / 4., .5 + p.y / m.y * .375)); gl_FragColor = leaf * color.a; return; }
+  gl_FragColor = vec4(c * a * color.a, a * color.a);
+}`];
+
+/**
+ * Drawn 30 times a second on a canvas of fewer pixels; each thing's place follows from the time alone. By WebGL and all
+ * at once: an ordinary canvas costs more, however little is on it. Without WebGL the air is empty.
+ */
 class Air {
-  constructor(canvas) { this.canvas = canvas; this.leaf = new Image(); this.leaf.src = 'thing_leaf.webp'; }
+  constructor(canvas) {
+    this.canvas = canvas; this.leaf = new Image(); this.leaf.src = 'thing_leaf.webp'; this.data = new Float32Array(200 * 66);
+    this.gl = canvas.getContext('webgl', { antialias: false, depth: false, powerPreference: 'low-power' }); if (!this.gl) return;
+    canvas.addEventListener('webglcontextlost', e => e.preventDefault()); canvas.addEventListener('webglcontextrestored', () => this.begin()); this.begin();
+  }
+  begin() {
+    const gl = this.gl, id = gl.createProgram(); [gl.VERTEX_SHADER, gl.FRAGMENT_SHADER].forEach((type, i) => { const s = gl.createShader(type); gl.shaderSource(s, floating[i]); gl.compileShader(s); gl.attachShader(id, s); }); gl.linkProgram(id);
+    if (!gl.getProgramParameter(id, gl.LINK_STATUS)) { if (!gl.isContextLost()) send('error', 'air: ' + gl.getAttachedShaders(id).map(s => gl.getShaderInfoLog(s)).join(' ')); return; }
+    gl.useProgram(id); gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, this.data.byteLength, gl.DYNAMIC_DRAW); let from = 0; for (const [name, n] of [['at', 2], ['spot', 2], ['dye', 4], ['shape', 3]]) { const at = gl.getAttribLocation(id, name); gl.enableVertexAttribArray(at); gl.vertexAttribPointer(at, n, gl.FLOAT, false, 44, from); from += 4 * n; }
+    gl.enable(gl.BLEND); this.line = gl.getUniformLocation(id, 'line'); this.dry = false;
+  }
   spot(color) { // a soft light, drawn once
     this.spots ??= {}; return this.spots[color] ??= (() => { const c = document.createElement('canvas'), g = c.getContext('2d'); c.width = c.height = 64; const f = g.createRadialGradient(32, 32, 0, 32, 32, 32); f.addColorStop(0, '#fff'); f.addColorStop(.12, color); f.addColorStop(.35, color + '55'); f.addColorStop(1, color + '00'); g.fillStyle = f; g.fillRect(0, 0, 64, 64); return c; })();
   }
   draw(scene, t, soul) {
-    const c = this.canvas, kind = World[soul.song.style] ? soul.song.style === 'Cosmos' ? 'space' : { Crowd: 'motes', Pair: 'motes', Hall: 'motes' }[scene.background] : InTheAir[scene.background]; c.style.visibility = kind ? 'visible' : 'hidden'; if (!kind) return;
-    const w = Math.round(innerWidth * .6), h = Math.round(innerHeight * .6), g = c.getContext('2d'); if (c.width !== w || c.height !== h) { c.width = w; c.height = h; } else { g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, w, h); }
-    const strong = .5 + .5 * soul.strength(t) + .5 * soul.breath(t).free, first = smooth(part(t, scene.at, .8));
-    this[kind](g, w, h, soul.calm ? t * .6 : t, soul.blown(t), soul.way, random(scene.seed ^ 77), Math.min(1.2, strong) * first, scene, soul);
+    const c = this.canvas, kind = World[soul.song.style] ? soul.song.style === 'Cosmos' ? 'space' : { Crowd: 'motes', Pair: 'motes', Hall: 'motes' }[scene.background] : InTheAir[scene.background], v = kind ? 'visible' : 'hidden'; if (c.style.visibility !== v) c.style.visibility = v; if (!kind || !this.gl) return;
+    const gl = this.gl, w = Math.round(innerWidth * .6), h = Math.round(innerHeight * .6); if (c.width !== w || c.height !== h) { c.width = w; c.height = h; } gl.viewport(0, 0, w, h); gl.clear(gl.COLOR_BUFFER_BIT);
+    const strong = .5 + .5 * soul.strength(t) + .5 * soul.breath(t).free, first = smooth(part(t, scene.at, .8)); this.n = 0; this.w = w; this.h = h; this.glows = false;
+    this[kind](w, h, soul.calm ? t * .6 : t, soul.blown(t), soul.way, random(scene.seed ^ 77), Math.min(1.2, strong) * first, scene, soul);
+    if (!this.n) return; gl.blendFunc(gl.ONE, this.glows ? gl.ONE : gl.ONE_MINUS_SRC_ALPHA); gl.uniform1f(this.line, .75 * h / 648); gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.data.subarray(0, this.n * 66)); gl.drawArrays(gl.TRIANGLES, 0, this.n * 6);
   }
+  /** One thing: its shape and place, its half width and height, its colour (three parts and how much), how it's turned, and the shape's own two sizes. */
+  put(what, x, y, wide, high, [r, g, b], much, turn = 0, m1 = wide, m2 = high) {
+    if (this.n >= 200 || much <= 0) return; const cos = Math.cos(turn), sin = Math.sin(turn), d = this.data; let i = this.n++ * 66; wide += 1.5; high += 1.5;
+    for (let k = 0; k < 6; k++) { const px = k === 1 || k === 2 || k === 4 ? wide : -wide, py = k === 2 || k === 4 || k === 5 ? high : -high; d[i++] = (x + px * cos - py * sin) / this.w * 2 - 1; d[i++] = 1 - (y + px * sin + py * cos) / this.h * 2; d[i++] = px; d[i++] = py; d[i++] = r; d[i++] = g; d[i++] = b; d[i++] = Math.min(1, much); d[i++] = what; d[i++] = m1; d[i++] = m2; }
+  }
+  /** A line with round ends. */
+  stroke(x1, y1, x2, y2, width, color, much, what = 2) { const long = Math.hypot(x2 - x1, y2 - y1) / 2, half = width / 2; this.put(what, (x1 + x2) / 2, (y1 + y2) / 2, long + half, half, color, much, Math.atan2(y2 - y1, x2 - x1), Math.max(long, .01), half); }
   static frac(x) { return x - Math.floor(x); }
-  rain(g, w, h, t, blown, way, r, much) { // near drops are longer, faster and out of focus; the wind drives them
-    g.lineCap = 'round'; const lean = way * .06;
-    for (let i = 0; i < 150; i++) { const a = r(), b = r(), d = .25 + .75 * r() ** 2, y = Air.frac(b + t * (.7 + d)) * 1.3 - .2, x = Air.frac(a + y * lean + blown * way * .02); g.strokeStyle = `rgba(215,228,245,${(.1 + .2 * d) * much})`; g.lineWidth = .5 + 1.3 * d; g.beginPath(); g.moveTo(x * w, y * h); g.lineTo((x + lean * .1 * d) * w, (y + .1 * d) * h); g.stroke(); }
+  static Dyes = Object.fromEntries(Object.entries({ rain: 'd7e4f5', snow: 'ebf0fa', petal: 'f0b4c0', under: 'cf8396', ember: 'ff8a3c', lantern: 'ffb060', firefly: 'e6e07a', dust: 'ffe9c4', space: 'cfe0ff', trail: 'dbe8ff', comet: '9cc4ff', lamp0: 'ffb070', lamp1: 'ff7f6a', lamp2: '7fb0ff', bird: '0a0c12' }).map(([k, v]) => [k, [0, 2, 4].map(i => parseInt(v.slice(i, i + 2), 16) / 255)]));
+  rain(w, h, t, blown, way, r, much) { // near drops are longer, faster and out of focus; the wind drives them
+    const lean = way * .06;
+    for (let i = 0; i < 150; i++) { const a = r(), b = r(), d = .25 + .75 * r() ** 2, y = Air.frac(b + t * (.7 + d)) * 1.3 - .2, x = Air.frac(a + y * lean + blown * way * .02); this.stroke(x * w, y * h, (x + lean * .1 * d) * w, (y + .1 * d) * h, .5 + 1.3 * d, Air.Dyes.rain, (.1 + .2 * d) * much); }
   }
-  snow(g, w, h, t, blown, way, r, much) {
-    for (let i = 0; i < 130; i++) { const a = r(), b = r(), d = .3 + .7 * r(), e = r(), y = Air.frac(b + t * .05 * (.6 + d * 1.6)) * 1.06 - .03, x = Air.frac(a + Math.sin(t * (.6 + e) + i) * .012 + blown * way * .022 * d); g.fillStyle = `rgba(235,240,250,${(.2 + .4 * d * e) * much})`; g.beginPath(); g.arc(x * w, y * h, .7 + d * d * 3.2 * (e > .9 ? 1.8 : 1), 0, 7); g.fill(); }
+  snow(w, h, t, blown, way, r, much) {
+    for (let i = 0; i < 130; i++) { const a = r(), b = r(), d = .3 + .7 * r(), e = r(), y = Air.frac(b + t * .05 * (.6 + d * 1.6)) * 1.06 - .03, x = Air.frac(a + Math.sin(t * (.6 + e) + i) * .012 + blown * way * .022 * d), big = .7 + d * d * 3.2 * (e > .9 ? 1.8 : 1); this.put(1, x * w, y * h, big, big, Air.Dyes.snow, (.2 + .4 * d * e) * much); }
   }
   /** Where something light is that falls and is blown along: x, y in parts of the screen. */
   falling(r, i, t, blown, way, speed) { const a = r(), b = r(), d = .35 + .65 * r(), e = r(); return { d, e, x: Air.frac(a + blown * way * (.018 + .03 * d) + Math.sin(t * (.7 + e) + i * 2) * .02) * 1.2 - .1, y: Air.frac(b + t * speed * (.5 + d) + Math.sin(t * (.9 + e * .6) + i) * .012) * 1.2 - .1 }; }
-  petals(g, w, h, t, blown, way, r, much) {
+  petals(w, h, t, blown, way, r, much) {
     for (let i = 0; i < 30; i++) {
       const { d, e, x, y } = this.falling(r, i, t, blown, way, .035), big = (e > .9 ? 17 : 4 + 6 * d) * h / 648, tip = Math.cos(t * (1.2 + e * 1.4) + i * 3), turn = t * (.4 + e) * (i % 2 ? 1 : -1) + i;
-      g.setTransform(1, 0, 0, 1, x * w, y * h); g.rotate(turn); g.scale(1, .25 + .75 * Math.abs(tip)); g.globalAlpha = (e > .9 ? .28 : .5 + .35 * d) * Math.min(1, much); g.fillStyle = tip > 0 ? '#f0b4c0' : '#cf8396';
-      g.beginPath(); g.moveTo(-big, 0); g.bezierCurveTo(-big * .4, -big * .9, big * .7, -big * .8, big, -big * .12); g.lineTo(big * .8, 0); g.lineTo(big, big * .12); g.bezierCurveTo(big * .7, big * .8, -big * .4, big * .9, -big, 0); g.fill();
+      this.put(3, x * w, y * h, big, big * (.25 + .75 * Math.abs(tip)), tip > 0 ? Air.Dyes.petal : Air.Dyes.under, (e > .9 ? .28 : .5 + .35 * d) * Math.min(1, much), turn);
     }
   }
-  leaves(g, w, h, t, blown, way, r, much) {
-    if (!this.leaf.naturalWidth) return;
-    this.dry ??= ['sepia(.5) hue-rotate(18deg) brightness(.75)', 'sepia(.7) hue-rotate(8deg) saturate(1.4) brightness(.95)', 'brightness(.6) saturate(.8)'].map(f => { const c = document.createElement('canvas'), q = c.getContext('2d'); c.width = c.height = 96; q.filter = f; q.drawImage(this.leaf, 0, 0, 96, 96); return c; });
-    for (let i = 0; i < 15; i++) { const { d, e, x, y } = this.falling(r, i, t, blown, way, .05), big = (18 + 30 * d) * h / 648; g.setTransform(1, 0, 0, 1, x * w, y * h); g.rotate(t * (.5 + e) * (i % 2 ? 1 : -1) + i); g.scale(.25 + .75 * Math.abs(Math.cos(t * (1 + e) + i)), .4 + .6 * Math.abs(Math.sin(t * (.8 + e) + i * 2))); g.globalAlpha = Math.min(1, much) * .95; g.drawImage(this.dry[i % 3], -big / 2, -big / 2, big, big); }
+  leaves(w, h, t, blown, way, r, much) {
+    if (!this.leaf.naturalWidth) return; const gl = this.gl;
+    if (!this.dry) { // three colours of it, side by side
+      const c = document.createElement('canvas'), q = c.getContext('2d'); c.width = 512; c.height = 128; ['sepia(.5) hue-rotate(18deg) brightness(.75)', 'sepia(.7) hue-rotate(8deg) saturate(1.4) brightness(.95)', 'brightness(.6) saturate(.8)'].forEach((f, i) => { q.filter = f; q.drawImage(this.leaf, i * 128 + 16, 16, 96, 96); });
+      gl.bindTexture(gl.TEXTURE_2D, gl.createTexture()); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c); gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); const more = gl.getExtension('EXT_texture_filter_anisotropic'); if (more) gl.texParameterf(gl.TEXTURE_2D, more.TEXTURE_MAX_ANISOTROPY_EXT, 4); this.dry = true; c.width = c.height = 1;
+    }
+    for (let i = 0; i < 15; i++) { const { d, e, x, y } = this.falling(r, i, t, blown, way, .05), big = (18 + 30 * d) * h / 648; this.put(6 + i % 3, x * w, y * h, big / 2 * (.25 + .75 * Math.abs(Math.cos(t * (1 + e) + i))), big / 2 * (.4 + .6 * Math.abs(Math.sin(t * (.8 + e) + i * 2))), Air.Dyes.rain, Math.min(1, much) * .95, t * (.5 + e) * (i % 2 ? 1 : -1) + i); }
   }
-  embers(g, w, h, t, blown, way, r, much) {
-    g.globalCompositeOperation = 'lighter'; const s = this.spot('#ff8a3c');
-    for (let i = 0; i < 60; i++) { const a = r(), b = r(), d = r(), e = r(), up = Air.frac(b + t * (.08 + .14 * d)), x = .5 + (a - .5) * (.2 + .7 * up) + Math.sin(t * (1 + e * 2) + i) * .02 * up + way * up * up * .1, big = (6 + 15 * d) * (1 - .6 * up) * h / 648; g.globalAlpha = (1 - up) * (.5 + .5 * Math.sin(t * (6 + 5 * e) + i)) * Math.min(1, much); g.drawImage(s, x * w - big, (.85 - up * .95) * h - big, big * 2, big * 2); }
+  embers(w, h, t, blown, way, r, much) {
+    this.glows = true;
+    for (let i = 0; i < 60; i++) { const a = r(), b = r(), d = r(), e = r(), up = Air.frac(b + t * (.08 + .14 * d)), x = .5 + (a - .5) * (.2 + .7 * up) + Math.sin(t * (1 + e * 2) + i) * .02 * up + way * up * up * .1, big = (6 + 15 * d) * (1 - .6 * up) * h / 648; this.put(0, x * w, (.85 - up * .95) * h, big, big, Air.Dyes.ember, (1 - up) * (.5 + .5 * Math.sin(t * (6 + 5 * e) + i)) * Math.min(1, much)); }
   }
-  fireflies(g, w, h, t, blown, way, r, much, scene) {
-    g.globalCompositeOperation = 'lighter'; const warm = scene.background === 'Lanterns', s = this.spot(warm ? '#ffb060' : '#e6e07a');
-    for (let i = 0; i < 24; i++) { const a = r(), b = r(), d = r(), e = r(), x = a + .05 * wave(t + i * 9, .31, .53, .87), y = (warm ? Air.frac(b - t * .012 * (1 + d)) : .5 + .48 * b) + .05 * wave(t + i * 5 + 50, .37, .61, .93), big = (4 + 12 * d * d) * (warm ? 1.7 : 1) * h / 648, lit = Math.max(0, Math.sin(t * (.7 + e) + i * 2.1)) ** 2; g.globalAlpha = Math.min(1, (warm ? .5 : lit) * much); g.drawImage(s, x * w - big, y * h - big, big * 2, big * 2); }
+  fireflies(w, h, t, blown, way, r, much, scene) {
+    this.glows = true; const warm = scene.background === 'Lanterns';
+    for (let i = 0; i < 24; i++) { const a = r(), b = r(), d = r(), e = r(), x = a + .05 * wave(t + i * 9, .31, .53, .87), y = (warm ? Air.frac(b - t * .012 * (1 + d)) : .5 + .48 * b) + .05 * wave(t + i * 5 + 50, .37, .61, .93), big = (4 + 12 * d * d) * (warm ? 1.7 : 1) * h / 648, lit = Math.max(0, Math.sin(t * (.7 + e) + i * 2.1)) ** 2; this.put(0, x * w, y * h, big, big, warm ? Air.Dyes.lantern : Air.Dyes.firefly, (warm ? .5 : lit) * much); }
   }
-  motes(g, w, h, t, blown, way, r, much) { // dust and pollen in the light
-    g.globalCompositeOperation = 'lighter'; const s = this.spot('#ffe9c4');
-    for (let i = 0; i < 46; i++) { const a = r(), b = r(), d = r(), e = r(), x = Air.frac(a + blown * way * .008 * (.4 + d) + .015 * wave(t + i * 7, .4, .7, 1.1)), y = Air.frac(b - t * .006 * e + .02 * wave(t + i * 3, .3, .55, .8)), big = (1.4 + 5 * d ** 4) * h / 648; g.globalAlpha = (.16 + .3 * (1 - d) * (.5 + .5 * Math.sin(t * (.5 + e) + i))) * much; g.drawImage(s, x * w - big, y * h - big, big * 2, big * 2); }
+  motes(w, h, t, blown, way, r, much) { // dust and pollen in the light
+    this.glows = true;
+    for (let i = 0; i < 46; i++) { const a = r(), b = r(), d = r(), e = r(), x = Air.frac(a + blown * way * .008 * (.4 + d) + .015 * wave(t + i * 7, .4, .7, 1.1)), y = Air.frac(b - t * .006 * e + .02 * wave(t + i * 3, .3, .55, .8)), big = (1.4 + 5 * d ** 4) * h / 648; this.put(0, x * w, y * h, big, big, Air.Dyes.dust, (.16 + .3 * (1 - d) * (.5 + .5 * Math.sin(t * (.5 + e) + i))) * much); }
   }
-  space(g, w, h, t, blown, way, r, much, scene, soul) { // dust that comes nearer, faster as a chorus opens; now and then a shooting star
-    let far = t * .035; if (!soul.calm) for (const o of soul.opens) if (t > o) far += .55 * (1 - Math.exp(-(t - o) * 1.3)); const free = soul.breath(t).free, s = this.spot('#cfe0ff'); g.globalCompositeOperation = 'lighter'; g.lineCap = 'round'; g.strokeStyle = '#dbe8ff';
-    for (let i = 0; i < 90; i++) { const a = r() * 6.2832, d = .12 + r() * 1.1, z = 1 - Air.frac(r() + far), k = .18 / (z + .12), x = .5 + Math.cos(a) * d * k * .9, y = .46 + Math.sin(a) * d * k * 1.4; if (x < 0 || x > 1 || y < 0 || y > 1) continue; const big = (.7 + 2.6 * (1 - z) ** 3) * h / 648, on = Math.min(1, (1 - z) * 3) * Math.min(1, z * 9); g.globalAlpha = on * .75 * Math.min(1, much); if (free > .05) { const k2 = .18 / (z + .12 + .16 * free); g.lineWidth = big * .8; g.beginPath(); g.moveTo((.5 + Math.cos(a) * d * k2 * .9) * w, (.46 + Math.sin(a) * d * k2 * 1.4) * h); g.lineTo(x * w, y * h); g.stroke(); } else g.drawImage(s, x * w - big * 1.8, y * h - big * 1.8, big * 3.6, big * 3.6); }
-    if (soul.calm) return; const n = Math.floor(t / 5.3), one = random(n * 7919 + 13), age = t - n * 5.3 - one() * 3, x0 = .1 + .8 * one(), y0 = .02 + .3 * one(), to = one() < .5 ? -1 : 1; if (age < 0 || age > .9) return; const p = age / .9, x = x0 + to * p * .34, y = y0 + p * .2, tail = .13 * Math.sin(p * 3.1416), f = g.createLinearGradient(x * w, y * h, (x - to * tail) * w, (y - tail * .59) * h); f.addColorStop(0, '#fff'); f.addColorStop(1, '#9cc4ff00'); g.globalAlpha = Math.sin(p * 3.1416); g.strokeStyle = f; g.lineWidth = 2 * h / 648; g.beginPath(); g.moveTo(x * w, y * h); g.lineTo((x - to * tail) * w, (y - tail * .59) * h); g.stroke();
+  space(w, h, t, blown, way, r, much, scene, soul) { // dust that comes nearer, faster as a chorus opens; now and then a shooting star
+    let far = t * .035; if (!soul.calm) for (const o of soul.opens) if (t > o) far += .55 * (1 - Math.exp(-(t - o) * 1.3)); const free = soul.breath(t).free; this.glows = true;
+    for (let i = 0; i < 90; i++) { const a = r() * 6.2832, d = .12 + r() * 1.1, z = 1 - Air.frac(r() + far), k = .18 / (z + .12), x = .5 + Math.cos(a) * d * k * .9, y = .46 + Math.sin(a) * d * k * 1.4; if (x < 0 || x > 1 || y < 0 || y > 1) continue; const big = (.7 + 2.6 * (1 - z) ** 3) * h / 648, on = Math.min(1, (1 - z) * 3) * Math.min(1, z * 9) * .75 * Math.min(1, much); if (free > .05) { const k2 = .18 / (z + .12 + .16 * free); this.stroke((.5 + Math.cos(a) * d * k2 * .9) * w, (.46 + Math.sin(a) * d * k2 * 1.4) * h, x * w, y * h, big * .8, Air.Dyes.trail, on); } else this.put(0, x * w, y * h, big * 1.8, big * 1.8, Air.Dyes.space, on); }
+    if (soul.calm) return; const n = Math.floor(t / 5.3), one = random(n * 7919 + 13), age = t - n * 5.3 - one() * 3, x0 = .1 + .8 * one(), y0 = .02 + .3 * one(), to = one() < .5 ? -1 : 1; if (age < 0 || age > .9) return; const p = age / .9, x = x0 + to * p * .34, y = y0 + p * .2, tail = .13 * Math.sin(p * 3.1416); this.stroke((x - to * tail) * w, (y - tail * .59) * h, x * w, y * h, 2 * h / 648, Air.Dyes.comet, Math.sin(p * 3.1416), 5);
   }
-  lights(g, w, h, t, blown, way, r, much) { // far lights out of focus, breathing with the song
-    g.globalCompositeOperation = 'lighter'; const s = ['#ffb070', '#ff7f6a', '#7fb0ff'];
-    for (let i = 0; i < 16; i++) { const a = r(), b = r(), d = r(), e = r(), big = (12 + 34 * d) * h / 648, x = Air.frac(a + way * t * .004 * (1 + 2 * d)) * 1.1 - .05, y = .35 + .65 * b; g.globalAlpha = (.05 + .08 * e) * (.6 + .4 * Math.sin(t * (.6 + e) + i)) * much; g.fillStyle = s[i % 3]; g.beginPath(); g.arc(x * w, y * h, big, 0, 7); g.fill(); }
+  lights(w, h, t, blown, way, r, much) { // far lights out of focus, breathing with the song
+    this.glows = true;
+    for (let i = 0; i < 16; i++) { const a = r(), b = r(), d = r(), e = r(), big = (12 + 34 * d) * h / 648, x = Air.frac(a + way * t * .004 * (1 + 2 * d)) * 1.1 - .05, y = .35 + .65 * b; this.put(1, x * w, y * h, big, big, Air.Dyes['lamp' + i % 3], (.05 + .08 * e) * (.6 + .4 * Math.sin(t * (.6 + e) + i)) * much); }
   }
-  birds(g, w, h, t, blown, way, r, much, scene) { // a loose flock far away, that beats its wings and glides
-    const n = 7 + Math.floor(r() * 6), y0 = .13 + .14 * r(), from = r() * .25, p = from + (t - scene.at) * .032; g.lineCap = g.lineJoin = 'round'; g.strokeStyle = '#0a0c12'; g.globalAlpha = .8 * Math.min(1, much + .3);
+  birds(w, h, t, blown, way, r, much, scene) { // a loose flock far away, that beats its wings and glides
+    const n = 7 + Math.floor(r() * 6), y0 = .13 + .14 * r(), from = r() * .25, p = from + (t - scene.at) * .032, dark = .8 * Math.min(1, much + .3);
     for (let i = 0; i < n; i++) {
       const a = r(), b = r(), d = r(), row = Math.ceil(i / 2) * (i % 2 ? 1 : -1), x = p - Math.abs(row) * .021 - a * .018 + .006 * wave(t + i * 11, .5, .8, 1.3), y = y0 + row * .017 + b * .02 + .01 * wave(t + i * 4, .4, .75, 1.1) - .05 * Math.sin(p * 2.2), big = (6.5 + 3.5 * d) * h / 648, glide = smooth(clamp(Math.sin(t * .6 + i * 1.9) * 2 + .6)), beat = Math.sin(t * (13 + 3 * d) + i * 2) * glide + .3 * (1 - glide);
-      const X = (way > 0 ? x : 1 - x) * w, Y = y * h, up = -beat * big * .7; g.lineWidth = 1.5 * h / 648; g.beginPath(); g.moveTo(X - big, Y + up); g.quadraticCurveTo(X - big * .5, Y + up * .75 - big * .22, X, Y); g.quadraticCurveTo(X + big * .5, Y + up * .75 - big * .22, X + big, Y + up); g.stroke();
+      this.put(4, (way > 0 ? x : 1 - x) * w, y * h, big + 1, big + 1, Air.Dyes.bird, dark, 0, big, -beat * big * .7);
     }
   }
 }

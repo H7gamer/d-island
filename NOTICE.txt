@@ -11,6 +11,8 @@ Anyone who distributes D-Island or a modified version must show this credit wher
 
     Based on D-Island by h7 (ibuildrigs) - https://github.com/H7gamer/d-island
 
+For an unchanged copy, the author's name and links that D-Island already shows are enough, as long as they stay in place.
+
 
 OFFICIAL DISTRIBUTION
 
@@ -18,7 +20,9 @@ Official D-Island releases are published only at:
 - https://github.com/H7gamer/d-island (GitHub Releases of this repository)
 - https://ibuildrigs.com
 
-Copies of D-Island, its installer or modified versions downloaded from anywhere else, including other GitHub repositories, forks, mirrors, download sites, app stores and package managers, are not authorised, checked or supported by h7 or ibuildrigs. They may have been changed, for example to include malware. Anyone who downloads, installs or uses such a copy does so entirely at their own risk.
+Every copy of D-Island, its installer or a modified version that ibuildrigs did not distribute itself is unofficial. This includes copies from other GitHub repositories, forks, mirrors, download sites, app stores and package managers, and files passed on between friends, even if nothing in them was changed.
+
+The license allows sharing such copies, but h7 and ibuildrigs do not check, endorse or support them. They may have been changed, for example to include malware. Anyone who downloads, installs or uses one does so entirely at their own risk.
 
 Because D-Island can read notifications, the clipboard, calendars and media information on a computer, only install it from the official sources above. D-Island's built-in updater only installs official releases from GitHub, and checks each download against the checksum published with it.
 
@@ -37,4 +41,4 @@ Apple, iPhone, Dynamic Island, Apple Music and iCloud are trademarks of Apple In
 
 THIRD-PARTY COMPONENTS
 
-D-Island includes open-source components under their own licenses; see THIRD-PARTY-NOTICES.txt.
+D-Island includes fonts, libraries, photos and other work by third parties. These are not covered by the D-Island License and stay under their own licenses; see THIRD-PARTY-NOTICES.txt.

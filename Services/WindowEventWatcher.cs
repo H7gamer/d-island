@@ -7,7 +7,7 @@ using DIsland.Interop;
 namespace DIsland.Services;
 
 /// <summary>
-/// Raises <see cref="Changed"/> (debounced, on the UI thread) when top-level windows move, resize,
+/// Raises <see cref="Changed"/> (at once, then at most once per interval, on the UI thread) when top-level windows move, resize,
 /// show, hide, minimize, restore, (un)cloak or change z-order. Replaces polling with WinEvent hooks,
 /// so the island does no work while nothing on screen changes.
 /// </summary>
@@ -37,11 +37,13 @@ internal sealed class WindowEventWatcher : IDisposable
     public WindowEventWatcher(TimeSpan debounce)
     {
         _callback = OnWinEvent;
-        _debounce = new DispatcherTimer(DispatcherPriority.Background) { Interval = debounce };
+        _fast = debounce;
+        _debounce = new DispatcherTimer(DispatcherPriority.Render) { Interval = debounce };
         _debounce.Tick += (_, _) =>
         {
-            _debounce.Stop();
-            Changed?.Invoke();
+            if (!_more) { _debounce.Stop(); return; }
+            _debounce.Interval = _urgent ? _fast : Slow;
+            Raise();
         };
 
         Hook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND);
@@ -70,6 +72,10 @@ internal sealed class WindowEventWatcher : IDisposable
     }
 
     public event Action? Changed;
+
+    /// <summary>A window has moved or been resized: every time, at once, unlike <see cref="Changed"/>. Keep the handler cheap. It returns true
+    /// if that's all there was to do; then <see cref="Changed"/>, which looks at every window, comes less often.</summary>
+    public event Func<IntPtr, bool>? Moved;
 
     public void Dispose()
     {
@@ -103,6 +109,33 @@ internal sealed class WindowEventWatcher : IDisposable
         // Cheap filters first: only whole top-level windows (not cursors, carets, child controls).
         if (hwnd == IntPtr.Zero || idObject != OBJID_WINDOW || idChild != CHILDID_SELF) return;
         if (eventType != EVENT_SYSTEM_FOREGROUND && NativeMethods.GetAncestor(hwnd, GA_ROOT) != hwnd) return;
-        if (!_debounce.IsEnabled) _debounce.Start();
+        var followed = eventType == EVENT_OBJECT_LOCATIONCHANGE && Moved?.Invoke(hwnd) == true;
+        // The first event counts at once, or the glass would show the old place of a window that moves; the ones right after it together.
+        _more = true;
+        _urgent |= !followed;
+        if (_raising) return;
+        if (followed)
+        {
+            if (_debounce.IsEnabled) return;
+            _debounce.Interval = Slow;
+            _debounce.Start();
+            return;
+        }
+        if (_debounce.IsEnabled && _debounce.Interval == _fast) return;
+        _debounce.Stop();
+        _debounce.Interval = _fast;
+        _debounce.Start();
+        Raise();
+    }
+
+    private static readonly TimeSpan Slow = TimeSpan.FromMilliseconds(60);
+    private readonly TimeSpan _fast;
+    private bool _more, _urgent, _raising;
+
+    private void Raise()
+    {
+        (_more, _urgent, _raising) = (false, false, true);
+        try { Changed?.Invoke(); }
+        finally { _raising = false; }
     }
 }

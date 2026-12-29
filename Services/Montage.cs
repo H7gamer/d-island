@@ -74,9 +74,15 @@ public sealed record MontageName(double At, string Word);
 
 /// <summary>Words <paramref name="From"/> … of a line on screen. Without words, <paramref name="Line"/> is -1.
 /// <paramref name="Impact"/>: how much its words stand out in the song, 0 to 1, for their size and effect; null if not known.
-/// <paramref name="Lead"/>: the main word, for <see cref="MontageLayout.Lead"/>. <paramref name="Names"/>: what can be pictured among its words, for the way they move.</summary>
+/// <paramref name="Lead"/>: the main word, for <see cref="MontageLayout.Lead"/>. <paramref name="Names"/>: what can be pictured among its words, for the way they move.
+/// <paramref name="Things"/>: the same with their words, and what comes to them.</summary>
 public sealed record MontageShot(double At, double Until, int Line, int From, int Count, MontageLayout Layout,
-    MontageEnter Enter, IReadOnlyList<MontageEffect> Effects, int Seed, int Lead = 0, IReadOnlyList<string>? Names = null, double? Impact = null);
+    MontageEnter Enter, IReadOnlyList<MontageEffect> Effects, int Seed, int Lead = 0, IReadOnlyList<string>? Names = null, double? Impact = null, IReadOnlyList<MontageThing>? Things = null);
+
+/// <summary>Something small that comes to word <paramref name="Word"/> of the shot's line, which names <paramref name="What"/>. <see cref="SmallThings"/> chooses its
+/// <paramref name="Kind"/> and picture. <paramref name="Faces"/>: -1 left, 1 right, 0 neither. <paramref name="Does"/>: what happens to it in
+/// the line, <paramref name="Shows"/>: what the picture shows where a kind is a mixed one ("globe" of travel).</summary>
+public sealed record MontageThing(int Word, string What, string Kind = "", string File = "", int Faces = 0, IReadOnlyList<string>? Does = null, string? Shows = null);
 
 /// <summary>
 /// An edit of one song. It points at the lyrics by line and word and never contains them, so it can be shared.
@@ -192,10 +198,16 @@ public static class MontageDirector
                 if ((scenes[i].Part == MontageWorlds.Chorus && scenes[i - 1].Part != MontageWorlds.Chorus) || (scenes[i].Background == MontageBackground.Orbs && scenes[i].Seed % 2 == 0))
                     if (shots.FindIndex(s => Math.Abs(s.At - scenes[i].At) < 0.001) is >= 0 and var k) shots[k] = shots[k] with { Effects = new[] { MontageEffect.Flash } };
         LimitFlashes(shots);
-        var things = hits.Where(h => h.Line < lines.Count && Views.ContainsKey(h.What)).Select(h => (h.Line, Word: WordAt(lines[h.Line], h.At), h.What)).ToLookup(h => h.Line);
+        // Time and days have cutouts only: no photo shows them, and they don't count for the scenes.
+        var things = hits.Where(h => h.Line < lines.Count && (Views.ContainsKey(h.What) || h.What is "time" or "day" or "yesterday")).Select(h => (h.Line, Word: WordAt(lines[h.Line], h.At), h.What)).ToLookup(h => h.Line);
         for (var i = 0; i < shots.Count; i++)
-            if (shots[i] is { Line: >= 0 } shot && things[shot.Line].Where(h => h.Word >= shot.From && h.Word < shot.From + shot.Count).Select(h => h.What).Distinct().ToArray() is { Length: > 0 } names)
-                shots[i] = shot with { Names = names };
+        {
+            if (shots[i] is not { Line: >= 0 } shot) continue;
+            var own = things[shot.Line].Where(h => h.Word >= shot.From && h.Word < shot.From + shot.Count).ToArray();
+            if (own.Length == 0) continue;
+            var names = own.Select(h => h.What).Where(Views.ContainsKey).Distinct().ToArray();
+            shots[i] = shot with { Names = names.Length > 0 ? names : shot.Names, Things = calm ? null : own.Select(h => new MontageThing(h.Word, h.What)).Distinct().ToArray() };
+        }
         return new Montage(4, style, calm, scenes, shots);
 
         // Between the singing: the title at the start, and otherwise only the scene. (The album art used to come up

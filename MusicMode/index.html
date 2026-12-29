@@ -31,7 +31,7 @@ body.pointer{cursor:default}
 .wing{height:10vh;right:0;top:-3vh;transform-origin:100% 50%;will-change:transform}.friend .body{height:12.26vh;left:-1.71vh;top:-5.25vh}.friend .leaf{height:11vh;left:-5.5vh;top:-5.5vh}
 .spark{width:15vh;height:15vh;margin:-7.5vh;border-radius:50%;background:radial-gradient(#fffbe6 0 4%,#ffe28a 7%,#ffc95a66 18%,#ffb64a1c 45%,#ffb64a00 70%)}
 #set,#nearer,#marks,#film,#box{pointer-events:none}#nearer{z-index:2;will-change:transform}#marks,#film{z-index:2;visibility:hidden}#set{overflow:hidden}
-.thing{position:absolute;will-change:transform}.seats{position:absolute;display:flex;white-space:nowrap;will-change:transform;transform-origin:50% 0}.seats img{display:block;flex:none;margin-right:-1px}
+.thing{position:absolute;will-change:transform}.keep{position:absolute;left:0;top:0;width:0;height:0;will-change:transform,opacity;pointer-events:none;z-index:2}.keep canvas{will-change:transform}.gone{opacity:0!important}.seats{position:absolute;display:flex;white-space:nowrap;will-change:transform;transform-origin:50% 0}.seats img{display:block;flex:none;margin-right:-1px}
 .lamp{position:absolute;inset:0;background:radial-gradient(34vw 30vh at 50% 70%,#fff3d626,#fff0),linear-gradient(#0000 70%,#05020a99)}
 #box{position:absolute;z-index:0;visibility:hidden;backdrop-filter:grayscale(1) brightness(.8)}
 #film i{position:absolute;display:block;will-change:transform}#film i:first-child{left:13.5vw;right:6vw;top:-1.2vh;bottom:-1.2vh;border-radius:2.6vh;box-shadow:0 0 0 40vw #08060a,inset 0 0 5vh #000a,inset 0 0 0 .3vh #ffe9c80f}
@@ -76,5 +76,5 @@ body.pointer{cursor:default}
 <div id="world"><canvas id="drawn"></canvas><div id="back"></div><div id="set"></div></div><div id="stage"></div><div id="front"></div><div id="box"></div><canvas id="air"></canvas><div id="friend"></div><div id="nearer"></div><canvas id="marks"></canvas><div id="table"></div><div id="film"><i><b></b></i><i class="leak"></i><i class="leak two"></i></div><div id="flash"></div>
 <div id="wait"><b></b><span></span></div>
 <div id="bar"><button class="i" id="prev" title="Previous">&#xE892;</button><button class="i" id="play" title="Play or pause (Space)">&#xE769;</button><button class="i" id="next" title="Next">&#xE893;</button><span id="name"></span><button id="style" title="Change the style (S)"></button><button id="remix" title="Another cut of this song (R)">Remix</button><button class="i" id="close" title="Close (Esc)">&#xE711;</button></div>
-<script src="photos.js"></script><script src="scenes.js"></script><script src="soul.js"></script><script src="effects.js"></script><script src="effects.own.js"></script><script src="player.js"></script><script src="worlds.js"></script><script src="collage.js"></script>
+<script src="whole.js"></script><script src="photos.js"></script><script src="scenes.js"></script><script src="soul.js"></script><script src="effects.js"></script><script src="effects.own.js"></script><script src="tricks.js"></script><script src="drawn.js"></script><script src="keepsakes.js"></script><script src="player.js"></script><script src="worlds.js"></script><script src="collage.js"></script>
 </body></html>

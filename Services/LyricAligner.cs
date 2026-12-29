@@ -215,10 +215,13 @@ public static partial class LyricAligner
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DIsland", "WordTimes");
 
     /// <summary>One file for each text with its line times, so other lyrics for the song never get these times.</summary>
-    private static string FileOf(Lyrics lyrics)
+    private static string FileOf(Lyrics lyrics) => Path.Combine(Folder, KeyOf(lyrics) + ".json");
+
+    /// <summary>Stands for exactly these lyrics with these line times.</summary>
+    public static string KeyOf(Lyrics lyrics)
     {
         var text = string.Join("\n", lyrics.Lines.Select(l => l.Start.TotalSeconds.ToString("F2", CultureInfo.InvariantCulture) + l.Text));
-        return Path.Combine(Folder, Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text)))[..32] + ".json");
+        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text)))[..32];
     }
 
     public static bool Wants(Lyrics? lyrics) => lyrics is { Synced: true, Instrumental: false } && lyrics.Lines.Any(l => l.Words is null && Split(l.Text).Length > 1);

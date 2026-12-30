@@ -86,7 +86,7 @@ without it. After an update, a What's New window lists the changes.
 ## What's new in 1.6
 
 - **Music showcase:** a full-screen montage for every song, in seven styles, with over 600 word effects
-  ([more](#music-showcase)).
+  ([more](#music-showcase)). It's recommended to download every single one of its [picture packs](https://github.com/H7gamer/d-island/releases/tag/packs-1).
 - **Lyrics in the island:** line by line, or word by word for many songs ([more](#lyrics)).
 - **Two models of our own,** experimental and off by default: one times the words of a song by listening, the other
   picks the words that should stand out. Both run on your PC.
@@ -334,10 +334,10 @@ It needs Microsoft Edge WebView2 (part of Windows 11) and uses about 450-800 MB 
 default because it looks lyrics up like the Lyrics option does, but only while it's open.
 
 **Picture packs (optional).** Thousands more free photos, sorted by word, so "rose" brings a rose and songs repeat less. In many of them clouds drift, water
-ripples or leaves sway. They're separate files, as together they have hundreds of MB, and aren't published yet. Add them with Settings > Music & Activities > "Add picture pack". They work without the internet.
+ripples or leaves sway. They're separate files, as together they have hundreds of MB: [download them here](https://github.com/H7gamer/d-island/releases/tag/packs-1). **It's recommended to download every single one,** cutouts included (seven files, 925 MB). Add each with Settings > Music & Activities > "Add picture pack". They work without the internet.
 
 **Cutouts (optional).** Small things cut out of free photos, which come to the words that name them: a butterfly settles on "butterfly", a paper lantern swings in
-beside "light", a round moon can stand for the O in "moon". They match a colour that is sung, such as "blue butterfly". They come in files of their own, "D-Island cutouts" (three so far, with 1,256, 1,626 and 799, in 31, 36 and 18 MB; not published yet), added the same way as a picture pack.
+beside "light", a round moon can stand for the O in "moon". They match a colour that is sung, such as "blue butterfly". They come in files of their own, "D-Island cutouts" (three so far, with 1,256, 1,626 and 799, in 31, 36 and 18 MB; on the same page), added the same way as a picture pack.
 
 **AI pictures (optional, free).** Settings > Music & Activities > "AI pictures in the music showcase" has pictures made for each song
 with your own free [Cloudflare](https://developers.cloudflare.com/workers-ai/) account: 10,000 units a day, about 95 pictures, and

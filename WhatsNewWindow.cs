@@ -41,7 +41,7 @@ public static class WhatsNew
                 new Item("\uE945", "#FFFFD60A", "Words that act",
                     "Over 600 word effects, and long notes stretch as they're sung."),
                 new Item("\uE8B9", "#FF30D158", "Picture packs",
-                    "The music showcase can use extra packs of photos and cutouts. They will come as separate downloads."),
+                    "Thousands more photos and cutouts for the music showcase, on D-Island's GitHub page. It's recommended to download every single one."),
             }),
             new Page("Lyrics", new[]
             {

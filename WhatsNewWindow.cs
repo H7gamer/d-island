@@ -30,6 +30,11 @@ public static class WhatsNew
 
     public static readonly IReadOnlyList<Release> Releases = new[]
     {
+        new Release(new Version(1, 6, 1), new[]
+        {
+            new Item("\uE896", "#FF30D158", "Download button",
+                "Forgot to add a download button for picture packs and cutouts."),
+        }),
         new Release(new Version(1, 6, 0), new[]
         {
             new Page("Music showcase", new[]
@@ -41,7 +46,7 @@ public static class WhatsNew
                 new Item("\uE945", "#FFFFD60A", "Words that act",
                     "Over 600 word effects, and long notes stretch as they're sung."),
                 new Item("\uE8B9", "#FF30D158", "Picture packs",
-                    "Thousands more photos and cutouts for the music showcase, on D-Island's GitHub page. It's recommended to download every single one."),
+                    "The music showcase can use extra packs of photos and cutouts, which are separate downloads."),
             }),
             new Page("Lyrics", new[]
             {
@@ -205,7 +210,7 @@ public sealed class WhatsNewWindow : Window
             Margin = new Thickness(0, 4, 0, 8),
         });
 
-        // The newest version page by page; the ones before it share a last page that scrolls. All pages are
+        // The newest version, and others that came with several pages, page by page; the rest share a last page that scrolls. All pages are
         // laid out at once, so the window keeps its size when they change.
         var pages = new List<ScrollViewer>();
         var stack = new Grid();
@@ -233,17 +238,19 @@ public sealed class WhatsNewWindow : Window
             Foreground = Secondary,
             Margin = new Thickness(0, 12, 0, 0),
         };
-        foreach (var page in releases.Take(1).SelectMany(r => r.Pages))
+        var paged = releases.Where((r, i) => i == 0 || r.Pages.Count > 1).ToList();
+        foreach (var (release, page) in paged.SelectMany(r => r.Pages.Select(p => (r, p))))
         {
             var list = new StackPanel();
-            if (page.Title.Length > 0) list.Children.Add(Heading(page.Title));
+            var version = releases.Count > 1 ? $"Version {release.Version}" : "";
+            if (page.Title.Length + version.Length > 0) list.Children.Add(Heading(string.Join("  ·  ", new[] { version, page.Title }.Where(t => t.Length > 0))));
             foreach (var item in page.Items) list.Children.Add(ItemRow(item));
             AddPage(list);
         }
-        if (releases.Count > 1)
+        if (releases.Count > paged.Count)
         {
             var earlier = new StackPanel();
-            foreach (var release in releases.Skip(1))
+            foreach (var release in releases.Except(paged))
             {
                 earlier.Children.Add(Heading($"Version {release.Version}"));
                 foreach (var item in release.Pages.SelectMany(p => p.Items)) earlier.Children.Add(ItemRow(item));

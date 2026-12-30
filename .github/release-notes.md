@@ -1,6 +1,9 @@
 **D-Island {VERSION}**, a Dynamic Island for Windows 10 and 11.
 
-### What's new in 1.6.0
+### What's new in 1.6.1
+- Forgot to add a download button for picture packs and cutouts.
+
+### New in 1.6.0
 - **Music showcase:** a full-screen montage for every song, made on your PC. The lyrics move with the song over pictures of what it sings about, in seven styles: Cinematic, Hype, Clean, Dreamy, Theatre, Cosmos and Collage. There are over 600 word effects, and long notes stretch as they're sung. Off by default: Settings > Music & Activities > Music showcase. It needs Microsoft Edge WebView2 (part of Windows 11) and 450 MB to about 1 GB of memory, given back when it closes.
 - **Picture packs:** 4,848 more photos and 3,681 cutouts for the music showcase, in seven files (925 MB). [Download them here](https://github.com/H7gamer/d-island/releases/tag/packs-1); **it's recommended to download every single one**, as the pictures then fit the words better and repeat less. Add each file with Settings > Music & Activities > Add picture pack.
 - **Lyrics:** line by line, or word by word for many songs, on the music card and in the closed island. Click a line to jump there. They come from [LRCLIB](https://lrclib.net); Spotify, Apple Music and YouTube Music are optional and unofficial. Off by default.

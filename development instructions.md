@@ -918,7 +918,7 @@ dotnet run -c Release              # everyday use
   (`LastRunVersion` < current), automatic or manual update alike, never on a fresh install; also
   from Settings > Updates. **Every release needs an entry in `WhatsNew.Releases`** (and the "What's
   new" part of `.github/release-notes.md`). Without one, the window falls back to the latest entry.
-  A release can have several `Page`s (since 1.6.0): Back, Next, the arrow keys. Earlier versions share one last page.
+  A release can have several `Page`s (since 1.6.0): Back, Next, the arrow keys. Other versions with several pages keep them; the rest share one last page.
 - **Button styles** (`ButtonStyle`, `ButtonRoundness`, `StyleIconButtons`; Settings > Appearance > Buttons):
   Solid (default), Liquid Glass, Accent, Outline, Minimal. `ApplyButtonLook` puts the brushes and corners into the
   window's resources, which the templates read with `DynamicResource`. The island has its own `ChipButton`;

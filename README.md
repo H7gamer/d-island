@@ -334,7 +334,7 @@ It needs Microsoft Edge WebView2 (part of Windows 11) and uses about 450-800 MB 
 default because it looks lyrics up like the Lyrics option does, but only while it's open.
 
 **Picture packs (optional).** Thousands more free photos, sorted by word, so "rose" brings a rose and songs repeat less. In many of them clouds drift, water
-ripples or leaves sway. They're separate files, as together they have hundreds of MB: [download them here](https://github.com/H7gamer/d-island/releases/tag/packs-1). **It's recommended to download every single one,** cutouts included (seven files, 925 MB). Add each with Settings > Music & Activities > "Add picture pack". They work without the internet.
+ripples or leaves sway. They're separate files, as together they have hundreds of MB: [download them here](https://github.com/H7gamer/d-island/releases/tag/packs-1). **It's recommended to download every single one,** cutouts included (seven files, 925 MB). Add them with Settings > Music & Activities > "Add picture pack". They work without the internet.
 
 **Cutouts (optional).** Small things cut out of free photos, which come to the words that name them: a butterfly settles on "butterfly", a paper lantern swings in
 beside "light", a round moon can stand for the O in "moon". They match a colour that is sung, such as "blue butterfly". They come in files of their own, "D-Island cutouts" (three so far, with 1,256, 1,626 and 799, in 31, 36 and 18 MB; on the same page), added the same way as a picture pack.

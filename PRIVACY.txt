@@ -2,7 +2,7 @@ D-ISLAND PRIVACY STATEMENT
 What D-Island reads, where it goes, and what is stored
 
 D-Island by h7 (ibuildrigs) - https://ibuildrigs.com
-Applies to D-Island version 1.6.0.
+Applies to D-Island version 1.6.1.
 
 
 IN SHORT
@@ -75,7 +75,7 @@ These services receive your IP address as part of any internet request, and hand
 - %LocalAppData%\DIsland\BigWords\: which words you chose to be large, what the model worked out for each song, what it learned from your choices, and how often and when you last played a song in the music showcase, as numbers under a code made from the lyrics; no titles, lyrics or sound (only if you switched that on). The songs you play least are deleted when they take more than 50 MB together. Switching it off doesn't delete these files.
 - %LocalAppData%\DIsland\Players\: a separate browser profile for each of Spotify, Apple Music and YouTube Music, with its cookies and cached pages and, for Spotify and Apple Music, your sign-in (only if you switched that service on or opened its sign-in). Someone with access to your Windows account could use these sign-ins. Switching the option off clears the profile and signs you out; some empty browser files stay. D-Island doesn't save the lyrics from these services.
 - %LocalAppData%\DIsland\MusicMode\: the working files of the browser component (Microsoft Edge WebView2) that draws the music showcase (only if you opened it). The songs and lyrics shown are not saved there.
-- %LocalAppData%\DIsland\Pictures\: the picture packs you added in Settings, copied as they are. They are read on this PC only; which pictures a song gets isn't sent or saved anywhere. The button in Settings deletes them.
+- %LocalAppData%\DIsland\Pictures\: the picture packs you added in Settings, copied as they are. "Get picture packs" only opens their page on GitHub in your browser; D-Island doesn't download them itself. They are read on this PC only; which pictures a song gets isn't sent or saved anywhere. The button in Settings deletes them.
 - %LocalAppData%\DIsland\AiStills\: the pictures made by Cloudflare, the newest 400, and how many were made today (only if you switched on AI pictures). The button in Settings deletes the pictures; switching the feature off doesn't.
 - %LocalAppData%\DIsland\cloudflare.key: your Cloudflare account ID and API token, encrypted by Windows for your user account, until you remove the account in Settings.
 - %LocalAppData%\DIsland\Fonts\: copies of font files you add in Settings, until you remove them there.

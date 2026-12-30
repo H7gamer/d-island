@@ -2045,25 +2045,46 @@ public partial class SettingsWindow : Window
     {
         var group = new StackPanel { Margin = new Thickness(0, 4, 0, 0) };
         var status = new TextBlock { Foreground = Secondary, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 4) };
-        var add = new Button { Style = (Style)FindResource("ChipButton"), Content = "Add picture pack…", Margin = new Thickness(0, 0, 8, 0) };
-        var remove = new Button { Style = (Style)FindResource("ChipButton"), Content = "Remove picture packs" };
+        var add = new Button { Style = (Style)FindResource("ChipButton"), Content = "Add picture pack…", Margin = new Thickness(0, 0, 8, 4) };
+        var get = new Button { Style = (Style)FindResource("ChipButton"), Content = "Get picture packs", ToolTip = "Opens the download page on GitHub", Margin = new Thickness(0, 0, 8, 4) };
+        var remove = new Button { Style = (Style)FindResource("ChipButton"), Content = "Remove picture packs", Margin = new Thickness(0, 0, 0, 4) };
+        get.Click += (_, _) =>
+        {
+            try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(PicturePack.Page) { UseShellExecute = true }); }
+            catch (Exception) { /* no browser */ }
+        };
         add.Click += async (_, _) =>
         {
-            var dialog = new Microsoft.Win32.OpenFileDialog { Title = "Add picture pack", Filter = "Picture packs|*.zip" };
+            var dialog = new Microsoft.Win32.OpenFileDialog { Title = "Add picture packs", Filter = "Picture packs|*.zip", Multiselect = true };
             if (dialog.ShowDialog(this) != true) return;
-            (add.IsEnabled, status.Text) = (false, "Copying the pack…");
-            await Work(() => PicturePack.Add(dialog.FileName), "This isn't a picture pack, or it couldn't be copied");
+            (add.IsEnabled, remove.IsEnabled) = (false, false);
+            var files = dialog.FileNames;
+            var failed = new List<string>();
+            for (var i = 0; i < files.Length; i++) // one that can't be added doesn't stop the others
+            {
+                var file = files[i];
+                status.Text = files.Length == 1 ? "Copying the pack…" : $"Copying pack {i + 1} of {files.Length}…";
+                try { await Task.Run(() => PicturePack.Add(file)); }
+                catch (Exception ex) when (PicturePack.IsBroken(ex))
+                {
+                    App.LogError(ex);
+                    failed.Add($"{System.IO.Path.GetFileName(file)} ({ex.Message.TrimEnd('.')})");
+                }
+            }
+            await Work(() => { }, "");
+            if (failed.Count > 0) status.Text = $"Not a picture pack, or it couldn't be copied: {string.Join(", ", failed)}. {status.Text}";
         };
         remove.Click += async (_, _) => await Work(PicturePack.Remove, "The packs couldn't be removed");
         var buttons = new WrapPanel { Margin = new Thickness(0, 4, 0, 4) };
+        buttons.Children.Add(get);
         buttons.Children.Add(add);
         buttons.Children.Add(remove);
         group.Children.Add(buttons);
         group.Children.Add(status);
         panel.Children.Add(group);
         Note(panel,
-            "A picture pack adds thousands of photos to the music showcase, or cut-outs that come to the words, so each word gets its own and songs repeat less. It's a large file that comes " +
-            "separately from D-Island and stays on this PC. Without one, the built-in photos play.");
+            "It's recommended to download every single one, from D-Island's page on GitHub (seven files, 925 MB); you can choose them all at once when you add them. A picture pack adds thousands of photos to the music showcase, or cut-outs that come to the words, so each word gets its own and songs repeat less. It " +
+            "stays on this PC, so you can delete the downloads afterwards. Without one, the built-in photos play.");
         _ = Work(() => { }, "");
 
         async Task Work(Action action, string problem)

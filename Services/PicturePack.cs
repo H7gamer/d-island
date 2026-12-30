@@ -295,6 +295,9 @@ public static class PicturePack
         catch (Exception ex) when (IsBroken(ex)) { return null; }
     }
 
+    /// <summary>The page with all the packs. Its release must never be GitHub's "latest", which the updater reads.</summary>
+    public const string Page = $"https://github.com/{UpdateService.Repository}/releases/tag/packs-1";
+
     /// <summary>Copies a pack into the folder, if it is one; returns how many pictures it has. Not for the UI thread: a pack has hundreds of MB.</summary>
     public static int Add(string path)
     {

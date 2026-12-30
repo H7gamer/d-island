@@ -7,7 +7,7 @@ namespace DIsland.Services;
 /// The choices in a montage that depend on each other, made for the whole song at once: which scene plays when (a beam
 /// search), and where a line is cut (dynamic programming). Deciding one line after the other, a scene for a small word
 /// often left no room for the important one right after it. The numbers it aims at were measured in other people's
-/// lyric edits (see "Music mode" in CLAUDE.md).
+/// lyric edits (see "Music mode" in "development instructions.md").
 /// </summary>
 public static class MontagePlanner
 {

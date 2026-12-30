@@ -5,8 +5,6 @@ documentation is in `README.md`. This file is for whoever works on the code, peo
 assistants alike. It records what the code doesn't show: decisions and their evidence,
 measurements, Windows pitfalls, how to test, and what is still open.
 
-@CLAUDE.local.md
-
 ## Build, run and debug
 
 ```powershell
@@ -808,6 +806,7 @@ dotnet run -c Release              # everyday use
   - `DISLAND_WHISPER=<folder>`, `DISLAND_CHECK_LOG=<txt>`, `DISLAND_CHECK_TEST` (see `TestCheck`). Not yet: a whole check while a song plays, the download button, wrong lyrics for a real song, other languages.
 - **Picture packs** (`PicturePack`; Settings > Music & Activities > Add picture pack): zips of photos in `%LocalAppData%\DIsland\Pictures`, read without unpacking, any number side by side, no restart.
   - **A file of its own,** as 4,848 photos in four packs take about 840 MB (some 170 KB each). Made in batches, each batch a pack that works alone. Never upload one without the maintainer's word.
+    All seven are published (30 December 2026) as the GitHub release `packs-1`. Such a release must never be "latest" (`--latest=false`): the updater reads only that one. Two pictures in cutouts 2 are marked "No restrictions" instead of CC0 (a model train, a bed of 1895); the maintainer wants them in, and the notes say so.
   - **Inside:** `index.json` (`{f, w: words, main one first, s: scene, r: side for the words, m?: motion map, n: how many of the words, from the first, a person checked, k: its look, a?: an animal, by, page, licence}`) and `CREDITS.txt`.
   - **Choosing** (`Choose`, December 2026): every photo gets points: its main word (7), a word a person checked (6, `n` in the index), what is close to it (`Kin`, up to 3) or only its title says it (3.5: a sky
     "at night" once got a campfire), other things its lines name, minus what contradicts them or the song (`Clashes`), minus what looks like an earlier photo (`k`: the colours of 4 x 3 fields). Strong parts get

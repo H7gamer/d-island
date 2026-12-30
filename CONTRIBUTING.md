@@ -20,7 +20,7 @@ dotnet run -c Release
 .\tools\build-installer.ps1   # installer; needs Inno Setup 6
 ```
 
-`CLAUDE.md` is the developer handbook: architecture, Windows quirks, design decisions with their
+[`development instructions.md`](development%20instructions.md) is the developer handbook: architecture, Windows quirks, design decisions with their
 evidence, measurements, debug hooks and test scripts. Read the parts that touch your change.
 
 ## Guidelines

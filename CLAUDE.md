@@ -145,7 +145,7 @@ dotnet run -c Release              # everyday use
 | `MusicCurtain.cs` | Music mode opening and closing: the island spreads over the screen like gel, and pulls back (see Decisions). |
 | `MusicMode/collage.js` | The Collage style: its own renderer (table, posters, camera), the poster designs and the mood that chooses them. |
 | `Services/PicturePack.cs`, `tools/scenes/pack.py` | Thousands of photos for music mode in a zip of their own, chosen by word; the script that makes it (see Decisions). |
-| `Services/SmallThings.cs`, `ThingDeeds.cs`, `MusicMode/keepsakes.js`, `tricks.js`, `drawn.js`, `tools/scenes/cutouts.py` | Cutouts that come to the words: choosing, what happens to them in the line, moving, their tricks, and the script that makes them (see Decisions). |
+| `Services/SmallThings.cs`, `ThingDeeds.cs`, `MusicMode/keepsakes.js`, `tricks.js`, `drawn.js`, `objects.js`, `tools/scenes/cutouts.py` | Cutouts that come to the words: choosing, what happens to them in the line, moving, their tricks, and the script that makes them (see Decisions). |
 | `Services/AiStills.cs` | Optional pictures for music mode from the user's own free Cloudflare account (see Decisions). |
 | `Services/SceneWords.cs`, `.txt`, `tools/scenes/` | What the lyrics sing about, in any language; the scripts that make the pictures and the dictionary. |
 | `Services/WordTimes.cs` | Finds impossible word times; estimates them where there are none (music mode only). |
@@ -611,6 +611,16 @@ dotnet run -c Release              # everyday use
       The slider's own value is as late as what Windows gets, so it's no better clock. If it isn't found, no seeking for a minute.
     - Apple's web player has no better way: it reads its own audio element's time. Its code may not be copied or adapted. The desktop app's lyrics are compiled code.
     - Not yet: in the running island (a click on a line, music mode beginning a song again), the app minimized, a change to the next song, several songs by ear, the web player, Bluetooth headphones (their delay adds to all of this).
+  - **Apple times syllables** ("wa|ter|fall "), which music mode showed as words of their own until December 2026. The lyrics card still lights them one by one. `WordTimes.Whole` joins them for music mode and `BigWords`: a word is what stands
+    between the line's spaces, as for both models, which split the line's text that way. Unspaced scripts (Japanese, Chinese, Thai …) keep their parts. Choices of large words made by syllable are carried over, songs heard by syllable are heard again.
+    - **`LyricWord.Parts`** keeps the syllables' times for the page (`syllables` in `player.js`). Effects that move letters start each syllable at its own time; for the others the word comes in one piece and its syllables light up in it (34 effects
+      with a painted fill need a mask, as they ignore opacity). Joined scripts are one piece of text again once sung, or a seam shows. A scene leaves after the last *syllable*. Words without parts take the same path as before. Echo, Spread, Orbit and titles move whole words.
+    - **Held notes** (December 2026, all styles but the calm version): the word itself gets 2 to 4 more letters ("loveee"; 2 for words of 7 or more; the maintainer: not too much), each a syllable with its own time (`stretched` in `player.js`), so every layout has room for them. This replaced copies of the last letter
+      beside the word, only in Cinematic's `Lead`. `goesOn` knows how scripts write it: the last letter; the vowel's own letter in Indian scripts (வருதேஏஏ, नीईई; the same distance from its sign in all of them); ー for kana. Not for Chinese, Korean, Arabic, Hebrew, "I".
+      `WordTimes.Held` decides: 1.3 s or more (1.6 for learned times), 2.5 times this song's usual word, and 8 s from the next one; until the word's end, else the next word in its line (4 s at most). Never from estimated times. 28 cached songs: 131 of 7,844 words, 0 to 12 a song.
+      The main word is now: the user's choice, a held word, the model's clear favourite (0.4 ahead), the pictured one. The model's strongest word always has 1, so a choice is told by its values, 1 and 0.2 only.
+    - **Checked** with made-up lines: 145 checks in 12 kinds of line (9 scripts), all letter effects readable by syllable, pictures in Latin, Tamil, Hindi and Arabic, jumping back (same picture). Not yet: a real song with Apple's lyrics, live by eye, frame rate, every effect.
+    - A Release build ignores `DISLAND_BIGWORDS`: a test against one wrote a made-up choice into the real folder (removed). Use a Debug build.
   - **Held words glow** (`LyricLine.HeldUntil`: 1 to 8 s; `Glow`): until the word's own end if the source has one, else the next word's start. A last word without an end
     gets none, as its length would be a guess. The word is blurred once into a picture behind the text, and only its opacity animates (30 fps; no animation in Battery
     saver or without Windows' animations; none in High contrast). Cost with two held words in every 4 s line, on battery: 15.0% of a core against 11.7% without held words
@@ -630,7 +640,7 @@ dotnet run -c Release              # everyday use
       pages, signing out; YouTube Music live (first search about 7 s, then 1-2 s). **Not yet:** anything signed in, so Spotify's and Apple's real answers, the title's element and
       the cookie names (`sp_dc`, `media-user-token`) are unconfirmed; the options and the whole lookup on screen; the browser's memory; YouTube's cookie page (gives up).
   - Never put real lyrics in tests, docs or screenshots: use made-up lines.
-- **Music mode** (`MusicMode`, off by default; the whole plan, with video, editor and sharing, is in `MONTAGE-PLAN.md`):
+- **Music mode, called "Music showcase" since 1.6.0** wherever users see it (the maintainer's choice; code, settings file and these notes keep the old name, as does `LICENSE.txt`) (`MusicMode`, off by default; the whole plan, with video, editor and sharing, is in `MONTAGE-PLAN.md`):
   - **A second process of the same exe,** as WebView2 and the graphics driver take 290-390 MB; ending it gives all of it back. JSON lines over
     stdin/stdout. It leaves when its input ends, so also when the island crashes (0.2-0.4 s).
   - **`loaded` waits for `DOMContentLoaded`:** `player.js` isn't the last script, and a song that came before the others stopped the page ("World is not defined"): black for the whole song, once in some runs.
@@ -643,7 +653,7 @@ dotnet run -c Release              # everyday use
     On 300 made-up songs, before → after, in Cinematic: named things shown 76 → 94%, repeats that keep their scene 58 → 76%, A-B-A 9 → 3%, small words left hanging 45 → 15%.
     **Pitfall:** a plan that never cuts looks cheapest until its scene ends, so it crowded out all others and one scene lasted the whole song; hence `Due`. A check for scenes over 50 s guards it.
   - **No album cover in a montage** (maintainer): it came up in the breaks and looked random. It only gives the colours.
-  - **Pictures follow the lyrics** (`SceneWords`): ~80 things in 326 languages (36,180 words, Wikidata, CC0), found on this PC. Windows' `elscore.dll`
+  - **Pictures follow the lyrics** (`SceneWords`): ~80 things with photos and 46 more in 350 languages (45,329 words, Wikidata, CC0), found on this PC. Windows' `elscore.dll`
     names the language of each script in the song; else the language that knows most words. Without it, German "see" (lake) would match English.
     Endings (Turkish, Tamil, Korean …), stems (Slavic …), glued prefixes (Arabic, Hebrew) and unspaced scripts each have their own rule. Single words only: no figures of
     speech, no negation. Romanised lyrics are known for Hindi and Tamil only. `Views` in `Montage.cs` maps a thing to a scene. The pictured word is also the big one.
@@ -672,8 +682,8 @@ dotnet run -c Release              # everyday use
     the big one. None of it in the calm version, except slower photos. Only small flying things may be cut out.
   - **A missing or broken picture** is reported (`send('error')`) and the words go on without it. `photos.py` checks that every listed file exists: three field photos once pointed at files that weren't there, and their scene never appeared.
   - **A song without a length** (a live stream, or a player that sends it a moment later) counts as 10 minutes long: with 0 there were no shots, and the page threw on every frame (seen in real use).
-  - **Techniques** come from looking at 187 lyric edits (December 2026): script across capitals (`Across`), a camera that goes along the sentence (`Trail`), the last letter of a long note going on (`held`, only
-    with real word times), a faint huge copy of the word, one colour for a whole song (every third cut), a turning cut. Only ideas were taken, no pictures.
+  - **Techniques** come from looking at 187 lyric edits (December 2026): script across capitals (`Across`), a camera that goes along the sentence (`Trail`), the letters of a long note going on (see
+    Held notes under Lyrics), a faint huge copy of the word, one colour for a whole song (every third cut), a turning cut. Only ideas were taken, no pictures.
   - **Rebuilt from lyric edits** (December 2026: 46 of them measured while they played in the browser, 12 looked at frame by frame; nothing was downloaded, only ideas were taken):
     `Flight` (words in 3D space, the camera flies between them, then shows them all), `Block` (rows of different kinds, equally wide, one word perhaps on its side), `Through` (the last words
     rush past the camera), `lightsOn` (a scene flickers up once; never within 1.2 s of a flash or swap, so it stays under three changes a second), and `book` lettering (Abril Fatface with Playfair
@@ -761,9 +771,10 @@ dotnet run -c Release              # everyday use
   - **Memory:** a blurred word starting six times its size took 150 MB for one second; `pose` now stops at about 2.4 times. The same 26 s of Cosmos at their highest: 691 MB without effects, 815 with.
   - **Checked:** each effect in still pictures, in Latin and once in Tamil or Arabic; the player with four real Tamil songs in still pictures, calm, seeking back (same picture). 16 s live: Theatre 54-58 fps, 66-81% of a core, GPU 36-41%;
     Cosmos 56-60 fps, 82% and 55%; Hype 85% and 31%, once 43-52 fps. 516-691 MB; one run of Theatre read 1,231 MB, which five more didn't repeat: cause not found. Not yet: watched with sound, by ear or by a person, every effect in every script.
-- **Learned word times** (`LearnWordTimes`, off by default, December 2026; experimental, **not to be released until the maintainer is satisfied**): in music mode, a song whose lyrics have no word times is
+- **Learned word times** (`LearnWordTimes`, off by default, December 2026; experimental, released with 1.6.0 on the maintainer's word): in music mode, a song whose lyrics have no word times is
   recorded in memory (WASAPI loopback), and after it `LyricModel` (2.77 M values, trained by us on freely licensed speech, FLEURS, on Colab) and `LyricAligner` place the words. Used from the next time the song plays.
   - **It tests itself on each song:** every second line's known time is hidden and has to be found. Only if its error is at most 0.8 of the letter count's are the times used (`Guessed`, so no held letters).
+    At least 8 such lines, or 5 in a short song if the error is under 0.15 s and half of the letter count's: a song of 16 lines had 0.05 / 0.17 s and was thrown away for having too few (December 2026). The first words of lines are tested, not those inside.
   - **Hidden lines, mean error (model / letter count):** 40 held-out English sentences (speech, no music) 0.12 / 0.63 s; one real Tamil song 0.55 / 0.64 s, so not used
     (English-only model 0.18 and 0.84 s; half-trained English + Tamil 0.48 s on the song: one song's result swings a lot). The goal of 0.15 s isn't met on singing. No English song was tested yet.
   - **One switch for all of it** (maintainer): off, music mode must work exactly as before. Checked against a build without any of this: 840 made-up montages identical, no different effect in 490 shots.
@@ -773,7 +784,7 @@ dotnet run -c Release              # everyday use
   - The C# network gives exactly the numbers of the Python one (10,716 moments). 7-8 s for a 214 s song in Release, 38 s in Debug, on a lowest-priority thread; up to 100 MB for a moment.
   - `DISLAND_WORDS_TEST="wav|lrc|offset|result[|live]"` (16 kHz mono) places a recording's words and ends; `live` plays it and listens. `DISLAND_LYRIC_MODEL=<bin>` tries another model, `DISLAND_WORDS_LOG=<txt>` logs each song.
     Training code and weights: `artifacts/lyrics-model` (not in git); `pack.py` makes the `.bin`.
-- **Large words** (`BigWords`, off by default, December 2026; experimental, **not to be released until the maintainer is satisfied**): sets `LyricWord.Impact`, so layouts, the main word and sizes follow it.
+- **Large words** (`BigWords`, off by default, December 2026; experimental, released with 1.6.0 on the maintainer's word): sets `LyricWord.Impact`, so layouts, the main word and sizes follow it.
   - **Off, nothing changes:** the word-timing numbers and three montages were byte for byte those of the build before it.
   - `WordEmphasis` (3.1 M values) is `round3.py`'s network in C#: at most 0.000004 off in 24 lines. It needs the word times, known or placed by `LyricModel`, and has four answers; "stressed on purpose" is used. On 164 lines of
     5 Tamil songs that the maintainer marked without seeing its pick, it was right in 85% ("strongest" 71%, "as people hear it" 65%, chance 44%). **Marks made with the pick in sight mislead:** they had pointed to "as people
@@ -820,7 +831,7 @@ dotnet run -c Release              # everyday use
   - **Mist, sun glitter, rush blur** (`scenes.js`): seen in a reel the maintainer sent. Mist must never be cut off at a limit: `min(.62, ...)` showed as grey blobs with hard edges over dark photos.
     Cost with mist: 65% of a core, GPU 37% (29% before), 56-57 fps, 583 MB.
 - **Cutouts** (`SmallThings`, `keepsakes.js`; December 2026): small things cut out of photos come to the words that name them, in packs of their own ("D-Island cutouts N.zip", added like picture packs, `things.json` in them). Never people, hands or writing.
-  - **Words and kinds:** each of the 80 words has kinds that suit it, best first (`Kinds`): "sea" gets shells, fish and starfish. It must be plain why a thing comes (maintainer: "thunder" got a folded umbrella): thunder gets lightning, a tear drops,
+  - **Words and kinds:** each word has kinds that suit it, best first (`Kinds`): "sea" gets shells, fish and starfish. It must be plain why a thing comes (maintainer: "thunder" got a folded umbrella): thunder gets lightning, a tear drops,
     a star a star, a window nothing. Collage and Hype take cartoon bolts (`toon`), the others real-looking ones. Tears and rain are small drops that form under the letters and fall (`drip`); one large drop beside the word read as a letter.
   - **What the line says happens to it** (`ThingDeeds`: 28 deeds such as break, fall, burn, freeze, leave; 21 languages, our own list; 48 made-up lines, all right): a heart in "you broke my heart" cracks in two. It also weighs in which word gets a cutout and
     which kind (`Suits`). `Does` holds the line's deeds, nearest first, then with "~" those of the lines around it.
@@ -833,9 +844,16 @@ dotnet run -c Release              # everyday use
   - **Played with three real songs** (Collage, December 2026; "Moonlight", "telepatía", "See You Again", the player's own window recorded): a word that borrows its cutout ("tonight": moon) takes another one if the thing itself is sung within 7 s ("moonlight"); a "go" or "come"
     more than two words away does nothing to a cutout; "fast asleep" doesn't run. "Moonlight": the 362 word times fit the recorded sound best at 0.02 s, but its line starts alone at 0.98 s, so that is a hint, not a proof; for the other two the beat hid the voice, or there was no sound.
   - **Rare in Cinematic** (maintainer): at least 12 s apart, 10.7 -> 5.6 a song on the cached songs; the other styles as before (3.3-3.6 a minute).
-  - **For a larger dictionary later** (the maintainer wants one): of the words the cached songs use most, these name something and are unknown: eyes, world, life, phone, face, money, floor, table, gun, crown, mirror, ring, war, vision, red and blue.
+  - **46 more words** (December 2026, `tools/scenes/objects.py`): things only cutouts and drawings show: eyes, phone, money, mirror, door, letter, world, lips … No photos or scenes, and nothing they mean was taken from the first 80 (but for feathers in Russian, Ukrainian and Tamil, which were birds and wings). 7 come from the packs
+    (keys, feathers, fish, shells, cups …), 10 are a picture of a mixed kind (`Within`: a globe among "travel"), 32 are drawn (`MusicMode/objects.js`). Heaven, galaxy and universe now mean sky, star and night. Eyes, the world, life and the mind are in many songs, so they count a little less.
+    - **Paper emojis** (`cut` in `objects.js`; the maintainer's idea) for words without a thing of their own: life (a beating heart or a seedling), mind (a brain that gets an idea), face and smile (it laughs, or cries when the line loses something), war (swords that meet).
+      Drawn by us, not taken from a font. German and Dutch "war", Spanish "cara", Turkish "yüz", "never mind" and Tamil "uyire" (my dear) are left out.
+    - **Checked:** 44 of the words in 22 languages, written down independently: 976 of 986 right, 1 of 199 look-alikes found ("midnight", which means the night anyway); the first 80 words read as before (3,352 right). 50 cached songs: 5.5 -> 6.8% of all words name something. Made-up songs in pictures (English, Tamil, Hindi, Korean).
+      Left out as they mean more: Turkish "altın", Arabic "ذهب", German "Geist", French "or" and "porte" alone, English "record".
+    - Wikidata's inflected forms of these words are missing (its query service was down): the common ones are written by hand. To add them: `lex/Q….json` in the folder of `words.py`, then run it again.
+  - **A cutout beside its word comes from the far side** (`beside`): a slow trick used to cross the word for two seconds.
   - **What a picture shows** (`t` in `things.json`, `Shows` in `tricks.js`): of 383 cutouts of mixed kinds, looked at one by one: a globe spins, a suitcase plops down. The numbers belong to `tagsheet.py`. Only a cutout's own line can break, burn, hit or lose it: an angel's wings broke because of the clock in the next line.
-  - **Tricks** (`tricks.js`): 123 for the first 42 kinds, 28 for deeds, 62 by what a picture shows, 24 for the drawn things and buildings; first the 42 kinds (an umbrella opens and twirls, a key turns) and one for each deed. `direct` decides for the whole song: the line, the lines around it, the song's strength against how lively a trick is (measured), the time its word
+  - **Tricks** (`tricks.js`): 123 for the first 42 kinds, 28 for deeds, 62 by what a picture shows, 24 for the drawn clocks, calendars and buildings, 36 for the things of `objects.js`; first the 42 kinds (an umbrella opens and twirls, a key turns) and one for each deed. `direct` decides for the whole song: the line, the lines around it, the song's strength against how lively a trick is (measured), the time its word
     has, no repeats. On the cached songs in three styles, a simple rule -> planned: done what the line says 93 -> 86%, what only the lines around say 7 -> 67%, the same trick within three 6.3 -> 2.2%, any trick 79 -> 91%.
     Adding one: `need`, `at`, `go(a, c)`, then `node tools/scenes/tricks.test.js`: broken numbers, jumps, things off the screen or never at rest. A comment in the middle of a one-line statement switches off the rest of it: happened once.
   - **Choosing** (`Choose`): planned for the whole song by dynamic programming: which words get one (the main word, long enough on screen, not what the photo behind already shows, not the same kind soon again, a pause that
@@ -851,6 +869,11 @@ dotnet run -c Release              # everyday use
     Pack 2: nature photos from iNaturalist cut on Colab (its free T4 took 7 minutes for 2,191; Chrome puts the tab to sleep, then run the last cell again), the Rijksmuseum's open linked data (`rijks.py`: keys, candlesticks, instruments; plain backgrounds, 90% cut cleanly),
     Wikimedia categories (it asks for 10 minute breaks; one request in 5 s), NASA's moon of every phase, Openclipart (cartoon bolts). Drawn by us: lightning, stars, drops, rainbows, the candles in the candlesticks. Umbrellas also in four colours.
     The 48 snowflakes are drawn by a script. Lists, decisions and scripts for the next pack: `artifacts/pictures/lists/cutouts` (not in git); `all.json` says what was kept, so nothing is looked at twice.
+  - **"D-Island cutouts 3"** (December 2026, 18 MB, 799, each looked at): photos for things that had none or few: guitar 15 -> 60, violin 14 -> 76, piano 4 -> 58, drum 5 -> 49, bell 2 -> 58, cake 9 -> 51, bee 5 -> 42, cup 13 -> 42, car 43 -> 96, train 12 -> 54, balloon 24 -> 35;
+    new: rings 52, guns 43, wine 27, swords 23, sweets 21, mirrors 20, locks and dice 12, crowns and phones 10. Still low: gift 2, radio 4, books and kites 6 (free photos show statues, medals and printed pages); those are mostly drawn. No clocks: hands in a photo can't spin.
+    From The Met's open access (CC0; its API refuses two programs at once), Wikimedia, WordPress, iNaturalist. Guns are turned to point left and swords upwards, as the tricks expect (`three/`). A cup without a heart in its foam has `t` "plain" and never stands for a heart.
+    - The liking for round pictures (words with an O) grows with how many there are: before, "balloon" showed 5 of 37 pictures, now 19. English "ring" counts only as a thing one wears (`IsRing`): "ring the bell" brought a finger ring. A cutout covers at most about a quarter of a small word's height (`over`).
+    - **Checked:** 6,818 checks with packs 1 to 3 in all seven styles, 18 lines with "ring", two made-up songs in pictures (Collage, Hype). Not yet: in the running island, a real song.
   - **Real songs** (47, every style): 3,087 of 3,757 shots that name something get one; 75 come within 1.5 s of the last, nearly all in Hype. The pack lost 10 umbrellas that read as shells, and coffee cups with a heart in the foam are shared by the heart words and "morning" (`cup`; the maintainer likes them).
     Words along an arc (`Orbit`) are no page elements: they give their place in `w.box`, or nothing comes to them.
   - **Vehicles, boats and fish** move only if one knows which way they look (`d`), else they'd come in backwards: then they just appear.
@@ -896,6 +919,7 @@ dotnet run -c Release              # everyday use
   (`LastRunVersion` < current), automatic or manual update alike, never on a fresh install; also
   from Settings > Updates. **Every release needs an entry in `WhatsNew.Releases`** (and the "What's
   new" part of `.github/release-notes.md`). Without one, the window falls back to the latest entry.
+  A release can have several `Page`s (since 1.6.0): Back, Next, the arrow keys. Earlier versions share one last page.
 - **Button styles** (`ButtonStyle`, `ButtonRoundness`, `StyleIconButtons`; Settings > Appearance > Buttons):
   Solid (default), Liquid Glass, Accent, Outline, Minimal. `ApplyButtonLook` puts the brushes and corners into the
   window's resources, which the templates read with `DynamicResource`. The island has its own `ChipButton`;

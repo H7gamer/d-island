@@ -29,7 +29,7 @@ Because D-Island can read notifications, the clipboard, calendars and media info
 
 THE WORD EMPHASIS MODEL AND COMMERCIAL PROJECTS
 
-The word emphasis model for music mode may not be used in commercial projects (see the separate terms at the end of LICENSE.txt). Any commercial project that uses it is unauthorised. To the extent permitted by law, h7, ibuildrigs, the contributors and affiliates of D-Island are not responsible for such a project breaking the licenses of the training recordings or the terms of service of third-party services, nor for what follows from it.
+The word emphasis model for the music showcase may not be used in commercial projects (see the separate terms at the end of LICENSE.txt). Any commercial project that uses it is unauthorised. To the extent permitted by law, h7, ibuildrigs, the contributors and affiliates of D-Island are not responsible for such a project breaking the licenses of the training recordings or the terms of service of third-party services, nor for what follows from it.
 
 
 NAMES AND TRADEMARKS

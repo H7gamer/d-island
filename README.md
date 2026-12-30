@@ -12,7 +12,7 @@ controls in a pill at the top of your screen.**
 
 ### [⬇ Download D-Island for Windows](https://github.com/H7gamer/d-island/releases/latest)
 
-[Features](#features) · [Install](#install) · [Pages](#pages) · [Settings](#settings) · [FAQ](#faq) · [What's new](#whats-new-in-14)
+[Features](#features) · [Install](#install) · [Pages](#pages) · [Settings](#settings) · [FAQ](#faq) · [What's new](#whats-new-in-16)
 
 <img src="docs/images/dynamic-island-for-windows.png" alt="D-Island, a Dynamic Island for Windows 11 and 10, showing a running timer and the expanded music player" width="100%">
 
@@ -83,7 +83,20 @@ without it. After an update, a What's New window lists the changes.
 > D-Island can read notifications and the clipboard, so a tampered copy could be dangerous: if you
 > install one, you do so at your own risk. See [NOTICE.txt](NOTICE.txt).
 
-## What's new in 1.5
+## What's new in 1.6
+
+- **Music showcase:** a full-screen montage for every song, in seven styles, with over 600 word effects
+  ([more](#music-showcase)).
+- **Lyrics in the island:** line by line, or word by word for many songs ([more](#lyrics)).
+- **Two models of our own,** experimental and off by default: one times the words of a song by listening, the other
+  picks the words that should stand out. Both run on your PC.
+- **PC Settings page,** and notifications only in the island.
+- **VLC support, alert sounds, emojis in color** and steadier glass.
+
+The music showcase and its models aren't perfect, and probably never will be. The author is currently working on a way for you
+to upload your own montages, for yourself or for everyone.
+
+### New in 1.5
 
 - **New Liquid Glass engine:** the Refractive style bends what's behind the island like a real lens, live on
   the GPU, with light that follows the pointer and a soft give when you press.
@@ -280,21 +293,21 @@ Two more options, both off by default: **Search more widely for lyrics** also tr
 title. **Check lyrics by listening** compares the lyrics with half a minute of the song on your PC and hides or replaces wrong
 ones. It needs a 583 MB download (Whisper) and about a minute of computing per check, and it can be mistaken.
 
-### Music mode
+### Music showcase
 
-Switch on Settings > Music & Activities > "Music mode", then click the full-screen button on the music card. The song's
+Switch on Settings > Music & Activities > "Music showcase", then click the full-screen button on the music card. The song's
 words play over the whole screen like a fan edit, while the music keeps playing in your own player. The island spreads over
 the screen like gel as it opens, and pulls back when you close it; that can be switched off.
 
 - **Large words (experimental, off by default):** with "Let a model choose the large words", D-Island listens to the song while it
-  plays in music mode and works out which words stand out, for the next time. Right-click a line in the lyrics on the music card to
+  plays in the music showcase and works out which words stand out, for the next time. Right-click a line in the lyrics on the music card to
   choose them yourself. After 30 lines it can learn your taste, on your PC. If you like, **Share my choices** saves a file without
   lyrics, titles or sound, which you can send on GitHub to improve the model for everyone.
 - **Made for each song, on your PC:** D-Island cuts the shots from the times of the words and takes the colors from the
   album art. Repeated lines come back with the same shots, and held words stretch or glow.
 - **Pictures of what the song sings about:** rain brings a street in the rain, the sea a sunset and a boat, love two people under
   the moon. There are 142 real photos (public domain) of 39 kinds of scene. Many are split into layers that move apart: words rise from behind mountains
-  and people, and out-of-focus leaves pass in front. D-Island knows the words for about 80 things in
+  and people, and out-of-focus leaves pass in front. D-Island knows the words for about 120 things in
   over 300 languages, and Hindi and Tamil in Latin letters too. It reads the lyrics on your PC and sends them nowhere. Single words
   are all it knows, so a figure of speech can bring up a real picture.
 - **Planned as a whole:** the scenes of a song are chosen together, so the important words get their picture, a chorus returns to its
@@ -304,7 +317,7 @@ the screen like gel as it opens, and pulls back when you close it; that can be s
   flow softly into each other, and the chorus opens up.
 - **Shots like in fan edits:** the camera flies from word to word through the scene, words lock into a block, the next words come
   from behind the last ones, and a scene can flicker up out of the dark. Some songs get hand lettering, others a fat serif with a thin italic.
-- **578 word effects,** at least 168 in each style, 50 or more of them found in no other: words are written, unfold, burn, drip, light up or fall apart. They follow what the word
+- **631 word effects,** at least 168 in each style, 50 or more of them found in no other: words are written, unfold, burn, drip, light up or fall apart. They follow what the word
   means, how strong the song is there and how long the word lasts, and every word can be read by the time it's sung.
 - **Styles:** Cinematic (lettered words in the scenes, with fast camera pans), Hype (big words, hard cuts), Clean,
   Dreamy, or Auto, which picks by how fast the song is sung. Two more play in a world of their own: Theatre (red seats under a
@@ -321,12 +334,12 @@ It needs Microsoft Edge WebView2 (part of Windows 11) and uses about 450-800 MB 
 default because it looks lyrics up like the Lyrics option does, but only while it's open.
 
 **Picture packs (optional).** Thousands more free photos, sorted by word, so "rose" brings a rose and songs repeat less. In many of them clouds drift, water
-ripples or leaves sway. They're separate files, as together they have hundreds of MB: add them with Settings > Music & Activities > "Add picture pack". They work without the internet.
+ripples or leaves sway. They're separate files, as together they have hundreds of MB, and aren't published yet. Add them with Settings > Music & Activities > "Add picture pack". They work without the internet.
 
 **Cutouts (optional).** Small things cut out of free photos, which come to the words that name them: a butterfly settles on "butterfly", a paper lantern swings in
-beside "light", a round moon can stand for the O in "moon". They match a colour that is sung, such as "blue butterfly". They come in files of their own, "D-Island cutouts" (two so far, with 1,256 and 1,626, in 31 and 36 MB), added the same way as a picture pack.
+beside "light", a round moon can stand for the O in "moon". They match a colour that is sung, such as "blue butterfly". They come in files of their own, "D-Island cutouts" (three so far, with 1,256, 1,626 and 799, in 31, 36 and 18 MB; not published yet), added the same way as a picture pack.
 
-**AI pictures (optional, free).** Settings > Music & Activities > "AI pictures in music mode" has pictures made for each song
+**AI pictures (optional, free).** Settings > Music & Activities > "AI pictures in the music showcase" has pictures made for each song
 with your own free [Cloudflare](https://developers.cloudflare.com/workers-ai/) account: 10,000 units a day, about 95 pictures, and
 D-Island stops at 90. Make an account, open Workers AI in the dashboard, choose Use REST API, create the token, and copy the account ID and
 token into Settings. The built-in photos play until a picture is ready. Finished pictures are kept, so they're there at once next time, also
@@ -473,7 +486,7 @@ applies at once.
 | | Album art banner | on |
 | | Animated album art from Apple Music | off (unofficial; see above) |
 | | Lyrics | off (see above) |
-| | Music mode / its style / island spreads over the screen and back | off / Auto / on (see above) |
+| | Music showcase / its style / island spreads over the screen and back | off / Auto / on (see above) |
 | | Look in Spotify first / in Apple Music first / on YouTube Music too | off (unofficial; see above) |
 | Wallpaper Engine | Wallpaper controls / mute while music plays | on / off |
 | Expanded island | Navigation: tabs or page dots | Tabs |
@@ -628,13 +641,13 @@ To build the installer: `.\tools\build-installer.ps1` (needs Inno Setup 6:
 - `Services/WindowEventWatcher.cs`: debounced WinEvent hooks for top-level window changes.
 - `Services/LyricsService.cs`: lyrics lookup on LRCLIB, matching, the LRC format and the cache.
 - `Services/PlayerLyrics.cs`, `PlayerSignInWindow.cs`: lyrics from Spotify, Apple Music and YouTube Music through their web players, and the sign-in.
-- `Services/PicturePack.cs`: thousands of photos for music mode in a separate file, chosen by word.
-- `Services/AiStills.cs`: optional AI pictures for music mode, from the user's own Cloudflare account.
-- `Services/Montage.cs`: the montage format and the automatic montages of music mode.
+- `Services/PicturePack.cs`: thousands of photos for the music showcase in a separate file, chosen by word.
+- `Services/AiStills.cs`: optional AI pictures for the music showcase, from the user's own Cloudflare account.
+- `Services/Montage.cs`: the montage format and the automatic montages of the music showcase.
 - `Services/SmallThings.cs`, `Services/ThingDeeds.cs`, `MusicMode/keepsakes.js`, `MusicMode/tricks.js`, `MusicMode/drawn.js`: choose the cutouts that come to the words, find what happens to them in the lyrics, and move them.
 - `Services/SceneWords.cs`, `SceneWords.txt`: finds what lyrics sing about, in any language.
-- `tools/scenes/`: makes music mode's pictures from photos (`photos.py`, `layers.py`, `motion.py`, `things.py`), makes picture packs (`pack.py`, `automap.py`) and cutouts (`cutouts.py`) and makes its dictionary (`words.py`).
-- `Services/MusicMode.cs`, `MusicModeWindow.cs`, `MusicMode/`: music mode's full-screen player, a process of its own, and its page.
+- `tools/scenes/`: makes the music showcase's pictures from photos (`photos.py`, `layers.py`, `motion.py`, `things.py`), makes picture packs (`pack.py`, `automap.py`) and cutouts (`cutouts.py`) and makes its dictionary (`words.py`).
+- `Services/MusicMode.cs`, `MusicModeWindow.cs`, `MusicMode/`: the music showcase's full-screen player, a process of its own, and its page.
 - `Services/MotionArtworkService.cs`: Apple Music motion artwork lookup, download, conversion and cache.
 - `Services/BackgroundDetector.cs`: detects whether an app window or only the desktop is behind the island.
 - `StateController.cs`: priority logic for transient and persistent states.
@@ -669,7 +682,7 @@ You may use it (including commercially), study it, modify it and redistribute it
 You may share copies, but every copy that ibuildrigs didn't distribute itself is unofficial, even one
 passed on unchanged between friends: it isn't checked or supported.
 
-One exception to commercial use: the word emphasis model for music mode (not part of a release yet)
+One exception to commercial use: the word emphasis model for the music showcase
 is for non-commercial use only, because of the music it's trained with. The end of the license has its terms.
 
 Breaking these terms ends your rights under the license. Versions before 1.1.0 were released under

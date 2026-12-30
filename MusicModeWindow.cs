@@ -36,7 +36,7 @@ public sealed class MusicModeWindow : Window
 
     public MusicModeWindow()
     {
-        Title = "D-Island music mode";
+        Title = "D-Island music showcase";
         WindowStyle = WindowStyle.None;
         ResizeMode = ResizeMode.NoResize;
         WindowState = WindowState.Maximized; // without a border, this covers the taskbar too
@@ -76,7 +76,7 @@ public sealed class MusicModeWindow : Window
                 // The graphics process restarts by itself; without the page there's nothing left to show.
                 if (e.ProcessFailedKind is CoreWebView2ProcessFailedKind.BrowserProcessExited or CoreWebView2ProcessFailedKind.RenderProcessExited)
                 {
-                    App.LogError(new InvalidOperationException($"Music mode stopped: {e.ProcessFailedKind}, {e.Reason}"));
+                    App.LogError(new InvalidOperationException($"The music showcase stopped: {e.ProcessFailedKind}, {e.Reason}"));
                     Close();
                 }
             };
@@ -89,7 +89,7 @@ public sealed class MusicModeWindow : Window
             App.LogError(ex);
             Content = new TextBlock
             {
-                Text = "Music mode couldn't start. It needs Microsoft Edge WebView2, which is part of Windows 11.\nPress Esc to close.",
+                Text = "The music showcase couldn't start. It needs Microsoft Edge WebView2, which is part of Windows 11.\nPress Esc to close.",
                 Foreground = Brushes.White, FontSize = 20, TextAlignment = TextAlignment.Center,
                 HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
             };
@@ -166,7 +166,7 @@ public sealed class MusicModeWindow : Window
                 _waiting.Clear();
                 goto default; // the grown island can go
             case "error":
-                App.LogError(new InvalidOperationException("Music mode's page: " + message["value"]));
+                App.LogError(new InvalidOperationException("The music showcase's page: " + message["value"]));
                 break;
             case "ready":
 #if DEBUG

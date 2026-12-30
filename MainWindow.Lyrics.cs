@@ -305,7 +305,7 @@ public partial class MainWindow
         if (again || _lyrics is not { } lyrics || BigWords.Words(lyrics.Lines[line]) is not { Length: > 1 } words) return;
         var picked = BigWords.ChosenIn(lyrics, line).ToHashSet();
         var panel = new StackPanel { Margin = new Thickness(0, 2, 0, 10) };
-        panel.Children.Add(new TextBlock { Text = "Which words should be large in music mode?", FontSize = 11, Foreground = (Brush)FindResource("Secondary"), Margin = new Thickness(0, 0, 0, 5) });
+        panel.Children.Add(new TextBlock { Text = "Which words should be large in the music showcase?", FontSize = 11, Foreground = (Brush)FindResource("Secondary"), Margin = new Thickness(0, 0, 0, 5) });
         var row = new WrapPanel { FlowDirection = words.Any(w => w.Any(c => c is >= '\u0590' and <= '\u08FF')) ? FlowDirection.RightToLeft : FlowDirection.LeftToRight };
         for (var i = 0; i < words.Length; i++)
         {

@@ -17,6 +17,9 @@ public sealed record LyricWord(TimeSpan Start, string Text, TimeSpan? End = null
 {
     /// <summary>How much it stands out in the song, 0 to 1; null if not known (<see cref="LyricAligner"/>).</summary>
     public double? Impact { get; init; }
+
+    /// <summary>Its syllables, if they have times of their own (<see cref="WordTimes.Whole(LyricLine)"/>). Music mode moves them one by one; for everything else a word is one piece.</summary>
+    public IReadOnlyList<LyricWord>? Parts { get; init; }
 }
 
 /// <summary>A line and when it's sung. An empty text is a break in the singing. Only some songs have <paramref name="Words"/>.</summary>
@@ -24,6 +27,9 @@ public sealed record LyricLine(TimeSpan Start, string Text, IReadOnlyList<LyricW
 {
     /// <summary>The words' times are an estimate (<see cref="WordTimes"/>): good enough to bring words in, not to say what is held.</summary>
     public bool Guessed { get; init; }
+
+    /// <summary>Estimated by listening to the song, and good enough on its test lines (<see cref="LyricAligner"/>): a long note can be told from a short one.</summary>
+    public bool Heard { get; init; }
 
     /// <summary>How many of the words have begun at <paramref name="position"/>.</summary>
     public int SungAt(TimeSpan position)

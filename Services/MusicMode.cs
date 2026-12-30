@@ -97,12 +97,18 @@ public sealed class MusicMode : IDisposable
         ["chosen"] = chosen.ToString(),
         ["colors"] = JsonSerializer.SerializeToNode(Palette(cover), Json),
         ["montage"] = JsonSerializer.SerializeToNode(montage, Json),
-        ["lines"] = new JsonArray((lyrics is { Synced: true } ? lyrics.Lines : Array.Empty<LyricLine>()).Select(line => (JsonNode)new JsonObject
+        ["lines"] = new JsonArray((lyrics is { Synced: true } ? lyrics.Lines : Array.Empty<LyricLine>()).Zip(WordTimes.Held(lyrics is { Synced: true } ? lyrics.Lines : Array.Empty<LyricLine>()), (line, held) => (JsonNode)new JsonObject
         {
             ["text"] = line.Text,
             ["guessed"] = line.Guessed,
             ["words"] = line.Words is { } words
-                ? new JsonArray(words.Select(w => (JsonNode)new JsonObject { ["text"] = w.Text, ["at"] = w.Start.TotalSeconds, ["end"] = w.End?.TotalSeconds }).ToArray())
+                ? new JsonArray(words.Select((w, k) =>
+                {
+                    var word = new JsonObject { ["text"] = w.Text, ["at"] = w.Start.TotalSeconds, ["end"] = w.End?.TotalSeconds };
+                    if (w.Parts is { } parts && !line.Guessed) word["parts"] = new JsonArray(parts.Select(p => (JsonNode)new JsonObject { ["text"] = p.Text.Trim(), ["at"] = p.Start.TotalSeconds }).ToArray());
+                    if (held?[k] is { } until) word["held"] = until;
+                    return (JsonNode)word;
+                }).ToArray())
                 : null,
         }).ToArray()),
     };

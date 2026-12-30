@@ -3,7 +3,8 @@
 """Makes Services/SceneWords.txt: words for things that can be pictured, in every language Wikidata has them in (CC0).
    py tools/scenes/words.py <folder for the downloads>      downloads what's missing there; slowly, as Wikidata asks"""
 import collections, json, os, re, sys, time, unicodedata, urllib.parse, urllib.request
-HERE = os.path.dirname(os.path.abspath(__file__)); FOLDER = sys.argv[1]; OUT = os.path.join(HERE, '..', '..', 'Services', 'SceneWords.txt')
+HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE); from objects import OBJECTS, ALSO, NOT_OBJECTS, PHRASES, MINE, ALSO_MINE, INSTEAD, PAPER
+FOLDER = sys.argv[1]; OUT = os.path.join(HERE, '..', '..', 'Services', 'SceneWords.txt')
 # In the order in which a word that means two of them is taken.
 THINGS = {n: 'Q' + q for n, q in (x.split() for x in """sunflower 171497;sunset 166564;sunrise 193294;rainbow 1052;umbrella 41607;lightning 33741;thunder 83301;butterfly 11946202;balloon 183951
 airplane 197;candle 12888135;lantern 862454;sea 165;ocean 9430;wave 165848;beach 40080;island 23442;river 4022;lake 23397;boat 35872;ship 11446;rain 7925;storm 81054;snow 7561;winter 1311;ice 23392;moon 405;star 523;night 575
@@ -209,10 +210,33 @@ for lang, text in TIMES.items():
             if known == 'none' or w in map(normal, 'jour jours روز ימים lat 日曜'.split()): books[lang].pop(w, None); books[lang].pop('!' + w, None); known = None # there was no picture for it before; or it was mistaken for light, sun and sea
             if w and not known: add2(lang, w if lang in UNSPACED or ' ' in w else '!' + w, thing)
             elif known not in (thing, None): print('  kept:', lang, w, 'is', known, 'not', thing)
+# ---- The second part: things that only cutouts and drawings show (objects.py). What a word meant before, it still means.
+more = sorted({q for qs in OBJECTS.values() for q in qs} | set(ALSO.values())); named = {}
+for i in range(0, len(more), 40):
+    named |= cached(f'objects{len(more)}-{i}.json', 'https://www.wikidata.org/w/api.php?' + urllib.parse.urlencode(dict(action='wbgetentities', ids='|'.join(more[i:i + 40]), props='labels', format='json')), lambda r: r['entities']) or sys.exit('no names')
+unwanted = {k: set(map(normal, v.split())) for k, v in NOT_OBJECTS.items()}
+def put(lang, word, thing, mine=False):
+    lang = SAME.get(lang, lang.split('-')[0] if not lang.endswith('-latn') else lang); lang = SAME.get(lang, lang); w = normal(word.replace('_', ' '))
+    whole, w = w.startswith('!'), w.lstrip('!')
+    if ' ' in w: return books[lang].setdefault(w, thing) if mine else None
+    if not w or not mine and (not usable(w, lang) or w in unwanted.get(lang, ()) or w in wrong.get(lang, ()) or lang in UNSPACED and len(w) < 2): return
+    if w in books[lang] or '!' + w in books[lang]: return
+    # A short beginning is also that of other words ("kan", eye; "kandaen", I saw), so it counts whole.
+    books[lang]['!' + w if whole else w if lang in UNSPACED or lang in ('ar', 'he') or len(w) >= (2 if lang == 'ko' else 5) else '!' + w] = thing
+for source in (INSTEAD, PHRASES, MINE, ALSO_MINE, PAPER):
+    for lang, text in source.items():
+        for part in text.split(';'):
+            thing, words = part.split(':')
+            if source is INSTEAD: [books[lang].pop(k + normal(w), None) for w in words.split() for k in ('', '!')]
+            for w in words.split(): put(lang, w, thing, True)
+for thing, qs in [*OBJECTS.items(), *((t, [q]) for t, q in ALSO.items())]:
+    for q in qs:
+        for lang, v in named[q].get('labels', {}).items(): put(lang, v['value'], thing)
+        for lang, f in (json.load(open(os.path.join(FOLDER, 'lex', q + '.json'), encoding='utf-8')) if os.path.exists(os.path.join(FOLDER, 'lex', q + '.json')) else []): put(lang, f, thing)
 lines = ['# Words for things to picture, by language. Made by tools/scenes/words.py from Wikidata (CC0) and a list of our own.']
 for lang in sorted(books):
     by = collections.defaultdict(list)
     for w, t in books[lang].items(): by[t].append(w)
-    if len(by) >= 8: lines.append(lang + ''.join(f'\t{t}=' + '|'.join(sorted(by[t])) for t in [*THINGS, 'time', 'day', 'yesterday', 'none'] if t in by))
+    if len(by) >= 8: lines.append(lang + ''.join(f'\t{t}=' + '|'.join(sorted(by[t])) for t in [*THINGS, 'time', 'day', 'yesterday', *OBJECTS, 'none'] if t in by))
 open(OUT, 'w', encoding='utf-8', newline='\n').write('\n'.join(lines) + '\n')
 print(len(lines) - 1, 'languages,', sum(map(len, books.values())), 'words,', os.path.getsize(OUT) // 1024, 'KB; forms missing for', missing)

@@ -4,7 +4,7 @@
 const fs = require('fs'), path = require('path'), vm = require('vm'), page = f => fs.readFileSync(path.join(__dirname, '../../MusicMode', f), 'utf8');
 const box = { clamp: (v, a = 0, b = 1) => Math.min(b, Math.max(a, v)) }; box.smooth = p => { p = box.clamp(p); return p * p * (3 - 2 * p); }; vm.createContext(box); vm.runInContext(page('tricks.js') + '\nthis.T = Tricks; this.D = Deeds; this.F = Fits; this.S = Shows; this.SF = ShowFits; this.ownOf = ownOf;', box);
 const kinds = [...fs.readFileSync(path.join(__dirname, '../../Services/SmallThings.cs'), 'utf8').split('Kinds = new[]')[1].split('}.Select')[0].matchAll(/"([a-z]+(?: [a-z]+)+)"/g)].flatMap(m => m[1].split(' ').slice(1)); let bad = 0, checks = 0; const frames = {}, fail = (...a) => { bad++; if (bad < 40) console.log(...a); };
-for (const k of new Set([...kinds, 'toon'])) if (k !== 'drop' && !box.T[k]) fail('no trick for', k); // drops have their own way (drip)
+for (const k of new Set([...kinds, 'toon'])) if (k !== 'drop' && !box.T[k] && !box.S[k]) fail('no trick for', k); // drops have their own way (drip); a guitar is one of the "music" pictures
 const W = 1920, H = 1080, S = 260; let count = 0;
 const deeds = [...new Set([...fs.readFileSync(path.join(__dirname, '../../Services/ThingDeeds.cs'), 'utf8').matchAll(/[";]([a-z]+):/g)].map(m => m[1]))]; for (const d of deeds) if (!box.D[d]) fail('no movement for', d);
 for (const [k, f] of Object.entries(box.F)) for (const [d, n] of Object.entries(f)) if (!box.T[k]?.[n] || !box.D[d]) fail('nothing fits', k, d, n);

@@ -183,6 +183,7 @@ const Drawn = (() => {
     if (kind === 'city') { const made = city(type, hue); return { image: made.c, parts: cityParts(made) }; }
     if (kind === 'kiss') return { image: kiss(type, hue).c };
     if (kind === 'wings') { const [c, g] = canvas(600, 380); g.globalAlpha = .012; disc(g, 5, 5, 4, '#fff'); disc(g, 595, 375, 4, '#fff'); return { image: c, parts: wingParts(wing(hue)), light: true }; }
+    if (Object.hasOwn(Objects, kind)) return Objects[kind](type, hue); // objects.js
     throw new Error('nothing drawn is called ' + file);
   };
 })();

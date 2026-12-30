@@ -45,7 +45,12 @@ let late = 0; for (const E of [...Effects, M.Plain]) {
   }
   if (why) { late++; fail(`${E.name}: ${why}`); }
 }
-console.log(late ? late + ' effects are late' : 'every effect can be read as the word is sung');
+// Syllable by syllable: three letters in the middle of a word, with a time of their own.
+let tardy = 0; for (const E of Effects.filter(E => E.cut === 'letter')) for (const head of [0, .08, .25]) for (const length of [.12, .3, .8]) {
+  const all = Array.from({ length: 9 }, (_, i) => { const c = { i, n: 9, col: i, row: 0, cols: 9, rows: 1, k: i / 4 - 1, a: .3, b: .7, d: .5, wide: 5, age: 0, beat: 0, own: 'a', lead: '#fff', hot: '#fff', second: '#fff', ink2: '#fff', pop: '#fff', dark: '#000', paper: '#fff', any: Object.assign(() => 'b', { r: () => .5 }) }; c.rank = M.Ranks[E.order](i, 9, c); return c; }), its = all.slice(3, 6), low = Math.min(...its.map(c => c.rank)); for (const c of its) c.rank -= low;
+  const T = M.timing(E, its, 10, length, head), need = M.reads(E, its), real = 10 + M.Readable + .001; if (its.some(c => (T.at(real) - T.from - c.rank * T.spread) / T.time < need - .002)) { tardy++; fail(`${E.name}: a syllable is late (${length} s long, ${head} s of room)`); break; }
+}
+console.log(late || tardy ? late + tardy + ' effects are late' : 'every effect can be read as the word is sung');
 let shots = 0, named = 0, shown = 0, slow = 0;
 for (const f of process.argv.slice(2)) {
   const song = JSON.parse(fs.readFileSync(f, 'utf8')), at = t => { let a = song.montage.scenes[0]; for (const s of song.montage.scenes) if (s.at <= t) a = s; return a.strength ?? .5; };

@@ -89,47 +89,47 @@ See the License for the specific language governing permissions and limitations 
 NodaTime is distributed unmodified.
 
 ----------------------------------------------------------------------------------------------------
-Photos (music mode's pictures)                                          CC0 1.0 (public domain)
+Photos (the music showcase's pictures)                                  CC0 1.0 (public domain)
 Cropped, toned and partly split into layers from photos on Wikimedia Commons by Adithya Ananth, Alan Labisch, Austin Schmid, Billy Huynh, Gianni.lacroce, Jeremy Thomas, Nelly Volkovich, Radek Grzybowski, Aaron Burden, Abhas Mishra, Adam Griffith, Adi Goldstein, Alan Chen, Alessandro Sacchi, Alex Wigan, Alexander Andrews, Alin Meceanu, Alvin Mahmudov, Andy Matthews, Angelika Levshakova, Anthony DELANOIX, Antoine Meillet, Arkady Lifshits, Arnaud Mesureur, Artem Kulikov, Aske Hippe Brun, Bart Anestin, Ben Duchac, Boris Smokrovic, Brandon Morgan, Brooke Cagle, Cerys Lowe, Chad Kirchoff, Charlie Hang, Darko B, David Bruyndonckx, Davide Cantelli, dimitrisvetsikas1969, Dominik Scythe, Doug Linstedt, Elijah Hail, Elisa Coluccia, Fabian Oelkers, Federico Bottos, Feridun F. Alkaya, FORREST CAVALE, frank mckenna, Gabriel Sanchez, Gabriel Santiago, Hans Eiskonen, Harli Marten, hellojardo, Hide Obara, Ian Simmonds, Inspiration de, Inés Outumuro, Jacky Lo, Jared Evans, Jason Blackeye, Jens Rademacher, Jeremy Bishop, Joe Mania, Johannes Plenio, Jon Asato, Jongjit Pramchom, Joshua Sortino, Kai Dörner, Kristopher Roller, Krsto Jevtic, Lee Miller, Levi Bare, Liane Metzler, Linda Xu, Luca Bravo, Luca Zanon, m wrona, Mario Calvo, Mathias Herheim, Meiying Ng, Nathan Anderson, Osman Rana, Patrick Tomasso, Paul-Vincent Roll, Peter Heeling, Peter Hershey, photo-nic.co.uk nic, Pixel.la, Quin Stevenson, Raphael Schaller, Redd Angelo, Reinhard Wolf, Romain Guy from San Francisco, USA, Sam Ferrara, Samuel Zeller, Sandeep Swarnkar, Sandis Helvigs, Sean Brown, Sebastian Davenport-Handley, Sebastian Unrau, Sebastien Gabriel, Serge Kutuzov, Shiro hatori, Simson Petrol, Susan Yin, Sweet Ice Cream Photography, Teddy Kelley, Tegan Mierle, thomas shellberg, Tim Marshall, Tim Mossholder, Tobias Greitzke, Todd Diemer, Tomas Jasovsky, VANOCE2022, veriret ., W.carter, Wenniel Lun, Wil Stewart, Wilfredo Rodríguez (Wilfredor), Will Langenberg, Yvette de Wit. The butterfly is cut out of "Blue Morpho. (8622043957).jpg" by Bernard Spragg, the maple leaf out of "Red maple leaf on a white background.jpg" by Wilfredo Rodríguez. The moon and the seats of the Theatre style are from "Monochrome moon on dark sky (Unsplash).jpg" by Matt Benson and "Movie theater seats (Unsplash).jpg" by Elijah Flores. The other files are listed in tools/scenes/photos.json. Their authors don't endorse D-Island. The pictures of space (Earth, planets, nebulas, galaxies) are from NASA (NASA; NASA/JPL-Caltech; NASA/JPL-Caltech/SwRI/MSSS; NASA/JPL-Caltech/UCLA; NASA/JPL/Space Science Institute), public domain; NASA doesn't endorse D-Island.
 
 ----------------------------------------------------------------------------------------------------
 Picture packs (separate files, not part of the app)                     CC0 1.0 or public domain
 Photos from Wikimedia Commons, the WordPress Photo Directory, NASA, Negative Space, ISO Republic and Picography. Each pack's CREDITS.txt lists every photo's page and licence. Their authors and NASA don't endorse D-Island.
-The "D-Island cutouts" are cut out of photos from iNaturalist (only those marked CC0), Wikimedia Commons, the WordPress Photo Directory and the picture packs, listed the same way. Their snowflakes, lightning, stars, drops and rainbows are drawn by a script, and so are the candles in the candlesticks. Others come from the Rijksmuseum (public domain), Openclipart (CC0) and NASA's Scientific Visualization Studio (public domain).
+The "D-Island cutouts" are cut out of photos from iNaturalist (only those marked CC0), Wikimedia Commons, the WordPress Photo Directory and the picture packs, listed the same way. Their snowflakes, lightning, stars, drops and rainbows are drawn by a script, and so are the candles in the candlesticks. Others come from the Rijksmuseum (public domain), The Metropolitan Museum of Art (Open Access, CC0), Openclipart (CC0) and NASA's Scientific Visualization Studio (public domain).
 
 ----------------------------------------------------------------------------------------------------
-Wikidata (words for things in many languages, in music mode)            CC0 1.0 (public domain)
+Wikidata (words for things in many languages, in the music showcase)    CC0 1.0 (public domain)
 https://www.wikidata.org - Services/SceneWords.txt was made from its names and lexemes.
 
 ----------------------------------------------------------------------------------------------------
-Amatic SC (font, in music mode)                             SIL Open Font License 1.1
+Amatic SC (font, in the music showcase)                     SIL Open Font License 1.1
 Copyright 2015 The Amatic SC Project Authors (https://github.com/googlefonts/AmaticSC)
 
-Abril Fatface (font, in music mode)                         SIL Open Font License 1.1
+Abril Fatface (font, in the music showcase)                 SIL Open Font License 1.1
 Copyright (c) 2011, TypeTogether (www.type-together.com), with Reserved Font Names "Abril" and "Abril Fatface"
 
-Playfair Display Italic (font, in music mode)               SIL Open Font License 1.1
+Playfair Display Italic (font, in the music showcase)       SIL Open Font License 1.1
 Copyright 2017 The Playfair Display Project Authors (https://github.com/clauseggers/Playfair-Display), with Reserved Font Name "Playfair Display"
 
-Rozha One and Kalam Light (fonts, in music mode)            SIL Open Font License 1.1
+Rozha One and Kalam Light (fonts, in the music showcase)    SIL Open Font License 1.1
 Copyright (c) 2014, Indian Type Foundry (info@indiantypefoundry.com)
 
-Noto Serif Tamil (font, in music mode)                      SIL Open Font License 1.1
+Noto Serif Tamil (font, in the music showcase)              SIL Open Font License 1.1
 Copyright 2022 The Noto Project Authors (https://github.com/notofonts/tamil)
 
-Alfa Slab One (font, in music mode)                         SIL Open Font License 1.1
+Alfa Slab One (font, in the music showcase)                 SIL Open Font License 1.1
 Copyright 2016 The Alfa Slab One Project Authors (http://www.jmsole.cl | info@jmsole.cl), with Reserved Font Name "Alfa Slab"
 
-Titan One (font, in music mode)                             SIL Open Font License 1.1
+Titan One (font, in the music showcase)                     SIL Open Font License 1.1
 Copyright (c) 2011, Rodrigo Fuenzalida (www.rfuenzalida.com|hello@rfuenzalida.com), with Reserved Font Name "Titan One"
 
-Bungee (font, in music mode)                                SIL Open Font License 1.1
+Bungee (font, in the music showcase)                        SIL Open Font License 1.1
 Copyright 2023 The Bungee Project Authors (https://github.com/djrrb/Bungee)
 
-Baloo 2 and Baloo Thambi 2 (fonts, in music mode)           SIL Open Font License 1.1
+Baloo 2 and Baloo Thambi 2 (fonts, in the music showcase)   SIL Open Font License 1.1
 Copyright 2019 The Baloo 2 Project Authors (https://github.com/EkType/Baloo2)
 
-Kavivanar (font, in music mode)                             SIL Open Font License 1.1
+Kavivanar (font, in the music showcase)                     SIL Open Font License 1.1
 Copyright (c) 2015, Tharique Azeez (http://thariqueazeez.com|zeezat@gmail.com)
 
 These fonts are distributed unmodified. The license below applies to each of them.

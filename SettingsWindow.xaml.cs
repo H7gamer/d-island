@@ -247,8 +247,8 @@ public partial class SettingsWindow : Window
             "requests per song, once. Lyrics show only if title, artist and length fit, or if the check below confirms them.");
         WhisperOptions(media);
 
-        Check(media, "Music mode", () => s.MusicMode, v => s.MusicMode = v);
-        Choice(media, "Music mode style", new[]
+        Check(media, "Music showcase", () => s.MusicMode, v => s.MusicMode = v);
+        Choice(media, "Music showcase style", new[]
         {
             (MontageStyle.Auto, "Auto"),
             (MontageStyle.Cinematic, "Cinematic"),
@@ -264,11 +264,11 @@ public partial class SettingsWindow : Window
             "album art. Move the mouse for the controls, press R for another cut, S for another style and Esc to close. While it's open, lyrics are looked up as " +
             "described above, even if Lyrics is off; songs without timed lyrics get the title and its scenes. It uses 450 to 800 MB of memory until it closes. Theatre and Cosmos play in a world of their own instead: a hall with red seats and moons, or the night sky. In Collage, every line is a poster of cut paper on one large table. " +
             "With Windows' animation effects off, or the Battery saver preset, it leaves out shaking and flashes.");
-        Check(media, "Island spreads over the screen for music mode", () => s.MusicModeSpread, v => s.MusicModeSpread = v);
-        Note(media, "Like gel on glass, made of the island's own material, and back into the island when music mode closes. With Windows' animation effects off, it only fades.");
+        Check(media, "Island spreads over the screen for the music showcase", () => s.MusicModeSpread, v => s.MusicModeSpread = v);
+        Note(media, "Like gel on glass, made of the island's own material, and back into the island when the music showcase closes. With Windows' animation effects off, it only fades.");
         Check(media, "Learn when words are sung", () => s.LearnWordTimes, v => s.LearnWordTimes = v);
         Note(media,
-            "An experiment; off, music mode works as it did without it. For songs whose lyrics have no times for their words, D-Island listens to what your PC plays while music mode is open (never to the " +
+            "An experiment; off, the music showcase works as it did without it. For songs whose lyrics have no times for their words, D-Island listens to what your PC plays while the music showcase is open (never to the " +
             "microphone) and works the times out after the song, for the next time you play it. It first checks itself on each song, and keeps the usual estimate " +
             "where it does no better. Everything happens on this PC; the sound is never saved, only the times.");
         BigWordsOptions(media);
@@ -1858,7 +1858,7 @@ public partial class SettingsWindow : Window
                     "Alarms and timers repeat theirs until you stop them or the alert goes away.");
         Note(panel, "Windows plays its own sound with its notification pop-ups, so a notification sound here suits " +
                     "\"Only in the island\" best (Pages > Notifications). Notifications and reminders stay quiet during Do Not Disturb, in " +
-                    "full-screen apps and in music mode.");
+                    "full-screen apps and in the music showcase.");
 
         void Say(string text)
         {
@@ -2008,7 +2008,7 @@ public partial class SettingsWindow : Window
             // Only fixed text goes into the address.
             const string body = "Drag the file \"D-Island word choices.zip\" in here. It holds numbers only: which words I chose, and what the model worked out for those lines. " +
                                 "It has no lyrics, song titles or sound.\n\nThis page is public. By sending it, I agree that D-Island may train its models with my choices, under CLA.md.";
-            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("https://github.com/H7gamer/d-island/issues/new?title=" + Uri.EscapeDataString("Word choices for music mode") + "&body=" + Uri.EscapeDataString(body)) { UseShellExecute = true });
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("https://github.com/H7gamer/d-island/issues/new?title=" + Uri.EscapeDataString("Word choices for the music showcase") + "&body=" + Uri.EscapeDataString(body)) { UseShellExecute = true });
         };
         var buttons = new WrapPanel { Margin = new Thickness(0, 4, 0, 0) };
         foreach (var button in new[] { learn, forget, share }) buttons.Children.Add(button);
@@ -2016,7 +2016,7 @@ public partial class SettingsWindow : Window
         group.Children.Add(status);
         panel.Children.Add(group);
         Note(panel,
-            "An experiment; off, music mode works as it did without it. While a song plays in music mode, D-Island listens to what your PC plays (never to the microphone) and works out " +
+            "An experiment; off, the music showcase works as it did without it. While a song plays in the music showcase, D-Island listens to what your PC plays (never to the microphone) and works out " +
             "which words stand out, for the next time you play it. To choose them yourself, right-click a line in the lyrics on the music card; your choices always win. From " +
             $"{BigWords.Fewest} lines on it can learn your taste, on this PC. The sound is never saved. What it works out takes at most {BigWords.MostMegabytes} MB (about 0.1 to 0.3 MB a song): then the songs you play least are dropped, never your choices. Sharing is up to you: it writes a file without lyrics, titles or sound, which you can look at and " +
             "send on GitHub, to improve the model for everyone. The file marks each song with a code; someone who has the same lyrics could tell which song it is.");
@@ -2034,7 +2034,7 @@ public partial class SettingsWindow : Window
             var waiting = counts.Choices - counts.Usable;
             status.Text = said + (counts.Choices == 0 ? "You haven't chosen any words yet."
                 : $"You chose words in {counts.Choices} {(counts.Choices == 1 ? "line" : "lines")}"
-                  + (waiting > 0 ? $"; {waiting} can't be learned from yet, as the song hasn't played in music mode, or every word is chosen" : "")
+                  + (waiting > 0 ? $"; {waiting} can't be learned from yet, as the song hasn't played in the music showcase, or every word is chosen" : "")
                   + (counts.Usable < BigWords.Fewest ? $". {BigWords.Fewest - counts.Usable} more and it can learn from them." : "."))
                 + (counts.Learned ? $" It uses what it learned from {counts.Lines} lines." : "");
             (learn.IsEnabled, forget.IsEnabled, share.IsEnabled) = (counts.Usable >= BigWords.Fewest, counts.Learned, counts.Usable > 0);
@@ -2062,7 +2062,7 @@ public partial class SettingsWindow : Window
         group.Children.Add(status);
         panel.Children.Add(group);
         Note(panel,
-            "A picture pack adds thousands of photos to music mode, or cut-outs that come to the words, so each word gets its own and songs repeat less. It's a large file that comes " +
+            "A picture pack adds thousands of photos to the music showcase, or cut-outs that come to the words, so each word gets its own and songs repeat less. It's a large file that comes " +
             "separately from D-Island and stays on this PC. Without one, the built-in photos play.");
         _ = Work(() => { }, "");
 
@@ -2084,7 +2084,7 @@ public partial class SettingsWindow : Window
     private void AiStillsOptions(Panel panel)
     {
         var group = new StackPanel();
-        Check(group, "AI pictures in music mode, with your own free Cloudflare account", () => _settings.AiStills, v => _settings.AiStills = v);
+        Check(group, "AI pictures in the music showcase, with your own free Cloudflare account", () => _settings.AiStills, v => _settings.AiStills = v);
 
         var status = new TextBlock { Foreground = Secondary, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 4) };
         var account = new TextBox { ToolTip = "32 letters and digits" };

@@ -51,7 +51,7 @@ public static class BigWords
         SafeFile.WriteAllText(file, JsonSerializer.Serialize(value));
     }
 
-    private static string[] WordsOf(LyricLine line) => line.Words is { Count: > 0 } words
+    private static string[] WordsOf(LyricLine line) => WordTimes.Whole(line).Words is { Count: > 0 } words
         ? words.Select(w => w.Text.Trim()).ToArray()
         : line.Text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
 
@@ -59,20 +59,21 @@ public static class BigWords
 
     /// <summary>The song would tell something new.</summary>
     public static bool Wants(Lyrics? lyrics) => lyrics is { Synced: true, Instrumental: false } && lyrics.Lines.Any(l => WordsOf(l).Length > 1)
-        && WordEmphasis.CurrentId is { } model && Read<Song>(SongFile(LyricAligner.KeyOf(lyrics)))?.Model != model;
+        && WordEmphasis.CurrentId is { } model && (Read<Song>(SongFile(LyricAligner.KeyOf(lyrics))) is not { } song || song.Model != model
+            || song.Lines.Zip(lyrics.Lines).Any(l => l.First is { } heard && heard.Count != WordsOf(l.Second).Length)); // heard when parts of words counted as words
 
     /// <param name="late">How much later the sound is than the lyrics, in seconds.</param>
     public static void Hear(short[] sound, Lyrics lyrics, LyricModel letters, double late)
     {
         if (WordEmphasis.Load(letters) is not { } model) return;
-        var lines = lyrics.Lines;
-        var heard = new Heard?[lines.Count];
-        for (var i = 0; i < lines.Count; i++)
+        var lines = lyrics.Lines.Select(WordTimes.Whole).ToArray();
+        var heard = new Heard?[lines.Length];
+        for (var i = 0; i < lines.Length; i++)
         {
             var words = WordsOf(lines[i]);
             if (words.Length < 2) continue;
             var start = lines[i].Start.TotalSeconds;
-            var end = Math.Min(i + 1 < lines.Count ? lines[i + 1].Start.TotalSeconds : start + 6, start + 15);
+            var end = Math.Min(i + 1 < lines.Length ? lines[i + 1].Start.TotalSeconds : start + 6, start + 15);
             var from = Math.Max(0, start + late - 0.25);
             var (first, last) = ((int)(from * LyricModel.Rate), (int)Math.Min(sound.Length, (end + late + 0.25) * LyricModel.Rate));
             if (last <= first) continue;
@@ -184,7 +185,25 @@ public static class BigWords
     public static int[] ChosenIn(Lyrics lyrics, int line)
     {
         lock (Gate)
+        {
+            Renew(lyrics);
             return Choices.GetValueOrDefault(LyricAligner.KeyOf(lyrics))?.GetValueOrDefault(line) is { } choice && choice.Count == WordsOf(lyrics.Lines[line]).Length ? choice.Picked : Array.Empty<int>();
+        }
+    }
+
+    /// <summary>Choices made when parts of words still counted as words: the word of a chosen part is chosen now.</summary>
+    private static void Renew(Lyrics lyrics)
+    {
+        if (Choices.GetValueOrDefault(LyricAligner.KeyOf(lyrics)) is not { } its) return;
+        var renewed = false;
+        foreach (var (line, choice) in its.ToArray())
+        {
+            if (lyrics.Lines.ElementAtOrDefault(line) is not { Words: { Count: > 0 } parts } sung || choice.Count != parts.Count || WordsOf(sung).Length == parts.Count) continue;
+            var of = WordTimes.WordOfPart(sung);
+            its[line] = new Choice(of[^1] + 1, choice.Picked.Where(p => p >= 0 && p < of.Length).Select(p => of[p]).Distinct().Order().ToArray());
+            renewed = true;
+        }
+        if (renewed) Write(ChoicesFile, Choices);
     }
 
     /// <summary>The words that should be large; none takes the choice back.</summary>
@@ -212,6 +231,7 @@ public static class BigWords
         if (lyrics is not { Synced: true } || found is null || found.Lines.Count != lyrics.Lines.Count) return lyrics;
         lock (Gate)
         {
+            Renew(found);
             var key = LyricAligner.KeyOf(found);
             var song = Read<Song>(SongFile(key));
             if (song?.Model != WordEmphasis.CurrentId || song?.Lines.Length != lyrics.Lines.Count) song = null;

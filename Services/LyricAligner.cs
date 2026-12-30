@@ -26,7 +26,8 @@ public static partial class LyricAligner
     }
 
     private const double Better = 0.8; // the model's error may be this share of the estimate's
-    private const int FewestTested = 8;
+    private const int FewestTested = 8, FewestIfClear = 5; // a short song has fewer lines: then it has to be clearly better
+    private const double ClearlyBetter = 0.5, ClearlyClose = 0.15;
     private const long MostWork = 90_000_000; // places x moments, a byte each
 
     /// <param name="heard"><see cref="LyricModel.Hear"/>'s answer for the song from its beginning.</param>
@@ -59,7 +60,7 @@ public static partial class LyricAligner
             }
         }
         var (m, e) = (Off(model), Off(estimate));
-        if (model.Count < FewestTested || m > e * Better) return new Result(m, e, model.Count, late, null);
+        if (!Passes(m, e, model.Count)) return new Result(m, e, model.Count, late, null);
 
         var times = new double[]?[lyrics.Lines.Count];
         var placed = Place(heard, sung, there, 0.1);
@@ -74,6 +75,9 @@ public static partial class LyricAligner
             return errors.Average(d => Math.Abs(d - usual));
         }
     }
+
+    private static bool Passes(double model, double estimate, int tested) =>
+        tested >= FewestTested ? model <= estimate * Better : tested >= FewestIfClear && model <= ClearlyClose && model <= estimate * ClearlyBetter;
 
     private static int IndexOf(Lyrics lyrics, LyricLine line)
     {
@@ -209,7 +213,7 @@ public static partial class LyricAligner
 
     // ---- what was found out is kept: only times, no lyrics and no sound
 
-    private sealed record Kept(string Model, double Off, double Estimate, double[]?[]? Words, double[]?[]? Impacts = null);
+    private sealed record Kept(string Model, double Off, double Estimate, double[]?[]? Words, double[]?[]? Impacts = null, int? Tested = null, double? Late = null);
 
     private static readonly string Folder = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DIsland", "WordTimes");
@@ -226,7 +230,9 @@ public static partial class LyricAligner
 
     public static bool Wants(Lyrics? lyrics) => lyrics is { Synced: true, Instrumental: false } && lyrics.Lines.Any(l => l.Words is null && Split(l.Text).Length > 1);
 
-    public static bool Knows(Lyrics lyrics, string model) => Read(lyrics)?.Model == model;
+    /// <summary>Its times were looked for. Not so if they were thrown away for too few lines before <see cref="FewestIfClear"/>, and would be used now.</summary>
+    public static bool Knows(Lyrics lyrics, string model) => Read(lyrics) is { } kept && kept.Model == model
+        && !(kept is { Words: null, Tested: null, Off: > 0 } && Passes(kept.Off, kept.Estimate, FewestIfClear));
 
     private static Kept? Read(Lyrics lyrics)
     {
@@ -242,7 +248,8 @@ public static partial class LyricAligner
     {
         Directory.CreateDirectory(Folder);
         SafeFile.WriteAllText(FileOf(lyrics), JsonSerializer.Serialize(new Kept(model, result.Tested == 0 ? 0 : Math.Round(result.Model, 3), result.Tested == 0 ? 0 : Math.Round(result.Estimate, 3),
-            result.Words?.Select(l => l?.Select(t => Math.Round(t, 2)).ToArray()).ToArray())));
+            result.Words?.Select(l => l?.Select(t => Math.Round(t, 2)).ToArray()).ToArray(),
+            Tested: result.Tested, Late: Math.Round(result.Late, 2))));
     }
 
     /// <summary>The lyrics with what was worked out when the song was last played: the words' times, and later how much each stands out
@@ -274,7 +281,7 @@ public static partial class LyricAligner
                 if (k > 0) at = Math.Max(at, list[^1].Start.TotalSeconds + 0.05);
                 list.Add(new LyricWord(TimeSpan.FromSeconds(at), texts[k] + (k + 1 < texts.Length ? " " : "")));
             }
-            return line with { Words = list, Guessed = true };
+            return line with { Words = list, Guessed = true, Heard = true };
         }).ToArray() };
     }
 }

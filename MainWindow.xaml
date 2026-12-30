@@ -558,7 +558,7 @@
                                   Data="M1,2.5 H8 M1,6.5 H7 M1,10.5 H5 M12,11.7 V2 C12.3,3.9 15,4 15,6.4 M12,11.7 A1.9,1.9 0 1 1 8.2,11.7 A1.9,1.9 0 1 1 12,11.7" />
                         </Button>
                         <Button x:Name="MusicModeButton" Style="{StaticResource IconButton}" Width="32" Height="32"
-                                HorizontalAlignment="Right" VerticalAlignment="Center" Click="OnMusicModeClick" ToolTip="Music mode">
+                                HorizontalAlignment="Right" VerticalAlignment="Center" Click="OnMusicModeClick" ToolTip="Music showcase">
                             <TextBlock Style="{StaticResource Glyph}" Text="&#xE740;" FontSize="13"
                                        Foreground="{StaticResource Secondary}" />
                         </Button>

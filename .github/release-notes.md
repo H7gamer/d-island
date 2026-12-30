@@ -1,6 +1,18 @@
 **D-Island {VERSION}**, a Dynamic Island for Windows 10 and 11.
 
-### What's new in 1.5.0
+### What's new in 1.6.0
+- **Music showcase:** a full-screen montage for every song, made on your PC. The lyrics move with the song over pictures of what it sings about, in seven styles: Cinematic, Hype, Clean, Dreamy, Theatre, Cosmos and Collage. There are over 600 word effects, and long notes stretch as they're sung. Off by default: Settings > Music & Activities > Music showcase. It needs Microsoft Edge WebView2 (part of Windows 11) and 450 MB to about 1 GB of memory, given back when it closes.
+- **Picture packs:** the music showcase can use extra packs of photos and cutouts. They aren't published yet and will come as separate downloads.
+- **Lyrics:** line by line, or word by word for many songs, on the music card and in the closed island. Click a line to jump there. They come from [LRCLIB](https://lrclib.net); Spotify, Apple Music and YouTube Music are optional and unofficial. Off by default.
+- **Two models of our own, both experimental and off by default:** "Learn when words are sung" listens to a song in the music showcase and times its words for the next play. "Let a model choose the large words" picks the words that should stand out; right-click a lyric line to choose your own. Both run on your PC, never use the microphone and never save or send the sound. The large words model may not be used commercially (see [LICENSE.txt](https://github.com/H7gamer/d-island/blob/main/LICENSE.txt)).
+- **PC Settings page:** change many Windows settings from the island.
+- **Notifications only in the island:** turn off Windows' own pop-ups, and get them back when you switch it off, quit or uninstall. Off by default.
+- **Also new:** VLC support, sounds for alerts (or your own), emojis in color, and glass that keeps in step with the island and the windows behind it.
+- **License:** this version comes under the D-Island License 1.1.
+
+**Not perfect:** the music showcase and its models aren't perfect, and probably never will be. The author is currently working on a way for you to upload your own montages, for yourself or for everyone.
+
+### New in 1.5
 - **New Liquid Glass engine:** the Refractive style now bends what's behind the island like a real lens, drawn live by Windows on the GPU. A rim highlight and a glow follow the pointer, the shadow adapts to what's behind, and the island gives a little when you press it (Settings > Appearance > Material).
 - **Button styles:** Solid, Liquid Glass, Accent, Outline or Minimal, with adjustable corners, and Liquid Glass for tiles that are switched on.
 - **Fonts:** pick any installed font, or add a font file just for D-Island. The clock and timers can have their own font, and you choose the text weight.

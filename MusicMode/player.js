@@ -30,6 +30,13 @@ const latin = text => /^[\u0000-\u058F\u2010-\u2027]*$/.test(text);
 // ---- building blocks
 /** How far a word is with coming in over so many seconds (0 to 1): done as it's sung. So it begins before its time, or goes faster if its shot has only just begun. */
 const sung = (t, w, shot, time = .3) => { const long = clamp(Math.min(time, w.at - shot.at + Readable), .05, time); return part(t, w.at + Readable - long, long); };
+/** The word's syllables, if they have times: { from, n: which of its letters, at, until }. The word stays in one piece; they only move one after the other. */
+function syllables(w) {
+  if (w.syl !== undefined) return w.syl; const total = [...w.text].length, list = []; let from = 0; for (const p of w.parts ?? []) { const n = [...p.text].length; if (n) list.push({ from, n, at: Math.max(p.at, list.at(-1)?.at ?? w.at), more: p.more }); from += n; }
+  list.forEach((s, i) => s.until = list[i + 1]?.at ?? Math.max(s.at + .15, w.end ?? s.at + .4)); return w.syl = from === total && list.length > 1 ? list : null;
+}
+/** How much of a word is there (0 to 1), written from its first letter to its last: syllable by syllable, if their times are known. */
+const spelled = (t, w, shot, time) => { const list = syllables(w); if (!list) return sung(t, w, shot, time); const all = [...w.text].length; return list.reduce((sum, s, i) => { const long = clamp(Math.min(time, i ? s.at - list[i - 1].at : s.at - shot.at + Readable), .05, time); return sum + part(t, s.at + Readable - long, long) * s.n / all; }, 0); };
 const add = (parent, cls, text, tag = 'div') => { const e = document.createElement(tag); e.className = cls; if (cls[0] === 'w') e.dir = 'auto'; if (text !== undefined) e.textContent = text; parent.append(e); return e; };
 const letters = (e, text) => { e.textContent = ''; return (separable(text) ? [...text] : [text]).map(c => add(e, 'l', c === ' ' ? '\u00a0' : c, 'span')); };
 /** How large the shot's words are, by how much they stand out in the song; 1 if that isn't known. */
@@ -43,20 +50,26 @@ const fit = (e, width, height) => {
 };
 const put = (e, x, y) => { e.style.left = x + 'px'; e.style.top = y + 'px'; };
 
-function wordsOf(shot) {
-  const line = song.lines[shot.line];
-  if (line?.words) return line.words.slice(shot.from, shot.from + shot.count).map(w => ({ text: w.text.trim(), at: w.at, end: w.end }));
-  return (line?.text ?? '').split(/\s+/).filter(Boolean).map(text => ({ text, at: shot.at, whole: true })); // no times: all at once
+const clusters = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
+/** What a held word goes on with, as it's written by hand: loveeee, காஆஆ, नीईई, そらーー. Null if its script has no such way. */
+function goesOn(text) {
+  const last = [...clusters.segment(text)].at(-1)?.segment ?? '', code = last.codePointAt(last.length - 1), block = code & ~127, at = code - block; if (/^[iI]$/.test(text)) return null;
+  if (latin(last)) return /\p{L}/u.test(last) ? last : null; if (/[\u3040-\u30FF]$/.test(last)) return 'ー'; if (code < 0x900 || code > 0xD7F) return null;
+  if (at >= 0x3E && at <= 0x4C) return String.fromCodePoint(code - 0x38); if (at === 0x4D) return last; if (at >= 5 && at <= 0x14) return last; // a vowel sign goes on as the vowel's own letter, as all these scripts have both in the same order
+  return at >= 0x15 && at <= 0x39 && block >= 0xB80 ? String.fromCodePoint(block + 5) : null; // the "a" in a bare letter; not sung at the end of a word in the northern ones
+}
+/** A long note: the word gets more letters, which come one after the other until the singer stops, like syllables. One word in a shot at most, and only a few letters. */
+function stretched(words, shot) {
+  const end = w => Math.min(w.held, shot.until - .12), long = w => end(w) - (w.parts?.at(-1).at ?? w.at), w = words.filter(w => w.held).sort((a, b) => long(b) - long(a))[0]; if (!w || long(w) < 1) return words;
+  const [, body, rest] = /^(.*?)([^\p{L}\p{M}]*)$/su.exec(w.text), more = body && goesOn(body); if (!more) return words;
+  const from = w.parts?.at(-1).at ?? w.at, n = clamp(Math.round(long(w) * .9) + 1, 2, [...body].length > 6 ? 2 : 4), first = from + Math.min(.45, long(w) * .3), step = (end(w) - .3 - first) / Math.max(1, n - 1), before = w.parts?.map(p => ({ ...p })) ?? [{ text: body, at: w.at }];
+  if (w.parts) before.at(-1).text = before.at(-1).text.slice(0, before.at(-1).text.length - rest.length); w.plain = w.text; w.text = body + more.repeat(n) + rest; w.parts = [...before, ...Array.from({ length: n }, (_, i) => ({ text: more + (i === n - 1 ? rest : ''), at: first + i * step, more: true }))]; return words;
 }
 
-/** A long note: the last letter goes on, along a curve, until the singer stops. Only with real word times. */
-function held(main, word, shot, x, W) {
-  const length = (word.end ?? 0) - word.at; if (word.whole || song.lines[shot.line]?.guessed || song.calm || length < 1.1 || length > 9 || !latin(word.text)) return null;
-  const letter = [...word.text].filter(c => /\p{L}/u.test(c)).at(-1); if (!letter) return null;
-  const e = add(main.parentElement, 'w hand'); e.style.cssText += `;color:${song.colors.lead};font-size:${main.style.fontSize}`; const one = add(e, 'l', letter, 'span'), step = one.offsetWidth * .8, from = x + main.offsetWidth, n = Math.min(9, Math.floor((W * .98 - from) / step)); one.remove();
-  if (n < 2) { e.remove(); return null; } put(e, from, parseFloat(main.style.top)); e.style.transformOrigin = '0 50%';
-  const list = Array.from({ length: n }, (_, i) => { const l = add(e, 'l', letter, 'span'); l.style.position = 'absolute'; l.style.left = i * step + 'px'; return l; });
-  return t => { e.style.top = main.style.top; list.forEach((l, i) => { const p = smooth(part(t, word.at + .45 + (length - .5) * i / n, .18)), up = Math.sin((i + 1) / n * 2.6 + t * 2) * .05 * (i + 1) / n; l.style.opacity = p * (1 - .65 * i / n); l.style.transform = `translateY(${up - .012 * i}em) rotate(${(up * 60).toFixed(2)}deg) scale(${1 - .05 * i})`; }); };
+function wordsOf(shot) {
+  const line = song.lines[shot.line];
+  if (line?.words) { const words = line.words.slice(shot.from, shot.from + shot.count).map(w => ({ text: w.text.trim(), at: w.at, end: w.end, parts: w.parts, held: w.held })); return song.calm || ['Echo', 'Spread', 'Orbit'].includes(shot.layout) ? words : stretched(words, shot); }
+  return (line?.text ?? '').split(/\s+/).filter(Boolean).map(text => ({ text, at: shot.at, whole: true })); // no times: all at once
 }
 
 /** Gives a word of the shot being built its effect (effects.js); the words beside the main one get it only if it is a light one. */
@@ -91,7 +104,7 @@ const Layouts = {
     const rows = [[words.slice(0, lead), -1], [words.slice(lead + 1), 1]].filter(([w]) => w.length).map(([group, side]) => {
       const row = add(el, 'w small', group.map(w => w.text).join(' ')); row.style.color = song.colors.lead;
       const s = fit(row, Math.max(size.width, W * .3), less(size.size)); row.textContent = '';
-      const parts = group.map((w, i) => { if (i) add(row, 'l', '\u00a0', 'span'); const e = w.el = add(row, 'l', undefined, 'span'); return [w, letters(e, w.text)]; });
+      const parts = group.map((w, i) => { if (i) add(row, 'l', '\u00a0', 'span'); const e = w.el = add(row, 'l', undefined, 'span'); const list = !separable(w.text) && syllables(w); return [w, list ? Object.assign(list.map(s => add(e, 'syl', [...w.text].slice(s.from, s.from + s.n).join(''), 'span')), { list }) : letters(e, w.text)]; });
       return { row, side, s, parts };
     });
     const above = rows.find(x => x.side < 0)?.s.height ?? 0, below = rows.find(x => x.side > 0)?.s.height ?? 0;
@@ -102,14 +115,14 @@ const Layouts = {
     put(main, x, y); for (const { row, side, s } of rows) put(row, clamp(rtl ? x + size.width - s.width : x + size.size * .02, W * .04, Math.max(W * .04, W * .96 - s.width)), side < 0 ? y - s.height * .9 : y + size.height * .96);
     if (plain && !behind && !song.calm && size.size > H * .3) { const ghost = add(el, 'w hand echo', words[lead].text); ghost.style.cssText += `;color:${song.colors.lead};font-size:${size.size * 2.1}px`; put(ghost, x - size.width * .5, y - size.height * .55); el.prepend(ghost); el.ghost = ghost; }
     const write_ = clamp((words[lead].end ?? words[lead + 1]?.at ?? shot.until) - words[lead].at, .15, 1.2) * .6; el.box = { x, y, w: size.width, h: size.height, at: words[lead].at, done: words[lead].at + write_ + .2, rtl };
-    const tail = held(main, words[lead], shot, x, W);
     main.style.rotate = ((r() - .5) * 2).toFixed(2) + 'deg'; sing(main, words[lead], true); // written by hand, so never quite in line
     const write = (list, w, t) => {
+      if (list.list) { list.forEach((e, i) => { const k = smooth(part(t, list.list[i].at + Readable - .16, .16)); e.style.opacity = k >= 1 ? '' : k; }); return; } // joined letters: a syllable at a time
       const next = w.end ?? words[words.indexOf(w) + 1]?.at ?? shot.until, step = Math.min(song.calm ? .06 : .04, clamp(next - w.at, .15, 1.2) * .4 / list.length); // there as it's sung, not once it's written out
-      const each = song.calm ? .4 : .2, all = each + step * (list.length - 1), p = sung(t, w, shot, all) * all; list.forEach((e, i) => { e.style.opacity = smooth(clamp((p - i * step) / each)); });
+      const each = song.calm ? .4 : .2, all = each + step * (list.length - 1), p = spelled(t, w, shot, all) * all; list.forEach((e, i) => { e.style.opacity = smooth(clamp((p - i * step) / each)); });
     };
     return t => {
-      tail?.(t); if (el.ghost) { const p = smooth(part(t, words[lead].at, .6)); el.ghost.style.opacity = .07 * p; el.ghost.style.transform = `translateX(${(-2 * part(t, shot.at, 6)).toFixed(3)}vw)`; }
+      if (el.ghost) { const p = smooth(part(t, words[lead].at, .6)); el.ghost.style.opacity = .07 * p; el.ghost.style.transform = `translateX(${(-2 * part(t, shot.at, 6)).toFixed(3)}vw)`; }
       for (const { parts } of rows) for (const [w, list] of parts) write(list, w, t);
       el.style.transform = `scale(${1 + .035 * part(t, shot.at, 6)})`;
     };
@@ -126,7 +139,7 @@ const Layouts = {
       return group.map((w, i) => { if (i) add(e, 'l', '\u00a0', 'span'); const s = w.el = add(e, 'l', w.text, 'span'); return [w, s]; });
     }).flat();
     return t => {
-      for (const [w, e] of rows) { const next = words[words.indexOf(w) + 1]?.at ?? w.end ?? w.at + .5, q = smooth(sung(t, w, shot, clamp((next - w.at) * .7, .15, .35))); e.style.opacity = q ? 1 : 0; e.style.clipPath = q < 1 ? `inset(-40% ${((1 - q) * 100).toFixed(1)}% -40% -10%)` : 'none'; } // written from left to right
+      for (const [w, e] of rows) { const next = words[words.indexOf(w) + 1]?.at ?? w.end ?? w.at + .5, q = syllables(w) ? spelled(t, w, shot, .2) : smooth(sung(t, w, shot, clamp((next - w.at) * .7, .15, .35))); e.style.opacity = q ? 1 : 0; e.style.clipPath = q < 1 ? `inset(-40% ${((1 - q) * 100).toFixed(1)}% -40% -10%)` : 'none'; } // written from left to right
       el.style.transform = `scale(${1 + .04 * part(t, shot.at, 6)})`;
     };
   },
@@ -276,7 +289,7 @@ function build(shot) {
   const keep = keepsakes.place(shot, words, inner.host ?? inner, !inner.host?.classList.contains('space'));
   acting = null; const after = song.montage.shots[song.montage.shots.indexOf(shot) + 1], through = !song.calm && after?.enter === 'Through' && after.at - shot.until < .05 && shot.until - shot.at > .5; // the next words come from behind these
   // The last word can still be read before the shot goes.
-  const soft = shot.enter === 'Fade', leave = Math.min(.55, (shot.until - shot.at) * .28, Math.max(.12, shot.until - (words.at(-1)?.at ?? 0) - .45)), loose = soft && !song.calm && song.style === 'Cinematic' ? [...inner.querySelectorAll('.l, .flow .w')].filter(e => e.textContent.trim() && !e.querySelector('.l') && !e.closest('.tiles,.behind')) : []; let left = false; // letters that go one by one
+  const soft = shot.enter === 'Fade', leave = Math.min(.55, (shot.until - shot.at) * .28, Math.max(.12, shot.until - (words.length ? syllables(words.at(-1))?.at(-1).at ?? words.at(-1).at : 0) - .45)), loose = soft && !song.calm && song.style === 'Cinematic' ? [...inner.querySelectorAll('.l, .flow .w')].filter(e => e.textContent.trim() && !e.querySelector('.l') && !e.closest('.tiles,.behind')) : []; let left = false; // letters that go one by one
   stage.style.zIndex = inner.behind ? 'auto' : 1; // in front of everything, or behind what is near
   const draws = t => {
     update(t); keep?.(t); for (const f of acts) f(t, song.calm ? 0 : level, left || loose.length > 0 && t > shot.until - leave); const p = out(part(t, shot.at, .35)); let x = 0, y = 0, scale = 1 + (song.calm ? 0 : level * .015);

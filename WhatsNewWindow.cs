@@ -20,10 +20,62 @@ public static class WhatsNew
 {
     public sealed record Item(string Glyph, string Color, string Title, string Text);
 
-    public sealed record Release(Version Version, IReadOnlyList<Item> Items);
+    /// <summary>One page of a release's changes; the window shows its title above the items.</summary>
+    public sealed record Page(string Title, IReadOnlyList<Item> Items);
+
+    public sealed record Release(Version Version, IReadOnlyList<Page> Pages)
+    {
+        public Release(Version version, IReadOnlyList<Item> items) : this(version, new[] { new Page("", items) }) { }
+    }
 
     public static readonly IReadOnlyList<Release> Releases = new[]
     {
+        new Release(new Version(1, 6, 0), new[]
+        {
+            new Page("Music showcase", new[]
+            {
+                new Item("\uE8D6", "#FFFF375F", "A montage for every song",
+                    "Full-screen lyrics that move with the song, over pictures of what it sings about. Switch it on in Settings > Music & Activities."),
+                new Item("\uE790", "#FFBF5AF2", "Seven styles",
+                    "Cinematic, Hype, Clean, Dreamy, Theatre, Cosmos and Collage."),
+                new Item("\uE945", "#FFFFD60A", "Words that act",
+                    "Over 600 word effects, and long notes stretch as they're sung."),
+                new Item("\uE8B9", "#FF30D158", "Picture packs",
+                    "The music showcase can use extra packs of photos and cutouts. They will come as separate downloads."),
+            }),
+            new Page("Lyrics", new[]
+            {
+                new Item("\uE90B", "#FF0A84FF", "Lyrics in the island",
+                    "Line by line, or word by word for many songs. Click a line to jump there."),
+                new Item("\uE774", "#FF64D2FF", "More sources",
+                    "LRCLIB by default. Spotify, Apple Music and YouTube Music are optional and unofficial."),
+            }),
+            new Page("Two models of our own", new[]
+            {
+                new Item("\uE916", "#FFFF9F0A", "Learn when words are sung",
+                    "Listens to a song in the music showcase and times its words for the next play."),
+                new Item("\uE8E9", "#FFBF5AF2", "Large words",
+                    "Picks the words that should stand out. Right-click a lyric line to choose your own."),
+                new Item("\uE72E", "#FF30D158", "Private and experimental",
+                    "Both are off by default and run on your PC. They can get things wrong."),
+            }),
+            new Page("The island", new[]
+            {
+                new Item("\uE713", "#FF0A84FF", "PC Settings",
+                    "Change many Windows settings from the island."),
+                new Item("\uEA8F", "#FFFF9F0A", "Notifications only in the island",
+                    "Turn off Windows' own pop-ups. In Settings > Pages."),
+                new Item("\uE710", "#FF30D158", "Also new",
+                    "VLC support, alert sounds, emojis in color and steadier glass."),
+            }),
+            new Page("One last thing", new[]
+            {
+                new Item("\uE946", "#FFFFD60A", "Not perfect",
+                    "The music showcase and its models aren't perfect, and probably never will be."),
+                new Item("\uE898", "#FF64D2FF", "Your own montages",
+                    "The author is currently working on a way for you to upload your own, for yourself or for everyone."),
+            }),
+        }),
         new Release(new Version(1, 5, 0), new[]
         {
             new Item("\uE790", "#FF64D2FF", "New Liquid Glass",
@@ -153,31 +205,52 @@ public sealed class WhatsNewWindow : Window
             Margin = new Thickness(0, 4, 0, 8),
         });
 
-        var list = new StackPanel();
-        foreach (var release in releases)
+        // The newest version page by page; the ones before it share a last page that scrolls. All pages are
+        // laid out at once, so the window keeps its size when they change.
+        var pages = new List<ScrollViewer>();
+        var stack = new Grid();
+        void AddPage(StackPanel list)
         {
-            if (releases.Count > 1)
-                list.Children.Add(new TextBlock
-                {
-                    Text = $"VERSION {release.Version}",
-                    FontSize = 11,
-                    FontWeight = FontWeights.SemiBold,
-                    Foreground = Secondary,
-                    Margin = new Thickness(0, 12, 0, 0),
-                });
-            foreach (var item in release.Items) list.Children.Add(ItemRow(item));
+            var scroller = new ScrollViewer
+            {
+                Content = list,
+                MaxHeight = 420,
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                Focusable = false,
+                Visibility = pages.Count == 0 ? Visibility.Visible : Visibility.Hidden,
+            };
+            // Keep the text clear of the scroll bar when it shows.
+            scroller.ScrollChanged += (_, _) =>
+                list.Margin = new Thickness(0, list.Margin.Top, scroller.ComputedVerticalScrollBarVisibility == Visibility.Visible ? 12 : 0, list.Margin.Bottom);
+            pages.Add(scroller);
+            stack.Children.Add(scroller);
         }
-        var scroller = new ScrollViewer
+        static TextBlock Heading(string text) => new()
         {
-            Content = list,
-            MaxHeight = 420,
-            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-            Focusable = false,
+            Text = text.ToUpperInvariant(),
+            FontSize = 11,
+            FontWeight = FontWeights.SemiBold,
+            Foreground = Secondary,
+            Margin = new Thickness(0, 12, 0, 0),
         };
-        // Several versions at once scroll; keep the text clear of the scroll bar when it shows.
-        scroller.ScrollChanged += (_, _) =>
-            list.Margin = new Thickness(0, list.Margin.Top, scroller.ComputedVerticalScrollBarVisibility == Visibility.Visible ? 12 : 0, list.Margin.Bottom);
-        content.Children.Add(scroller);
+        foreach (var page in releases.Take(1).SelectMany(r => r.Pages))
+        {
+            var list = new StackPanel();
+            if (page.Title.Length > 0) list.Children.Add(Heading(page.Title));
+            foreach (var item in page.Items) list.Children.Add(ItemRow(item));
+            AddPage(list);
+        }
+        if (releases.Count > 1)
+        {
+            var earlier = new StackPanel();
+            foreach (var release in releases.Skip(1))
+            {
+                earlier.Children.Add(Heading($"Version {release.Version}"));
+                foreach (var item in release.Pages.SelectMany(p => p.Items)) earlier.Children.Add(ItemRow(item));
+            }
+            AddPage(earlier);
+        }
+        content.Children.Add(stack);
 
         var notes = new Button { Style = (Style)Application.Current.FindResource("ChipButton"), Content = "Release notes", Margin = new Thickness(0), HorizontalAlignment = HorizontalAlignment.Left };
         notes.Click += (_, _) =>
@@ -195,14 +268,35 @@ public sealed class WhatsNewWindow : Window
             Content = "Got it",
             Padding = new Thickness(22, 7, 22, 7),
             Background = Frozen(Color.FromRgb(0x0A, 0x84, 0xFF)),
+            Margin = new Thickness(8, 0, 0, 0),
             IsDefault = true,
-            IsCancel = true,
-            HorizontalAlignment = HorizontalAlignment.Right,
         };
-        ok.Click += (_, _) => Close();
+        var back = new Button { Style = (Style)Application.Current.FindResource("ChipButton"), Content = "Back", Margin = new Thickness(0) };
+        var place = new TextBlock { Foreground = Secondary, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 12, 0) };
+        var at = 0;
+        void Show(int page)
+        {
+            at = Math.Clamp(page, 0, pages.Count - 1);
+            for (var i = 0; i < pages.Count; i++) pages[i].Visibility = i == at ? Visibility.Visible : Visibility.Hidden;
+            place.Text = $"{at + 1} of {pages.Count}";
+            place.Visibility = pages.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
+            back.Visibility = at > 0 ? Visibility.Visible : Visibility.Collapsed;
+            ok.Content = at < pages.Count - 1 ? "Next" : "Got it";
+        }
+        back.Click += (_, _) => Show(at - 1);
+        ok.Click += (_, _) =>
+        {
+            if (at < pages.Count - 1) Show(at + 1);
+            else Close();
+        };
+        Show(0);
+        var right = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
+        right.Children.Add(place);
+        right.Children.Add(back);
+        right.Children.Add(ok);
         var buttons = new Grid { Margin = new Thickness(0, 18, 0, 0) };
         buttons.Children.Add(notes);
-        buttons.Children.Add(ok);
+        buttons.Children.Add(right);
         content.Children.Add(buttons);
 
         var card = new Border
@@ -223,6 +317,8 @@ public sealed class WhatsNewWindow : Window
         KeyDown += (_, e) =>
         {
             if (e.Key == Key.Escape) Close();
+            else if (e.Key == Key.Left) Show(at - 1);
+            else if (e.Key == Key.Right) Show(at + 1);
         };
 
         // Arrive like the island: a quick scale and fade.

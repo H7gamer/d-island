@@ -40,7 +40,17 @@ public static class SmallThings
         "star star", "storm bolt cloud", "street car lantern", "summer sun sunflower beetle shell", "sun sun", "sunflower sunflower", "sunrise sunup cloud bird", "sunset sundown cloud bird", "tear drop", "thunder bolt", "train train travel",
         "travel travel airplane train", "tree tree leaf cone", "umbrella umbrella", "water drop fish", "wave shell fish boat", "wind leaf feather", "wing wings feather butterfly bird", "winter snowflake cone",
         "window window", "time clock", "day calendar", "yesterday calendar",
+        // Things without photos or scenes of their own (tools/scenes/objects.py).
+        "eye eye", "phone phone", "money money gold", "gold gold", "diamond diamond ring", "ring ring", "crown crown", "mirror mirror", "door door", "key key", "letter letter", "book book", "photo photo camera", "camera camera photo", "radio radio", "record record",
+        "guitar guitar", "piano piano", "violin violin", "drum drum", "bell bell", "gift gift", "cake cake", "wine wine", "coffee cup", "smoke smoke", "gun gun", "sword sword", "bomb bomb", "ghost ghost", "chain chain", "lock lock",
+        "world globe", "feather feather", "fish fish", "shell shell", "bee bee", "kite kite", "lips kiss", "dice dice", "arrow arrow", "candy candy", "life life", "mind mind", "face face", "war war sword",
     }.Select(l => l.Split(' ')).ToDictionary(l => l[0], l => l[1..]);
+
+    /// <summary>Whether cutouts come to a thing the dictionary names.</summary>
+    internal static bool Has(string what) => Kinds.ContainsKey(what);
+
+    // What a mixed kind shows has a word of its own, too: a globe is one of the "travel" pictures.
+    private static readonly HashSet<string> Within = new() { "globe", "guitar", "violin", "piano", "drum", "bell", "cake", "gift", "camera", "bee" };
 
     /// <summary>
     /// Things with parts that move by themselves, drawn by the page (MusicMode/drawn.js) instead of cut out of a photo: a clock whose hands
@@ -52,6 +62,16 @@ public static class SmallThings
         (Kind: "sun", Name: "sun", Types: "day", Colours: "48 40 32"), (Kind: "sunup", Name: "sun", Types: "up", Colours: "46 38 30"), (Kind: "sundown", Name: "sun", Types: "down", Colours: "34 26 18"),
         (Kind: "kiss", Name: "kiss", Types: "full soft wide", Colours: "350 2 330 340"), (Kind: "wings", Name: "wings", Types: "pair", Colours: "w 45 205 330"), (Kind: "bridge", Name: "bridge", Types: "rope stone", Colours: "w 4 28 205 160"), (Kind: "mountain", Name: "mountain", Types: "one two three", Colours: "w 215 30 260"), (Kind: "tower", Name: "city", Types: "new old", Colours: "w 215 265 20"),
         (Kind: "window", Name: "window", Types: "night dawn day", Colours: "w 28 150 205"),
+        // MusicMode/objects.js
+        (Kind: "eye", Name: "eye", Types: "open", Colours: "205 28 150 w 265"), (Kind: "phone", Name: "phone", Types: "smart old", Colours: "w 4 205 150"), (Kind: "money", Name: "money", Types: "notes", Colours: "140 95 205 28"), (Kind: "gold", Name: "gold", Types: "coin bars", Colours: "44"),
+        (Kind: "diamond", Name: "diamond", Types: "cut", Colours: "w 200 330 150 265"), (Kind: "ring", Name: "ring", Types: "gold silver", Colours: "w 350 215 150"), (Kind: "crown", Name: "crown", Types: "gold silver", Colours: "350 215 150"), (Kind: "mirror", Name: "mirror", Types: "hand", Colours: "44 w 340"),
+        (Kind: "door", Name: "door", Types: "wood", Colours: "24 4 205 150 w"), (Kind: "letter", Name: "letter", Types: "love", Colours: "w 350 205 36"), (Kind: "book", Name: "book", Types: "open", Colours: "4 215 150 28"), (Kind: "photo", Name: "photo", Types: "sea hill", Colours: "24 340"),
+        (Kind: "camera", Name: "camera", Types: "old", Colours: "w 4 205 24"), (Kind: "radio", Name: "radio", Types: "old", Colours: "24 4 180 340"), (Kind: "record", Name: "record", Types: "lp", Colours: "4 44 205 w 330"), (Kind: "gift", Name: "gift", Types: "box", Colours: "350 210 150 280"),
+        (Kind: "wine", Name: "wine", Types: "glass", Colours: "345 w 20"), (Kind: "smoke", Name: "smoke", Types: "puff", Colours: "w 265 205"), (Kind: "gun", Name: "gun", Types: "old", Colours: "22 w"), (Kind: "sword", Name: "sword", Types: "long", Colours: "24 350 215"),
+        (Kind: "bomb", Name: "bomb", Types: "round", Colours: "w 350"), (Kind: "ghost", Name: "ghost", Types: "sheet", Colours: "w 200 330"), (Kind: "chain", Name: "chain", Types: "steel", Colours: "w 44"), (Kind: "lock", Name: "lock", Types: "brass heart", Colours: "44 350 w"),
+        (Kind: "kite", Name: "kite", Types: "paper", Colours: "350 205 50 280"), (Kind: "dice", Name: "dice", Types: "two", Colours: "w 4 215"), (Kind: "arrow", Name: "arrow", Types: "target", Colours: "2 215"), (Kind: "candy", Name: "candy", Types: "lolly sweet", Colours: "350 205 280 28"),
+        // Cut out of paper, for words without a thing of their own.
+        (Kind: "life", Name: "life", Types: "pulse", Colours: "350 205 280"), (Kind: "life", Name: "life", Types: "sprout", Colours: "24 205 w"), (Kind: "mind", Name: "mind", Types: "brain", Colours: "345 265 24"), (Kind: "face", Name: "face", Types: "smile love", Colours: "46"), (Kind: "war", Name: "war", Types: "swords", Colours: "24 215 w"),
     }.SelectMany(d => d.Types.Split(' ').SelectMany(type => d.Colours.Split(' ').Select(colour =>
         new Thing($"{d.Name}-{type}-{colour}", d.Kind, 0, 0.6, colour == "w" ? -1 : double.Parse(colour, System.Globalization.CultureInfo.InvariantCulture), type is "wall" or "station" ? 1 : 0.6, type) { Pack = "drawn" }))).ToArray();
 
@@ -77,11 +97,11 @@ public static class SmallThings
         if (montage.Shots.All(s => s.Things is null)) return montage;
         // Without a picture nothing may be left over, or the page asks for one without a name.
         if (montage.Calm || all.Count == 0) return montage with { Shots = montage.Shots.Select(s => s.Things is null ? s : s with { Things = null }).ToList() };
-        // The cups all have a heart in their foam, so they are hearts as well as something for the morning.
+        // The cups have a heart in their foam (but for the ones marked "plain"), so they are hearts as well as something for the morning.
         // Cartoon lightning belongs on cut paper and stickers, real lightning everywhere else.
         var toon = (montage.Style is MontageStyle.Collage or MontageStyle.Hype) && all.Any(t => t.K == "toon");
         var shelves = all.Where(t => t.K != (toon ? "bolt" : "toon")).OrderBy(t => t.F, StringComparer.Ordinal)
-            .SelectMany(t => t.K == "cup" ? new[] { (Kind: "cup", Thing: t), (Kind: "heart", Thing: t) } : new[] { (Kind: t.K == "toon" ? "bolt" : t.K, Thing: t) }).ToLookup(t => t.Kind, t => t.Thing);
+            .SelectMany(t => t.K == "cup" && t.T != "plain" ? new[] { (Kind: "cup", Thing: t), (Kind: "heart", Thing: t) } : t.T is { } shows && shows != t.K && Within.Contains(shows) ? new[] { (Kind: t.K, Thing: t), (Kind: shows, Thing: t) } : new[] { (Kind: t.K == "toon" ? "bolt" : t.K, Thing: t) }).ToLookup(t => t.Kind, t => t.Thing);
         var languages = lyrics is null ? Array.Empty<string>() : SceneWords.Languages(lyrics.Lines.Select(l => l.Text).ToArray());
         var plan = Plan(montage, shelves, lyrics, languages);
         var used = new Dictionary<string, int>();
@@ -102,6 +122,7 @@ public static class SmallThings
                 var sung = Colour(shot, way.Thing.Word, lyrics);
                 var season = Tones.GetValueOrDefault(way.Thing.What) ?? (shot.Names ?? Array.Empty<string>()).Concat(way.Scene?.Names?.Select(n => n.Word) ?? Array.Empty<string>()).Select(n => Tones.GetValueOrDefault(n)).OfType<Func<Thing, bool>>().FirstOrDefault();
                 var ring = Array.IndexOf(Rings, way.Kind) >= 0 && Text(shot, way.Thing.Word, lyrics) is { } text && text.IndexOfAny(new[] { 'o', 'O', '0' }) >= 0;
+                var round = ring ? 0.5 * Math.Min(1, shelves[way.Kind].Count(t => t.R > 0.8) / 12.0) : 0; // with only a few round ones, the same few would come in every song
                 var most = double.MinValue;
                 foreach (var one in shelves[way.Kind])
                 {
@@ -109,7 +130,7 @@ public static class SmallThings
                     if (one.K != way.Kind && one.K != "toon" && deeds.Count > 0) score -= 1; // a cup with a heart in it can't break as a heart does
                     if (sung is not null) score += sung(one) ? 2 : 0;
                     else if (season is not null && season(one)) score += 0.5;
-                    if (ring) score += one.R > 0.8 ? 0.5 : 0;
+                    if (one.R > 0.8) score += round;
                     foreach (var before in last) if (Alike(one, before)) score -= 0.35;
                     if (score > most) (best, most) = (one, score);
                 }
@@ -157,8 +178,8 @@ public static class SmallThings
                 var own = kinds.Where(k => shelves[k].Any()).Select(k =>
                 {
                     var rank = Array.IndexOf(kinds, k);
-                    // Nearly every song sings of time and days: whatever else is named comes first.
-                    var worth = (thing.What is "time" or "day" or "yesterday" ? -0.3 : 0) + (rank == 0 ? k == thing.What ? 1.2 : 1 : 0.85 - 0.15 * rank) + (thing.Word == shot.Lead ? 0.45 : 0) + 0.12 * Math.Min(room, 3) + 0.3 * (shot.Impact ?? behind?.Strength ?? 0.5) + 0.25 * random.NextDouble() - 0.7;
+                    // Nearly every song sings of time and days, eyes and the world: whatever else is named comes first.
+                    var worth = (thing.What is "time" or "day" or "yesterday" ? -0.3 : thing.What is "eye" or "world" or "life" or "mind" ? -0.2 : 0) + (rank == 0 ? k == thing.What ? 1.2 : 1 : 0.85 - 0.15 * rank) + (thing.Word == shot.Lead ? 0.45 : 0) + 0.12 * Math.Min(room, 3) + 0.3 * (shot.Impact ?? behind?.Strength ?? 0.5) + 0.25 * random.NextDouble() - 0.7;
                     // "Tonight" shouldn't bring a moon when "moonlight" is sung three seconds later.
                     if (k != thing.What && Array.Exists(sung, s => s.Kind == k && s.What != thing.What && Math.Abs(s.At - shot.At) is > 0 and < 7)) worth -= 0.6;
                     // What the photo behind it shows already looks pasted in front of it: then rather something that belongs to it. (Collage's posters mostly don't show the scene's photo.)

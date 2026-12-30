@@ -14,11 +14,12 @@ const Manners = {
   clock: ['pop', 1.15, 'as'], calendar: ['pop', 1.15, 'sa'], sun: ['glow', 1.15, 'as'], sunup: ['glow', 1.35, 'as'], sundown: ['glow', 1.35, 'as'], kiss: ['pop', 1, 'sa'], wings: ['pop', 1.6, 'as'], window: ['pop', 1.15, 'as'], bridge: ['grow', 1.5, 'ba'], mountain: ['grow', 1.5, 'ab'], tower: ['grow', 1.4, 'sb'],
   umbrella: ['pop', 1.3, 'as'], bolt: ['strike', 1.5, 'as'], toon: ['strike', 1.25, 'as'], cloud: ['drift', 1.35, 'as'], star: ['glow', .85, 'as'], rainbow: ['drift', 1.6, 'a'],
   candle: ['glow', 1.15, 's'], flame: ['glow', 1.1, 'sb'], moon: ['glow', 1.05, 'as'],
+  eye: ['pop', 1.15, 'as'], door: ['grow', 1.35, 'sb'], phone: ['pop', 1.2, 'sa'], mirror: ['pop', 1.25, 'sa'], sword: ['pop', 1.25, 'sa'], smoke: ['rise', 1.25, 'as'], ghost: ['rise', 1.15, 'sa'], kite: ['fly', 1.25, 'as'], crown: ['fall', 1, 'as'], wine: ['pop', 1.2, 'sa'], book: ['pop', 1.2, 'ab'], money: ['pop', 1.15, 'as'], chain: ['pop', 1.2, 'ab'], gift: ['pop', 1.1, 'sb'], life: ['grow', 1.1, 'sa'], mind: ['pop', 1.25, 'as'], face: ['pop', 1.05, 'as'], war: ['pop', 1.3, 'as'],
   boat: ['sail', 1.15, 'ba'], ship: ['sail', 1.3, 'ba'], fish: ['swim', 1, 'bs'], jelly: ['rise', 1.1, 'sb'], car: ['roll', 1.2, 'ba'], train: ['roll', 1.4, 'ba'],
 };
 const Other = ['pop', .95, 'sab']; // shells, hearts, keys, instruments: put there by a hand
 /** Round things that can stand for the letter O of their word, as in many fan edits. */
-const Round = ['moon', 'flower', 'rose', 'sunflower', 'shell', 'snowflake', 'umbrella', 'balloon', 'candle', 'clock'];
+const Round = ['moon', 'flower', 'rose', 'sunflower', 'shell', 'snowflake', 'umbrella', 'balloon', 'candle', 'clock', 'record', 'gold'];
 const swing = (t, seed, a = 1.1, b = 1.9) => Math.sin(t * a + seed) * .65 + Math.sin(t * b + seed * 1.7) * .35;
 /** Past its end and back, once. */
 const bounce = p => p >= 1 ? 1 : p <= 0 ? 0 : 1 - Math.pow(1 - p, 3) * Math.cos(p * 5.2);
@@ -79,16 +80,16 @@ class Keepsakes {
         best = { x: b.x + b.w / 2 - s * Math.min(1, a) / 2, y: b.y + b.h * (low ? .6 : .52) - s / Math.max(1, a) / 2, w: s * Math.min(1, a), h: s / Math.max(1, a), side: 1, letter: true };
       }
       if (!best) for (const k of [1, .82, .66, .5]) {
-        const S = clamp((own.tall ?? own.h) * 1.15, H * .2, H * .36) * much * k * (shot.impact == null ? 1 : .85 + .3 * shot.impact), w = a > 1 ? S : S * a, h = a > 1 ? S / a : S, tries = [];
+        const S = clamp((own.tall ?? own.h) * 1.15, H * .2, H * .36) * much * k * (shot.impact == null ? 1 : .85 + .3 * shot.impact), w = a > 1 ? S : S * a, h = a > 1 ? S / a : S, over = (of, most) => Math.min(h * of, own.h * most), tries = []; // it may touch its word, but a small word stays readable
         for (const side of [-1, 1]) {
-          tries.push(['a', side < 0 ? own.x - w * .3 : own.x + own.w - w * .7, own.y - h * .82], ['a', own.x + own.w * (.5 + side * (.15 + .2 * r())) - w / 2, own.y - h * .92]);
+          tries.push(['a', side < 0 ? own.x - w * .3 : own.x + own.w - w * .7, own.y - h + over(.18, .28)], ['a', own.x + own.w * (.5 + side * (.15 + .2 * r())) - w / 2, own.y - h + over(.08, .15)]);
           tries.push(['s', side < 0 ? own.x - w * .97 : own.x + own.w - w * .03, own.y + own.h * (.1 + .5 * r()) - h * .3]);
-          tries.push(['b', own.x + own.w * (.5 + side * (.2 + .2 * r())) - w / 2, own.y + own.h * .93], ['b', side < 0 ? own.x - w * .35 : own.x + own.w - w * .65, own.y + own.h - h * .15]);
+          tries.push(['b', own.x + own.w * (.5 + side * (.2 + .2 * r())) - w / 2, own.y + own.h * .93], ['b', side < 0 ? own.x - w * .35 : own.x + own.w - w * .65, own.y + own.h - over(.15, .25)]);
         }
         for (const [where, x, y] of tries) {
           const cut = free ? 1 - Math.max(0, Math.min(x + w, W * .985) - Math.max(x, W * .015)) * Math.max(0, Math.min(y + h, H * .985) - Math.max(y, H * .015)) / (w * h) : 0, mine = taken(x, y, w, h, own), theirs = others.reduce((sum, b) => sum + taken(x, y, w, h, b), 0);
           if (cut > .04 || mine > .13 || theirs > .03) continue; const hidden = free && host.behind ? pictures.covered(scene, x / W, y / H, w / W, h / H)[0] : 0; if (hidden > .1) continue;
-          const at = likes.indexOf(where), score = (at < 0 ? -1 : -.35 * at) - mine * 1.5 - theirs * 8 - cut * 4 + .5 * r(); if (!best || score > best.score) best = { score, x, y, w, h, side: x + w / 2 < own.x + own.w / 2 ? -1 : 1 };
+          const at = likes.indexOf(where), score = (at < 0 ? -1 : -.35 * at) - mine * 1.5 - theirs * 8 - cut * 4 + .5 * r(); if (!best || score > best.score) best = { score, x, y, w, h, beside: where === 's', side: x + w / 2 < own.x + own.w / 2 ? -1 : 1 };
         }
         if (best) break;
       }
@@ -112,7 +113,7 @@ class Keepsakes {
       if (ready === false || !m.image) return; if (t < from || t >= until && !stays || space && w.el.style.visibility === 'hidden') { holder.style.visibility = 'hidden'; return; } if (!ready) { ready = settle(); if (!ready) return; there.push({ x: ready.x, y: ready.y, w: ready.w, h: ready.h, word: w }); }
       const { x, y, w: wide, h, side, letter } = ready; if (step) t = Math.max(from, Math.floor(t / step) * step); const age = t - from, a = (Manners.long[manner] ?? .5) * slow, p = clamp(age / a), q = 1 - Math.pow(1 - p, 3), on = Math.max(0, age - a * .7), S = Math.max(wide, h); let dx = 0, dy = 0, turn = 0, sx = 1, sy = 1, o = smooth(clamp(age / .14)), light = 1, spin = 0, part = 1, crack = 0, look = '';
       if (letter) { const b = bounce(clamp(age / .5)); sx = sy = Math.max(.01, b); turn = (1 - b) * -160 + swing(t, seed) * 5; o = smooth(clamp(age / .08)); }
-      else if (trick) ({ dx = 0, dy = 0, turn = 0, sx = 1, sy = 1, o = 1, light = 1, spin = 0, from: part = 1, crack = 0, look = '' } = trick.go(age * pace, { S, W, H, way: side0 || (mark & 1 ? 1 : -1), lean, big, seed, t, left: until - t, round: ready.round, sway: swing(t, seed) }));
+      else if (trick) /* beside its word, it comes from the far side, not across the word */ ({ dx = 0, dy = 0, turn = 0, sx = 1, sy = 1, o = 1, light = 1, spin = 0, from: part = 1, crack = 0, look = '' } = trick.go(age * pace, { S, W, H, way: side0 || (ready.beside ? -ready.side : mark & 1 ? 1 : -1), lean, big, seed, t, left: until - t, round: ready.round, sway: swing(t, seed) }));
       else if (manner === 'fly') { dx = -(1 - q) * way * W * .34 * far; dy = -Math.sin(q * Math.PI) * H * .06 - (1 - q) * H * (side0 ? .16 : .34); turn = -way * (1 - q) * 16 + swing(t, seed) * 3; dy += swing(t, seed) * S * .035; dx += way * on * S * .03; }
       else if (manner === 'flutter') { const up = 1 - q; dx = side * up * W * .16 + Math.sin(age * 7 + seed) * up * S * .5; dy = -up * H * .22 + Math.cos(age * 9 + seed) * up * S * .3 + swing(t, seed) * S * .03; turn = lean * 14 + swing(t, seed) * 5 + up * side * 25; sx = 1 - .42 * (up > .02 ? Math.abs(Math.sin(age * 15)) * Math.min(1, up * 3) : 0) - .13 * (1 + Math.sin(t * 2.1 + seed)) * (1 - up); }
       else if (manner === 'hop') { const fall = clamp(age / .3), up = fall < 1 ? 1 - fall * fall : .16 * Math.abs(Math.sin((age - .3) * 7.5)) * Math.exp(-(age - .3) * 5), beat = ((t * .55 + seed) % 1 + 1) % 1, small = beat < .09 ? Math.sin(beat / .09 * Math.PI) : 0; dy = -up * H * .26 - small * S * .07; dx = -(1 - fall) * way * S * .7; turn = -way * small * 5 + (1 - fall) * way * 12; sy = 1 - .1 * Math.exp(-Math.abs(age - .3) * 14); }

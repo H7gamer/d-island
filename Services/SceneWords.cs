@@ -12,7 +12,7 @@ namespace DIsland.Services;
 public sealed record SceneHit(int Line, int At, string What);
 
 /// <summary>
-/// Finds what lyrics sing about, in any language and without the internet: a dictionary of about 80 things in every
+/// Finds what lyrics sing about, in any language and without the internet: a dictionary of about 120 things in every
 /// language Wikidata names them in (CC0; tools/scenes/words.py makes SceneWords.txt), and Windows' own
 /// language detection to know which part of it to read.
 /// </summary>
@@ -80,7 +80,8 @@ public static class SceneWords
                 // Words of several parts first: "guarda-chuva" isn't rain, and "air mata" isn't water.
                 if (part.Script != Script.Unspaced && Phrase(books, part.Tokens, i) is { } phrase)
                 {
-                    if (phrase.What != "none") hits.Add(new SceneHit(line, at, phrase.What));
+                    // "La porte": what comes to it belongs to the door, not to "la".
+                    if (phrase.What != "none") hits.Add(new SceneHit(line, part.Tokens.Skip(i).Take(phrase.Parts).MaxBy(t => t.Text.Length).At, phrase.What));
                     i += phrase.Parts - 1;
                     continue;
                 }
@@ -91,6 +92,7 @@ public static class SceneWords
                     else if (Match(words, name, text) is { } what)
                     {
                         if (what is "time" or "day" && !MeansTime(name, part.Tokens, i)) break;
+                        if (what == "ring" && name == "en" && !IsRing(part.Tokens, i)) break;
                         if (what == "none") break; // known, but nothing to picture: "not" begins like "house" in Tamil
                         hits.Add(new SceneHit(line, at, what));
                     }
@@ -117,6 +119,17 @@ public static class SceneWords
     // Units and names say what they are, whatever stands before them: "every hour", "last Sunday". Only the plain words for time and day depend on it.
     private static readonly HashSet<string> PlainTime = "time day tiempo día dia tempo temps jour jours giorno giorni zeit tag tijd dag tid время день час czas dzień zaman gün waktu hari वक़्त वक्त समय दिन waqt vaqt samay din வேளை நேரம் காலம் நாள் neram kaalam naal సమయం కాలం రోజు സമയം നേരം കാലം ദിവസം നാൾ ಸಮಯ ಕಾಲ ದಿನ وقت الوقت يوم زمان روز دن זמן יום ώρα μέρα"
         .Split(' ').Select(w => Normal(w)).ToHashSet();
+
+    // "Ring the bell" and "the phone rings" bring no ring for a finger; "a ring", "your golden ring" and "rings on my fingers" do.
+    private static readonly HashSet<string> Owner = new("a the my your her his our their this one no two these those diamond golden gold silver wedding engagement promise".Split(' ')), Sounds = new("phone phones telephone bell bells doorbell alarm ears church".Split(' '));
+
+    private static bool IsRing(List<(int Line, int At, string Text)> tokens, int i)
+    {
+        if (tokens[i].Text is not ("ring" or "rings")) return true;
+        string Word(int k) => k >= 0 && k < tokens.Count && tokens[k].Line == tokens[i].Line ? tokens[k].Text : "";
+        var (one, two, next) = (Word(i - 1), Word(i - 2), Word(i + 1));
+        return !Sounds.Contains(one) && (Owner.Contains(one) || Owner.Contains(two) || next == "on");
+    }
 
     /// <summary>Whether a word for time or day is meant as such: "out of time", but not "times two", "every time" or "clear as day".</summary>
     private static bool MeansTime(string language, List<(int Line, int At, string Text)> tokens, int i)
@@ -153,7 +166,7 @@ public static class SceneWords
         if (words.TryGetValue(text, out var what) || words.TryGetValue("!" + text, out what)) return what; // with "!": only this form, as its beginning is also another word's
         if (language == "ko")
             foreach (var particle in Particles)
-                if (text.Length > particle.Length && text.EndsWith(particle, StringComparison.Ordinal) && words.TryGetValue(text[..^particle.Length], out what)) return what;
+                if (text.Length > particle.Length && text.EndsWith(particle, StringComparison.Ordinal) && (words.TryGetValue(text[..^particle.Length], out what) || words.TryGetValue("!" + text[..^particle.Length], out what))) return what;
         if (Before.TryGetValue(language, out var before))
         {
             var rest = text;

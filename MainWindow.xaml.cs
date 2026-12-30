@@ -817,7 +817,7 @@ public partial class MainWindow : Window
             : _ringing ? "an alarm is ringing"
             : _alarmSnooze?.IsEnabled == true || _reminderSnoozes.Count > 0 ? "an alarm or reminder is snoozed" // lost on restart
             : _state.IsExpanded || _typing ? "the island is open"
-            : _musicMode.IsOpen ? "music mode is open"
+            : _musicMode.IsOpen ? "the music showcase is open"
             : _state.Transient is not null || _animating ? "an alert is showing"
             : null;
         if (App.Updates is { } updates && updates.WaitingFor != waitingFor)

@@ -149,6 +149,7 @@ public static class MontageDirector
         if (style == MontageStyle.Auto) style = Suits(lines);
         var taste = TasteOf(style, calm);
         var shots = new List<MontageShot>();
+        var held = calm ? null : WordTimes.Held(lines);
         var hits = SceneWords.Find(lines.Select(l => l.Text).Append(title).ToArray()); // the title counts as a last line
         var pictured = hits.Where(h => h.Line < lines.Count && Views.ContainsKey(h.What)).Select(h => (h.Line, Word: WordAt(lines[h.Line], h.At))).ToHashSet();
         var repeats = lines.Where(l => l.Text.Length > 0).GroupBy(l => Key(l.Text)).Where(g => g.Count() > 1).Select(g => g.Key).ToHashSet();
@@ -187,7 +188,7 @@ public static class MontageDirector
                 var layout = travels ? style == MontageStyle.Cosmos ? MontageLayout.Flight : own.NextDouble() < (last == MontageLayout.Flight ? 0 : last == MontageLayout.Block ? 1 : .6) ? MontageLayout.Flight : MontageLayout.Block : Layout(line, from, count, ends - begins, taste, last, own, MontageWorlds.Has(style));
                 last = layout;
                 shots.Add(new MontageShot(begins, ends, i, from, count, layout, calm && style == MontageStyle.Collage ? MontageEnter.Fade : taste.Enters[own.Next(taste.Enters.Length)],
-                    calm ? Array.Empty<MontageEffect>() : Effects(style, layout, own), own.Next(1 << 20), LeadWord(line, from, count, k => pictured.Contains((i, k))), Impact: ImpactOf(line, from, count)));
+                    calm ? Array.Empty<MontageEffect>() : Effects(style, layout, own), own.Next(1 << 20), LeadWord(line, from, count, k => pictured.Contains((i, k)), held?[i]), Impact: ImpactOf(line, from, count)));
             }
             at = until;
         }
@@ -198,8 +199,8 @@ public static class MontageDirector
                 if ((scenes[i].Part == MontageWorlds.Chorus && scenes[i - 1].Part != MontageWorlds.Chorus) || (scenes[i].Background == MontageBackground.Orbs && scenes[i].Seed % 2 == 0))
                     if (shots.FindIndex(s => Math.Abs(s.At - scenes[i].At) < 0.001) is >= 0 and var k) shots[k] = shots[k] with { Effects = new[] { MontageEffect.Flash } };
         LimitFlashes(shots);
-        // Time and days have cutouts only: no photo shows them, and they don't count for the scenes.
-        var things = hits.Where(h => h.Line < lines.Count && (Views.ContainsKey(h.What) || h.What is "time" or "day" or "yesterday")).Select(h => (h.Line, Word: WordAt(lines[h.Line], h.At), h.What)).ToLookup(h => h.Line);
+        // Time, days and things such as a mirror have cutouts only: no photo shows them, and they don't count for the scenes.
+        var things = hits.Where(h => h.Line < lines.Count && (Views.ContainsKey(h.What) || SmallThings.Has(h.What))).Select(h => (h.Line, Word: WordAt(lines[h.Line], h.At), h.What)).ToLookup(h => h.Line);
         for (var i = 0; i < shots.Count; i++)
         {
             if (shots[i] is not { Line: >= 0 } shot) continue;
@@ -373,18 +374,22 @@ public static class MontageDirector
         return words is { Length: > 0 } ? Math.Round(0.7 * Math.Pow(words.Max(), words.Length) + 0.3 * words.Average(), 2) : null; // of more words, one is more likely to be strong
     }
 
-    /// <summary>The word that is pictured, else the one that stands out most, if that's known, its length and its letters.</summary>
-    private static int LeadWord(LyricLine line, int from, int count, Func<int, bool> pictured)
+    /// <summary>The word the user chose, else one that is held, the clear favourite of <see cref="BigWords"/>, the one that is pictured, or what its length and its letters say.</summary>
+    private static int LeadWord(LyricLine line, int from, int count, Func<int, bool> pictured, double?[]? held)
     {
         if (line.Words is not { } words || count == 0)
         {
             var parts = line.Text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries); // as the player does
             return parts.Length == 0 ? 0 : Enumerable.Range(0, parts.Length).MaxBy(k => Math.Min(parts[k].Length, 19) + (pictured(k) ? 20 : 0));
         }
+        var loud = Enumerable.Range(from, count).Select(k => words[k].Impact ?? 0).OrderDescending().ToArray();
+        var favourite = loud.Length > 1 && loud[0] >= 0.9 && loud[0] - loud[1] >= 0.4 ? loud[0] : 2;
+        var chosen = words.All(w => w.Impact is 1 or 0.2) && words.Any(w => w.Impact is 1); // by the user (BigWords.Fill); the model's lowest is 0
         double Weight(int k)
         {
             var until = words[k].End ?? (k + 1 < words.Count ? words[k + 1].Start : words[k].Start);
-            return Math.Clamp((until - words[k].Start).TotalSeconds, 0, 3) * 3 + Math.Min(words[k].Text.Trim().Length, 10) + 14 * (words[k].Impact ?? 0) + (pictured(k) ? 20 : 0);
+            return Math.Clamp((until - words[k].Start).TotalSeconds, 0, 3) * 3 + Math.Min(words[k].Text.Trim().Length, 10) + 14 * (words[k].Impact ?? 0) + (pictured(k) ? 20 : 0)
+                + (held?[k] is not null ? 34 : 0) + (words[k].Impact >= favourite ? 22 : 0) + (chosen && words[k].Impact is 1 ? 60 : 0);
         }
         return Enumerable.Range(from, count).MaxBy(Weight);
     }
